@@ -1,0 +1,44 @@
+name: Connector request / طلب Connector جديد
+description: Ask for Nexus AI to connect to another service or app
+title: "[Connector] "
+labels: ["enhancement", "connector"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A service can usually be connected if it offers an API, a webhook,
+        RSS, or OAuth. Tell us which one you want and why.
+        Please never post API keys, tokens or personal data.
+  - type: input
+    id: service
+    attributes:
+      label: Service or app name
+      placeholder: e.g. Notion, Discord, Google Calendar
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: What should Nexus AI do with it?
+      description: Read, search, send, create…? Give a concrete example.
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: How does the service allow access?
+      options:
+        - API key
+        - OAuth (user approval)
+        - Webhook
+        - RSS feed
+        - I don't know
+    validations:
+      required: false
+  - type: input
+    id: docs
+    attributes:
+      label: Link to its API documentation (if you have it)
+      placeholder: https://…
+    validations:
+      required: false

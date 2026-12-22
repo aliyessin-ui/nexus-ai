@@ -1,0 +1,46 @@
+name: Feature request / اقتراح تطوير
+description: Suggest an improvement or a new feature for Nexus AI
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Feedback helps decide what gets built next.
+        شكراً على الاقتراح! رأيك يعاونا نقررو واش يتطوّر من بعد.
+        Please never post API keys, tokens or personal data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve? / واش المشكلة اللي يحلها؟
+      description: Describe the situation where Nexus AI falls short today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / الفكرة تاعك
+      description: What should Nexus AI do instead, or in addition?
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Which agent is it for?
+      options:
+        - Research Agent
+        - AI Chat
+        - Automation
+        - Coding Agent
+        - Connectors
+        - Interface / design
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Examples, links or screenshots (no secrets, please).
+    validations:
+      required: false

@@ -2,7 +2,7 @@
 
 **Your AI. Your Digital Workforce.**
 
-وكيل ذكي كيساعدك تبحث، تحلل، تكتب وتنفذ المهام.
+وكيل ذكي يساعدك تبحث، تحلل، تكتب وتنفذ المهام.
 
 Nexus AI is a small, open-source, phone-first dashboard with four AI agents
 and a connector system:

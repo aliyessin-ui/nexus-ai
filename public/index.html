@@ -67,6 +67,28 @@
         <button type="button" class="pill" data-agent="coding">Coding</button>
       </div>
 
+      <div class="provider-row">
+        <div>
+          <label class="composer-label" for="provider">AI provider</label>
+          <select id="provider" aria-label="AI provider"></select>
+        </div>
+        <div>
+          <label class="composer-label" for="model">Model</label>
+          <input type="text" id="model" placeholder="Default model" autocomplete="off"
+            aria-label="Model id (leave blank for the provider default)" />
+        </div>
+        <div>
+          <label class="composer-label" for="search-provider">Web search (Research)</label>
+          <select id="search-provider" aria-label="Web search provider">
+            <option value="auto">Auto (if configured)</option>
+            <option value="none">Off</option>
+            <option value="tavily">Tavily</option>
+            <option value="brave">Brave Search</option>
+          </select>
+        </div>
+      </div>
+      <p id="provider-hint" class="provider-hint"></p>
+
       <label class="composer-label" for="prompt">Your task</label>
       <textarea id="prompt" dir="auto" rows="4" maxlength="8000"
         placeholder="اكتب المهمة هنا… ولا write your task in English / français"></textarea>
@@ -91,11 +113,52 @@
         <h2 id="result-title">Result</h2>
         <div class="result-actions">
           <button type="button" id="copy-result" class="ghost-btn">Copy</button>
+          <button type="button" id="send-telegram" class="ghost-btn">Send to Telegram</button>
+          <button type="button" id="send-webhook" class="ghost-btn">Send to webhook</button>
           <button type="button" id="close-result" class="ghost-btn">Close</button>
         </div>
       </div>
       <p id="result-prompt" class="result-prompt" dir="auto"></p>
       <div id="result-body" class="result-body" dir="auto"></div>
+    </section>
+
+    <section class="panel" aria-label="Connectors">
+      <h2>Connectors <span class="panel-sub" dir="rtl" lang="ar">الروابط</span></h2>
+      <p class="panel-note">Configured on the server with environment variables. Keys never reach this browser.</p>
+      <div id="connectors-list" class="connectors-list"></div>
+    </section>
+
+    <section class="panel" aria-label="Tools">
+      <h2>Tools <span class="panel-sub" dir="rtl" lang="ar">الأدوات</span></h2>
+
+      <div class="tool">
+        <h3>GitHub repository <small>(read-only)</small></h3>
+        <div class="tool-row">
+          <input type="text" id="github-owner" placeholder="owner" autocomplete="off" aria-label="GitHub owner" />
+          <input type="text" id="github-repo" placeholder="repository" autocomplete="off" aria-label="GitHub repository" />
+          <button type="button" id="github-fetch" class="ghost-btn">Fetch</button>
+        </div>
+        <div id="github-output" class="tool-output" dir="auto"></div>
+      </div>
+
+      <div class="tool">
+        <h3>RSS / Atom feed</h3>
+        <div class="tool-row">
+          <input type="url" id="rss-url" placeholder="https://example.com/feed.xml" autocomplete="off" aria-label="Feed URL" />
+          <button type="button" id="rss-fetch" class="ghost-btn">Fetch</button>
+        </div>
+        <div id="rss-output" class="tool-output" dir="auto"></div>
+      </div>
+
+      <div class="tool">
+        <h3>Image generation <small>(may cost money — asks first)</small></h3>
+        <div class="tool-row">
+          <input type="text" id="image-prompt" dir="auto" placeholder="Describe the image…" autocomplete="off" aria-label="Image prompt" />
+          <button type="button" id="image-generate" class="ghost-btn">Generate</button>
+        </div>
+        <div id="image-output" class="tool-output" dir="auto"></div>
+      </div>
+      <p id="tool-status" class="run-status" role="status" aria-live="polite"></p>
     </section>
 
     <section class="history" aria-label="History">

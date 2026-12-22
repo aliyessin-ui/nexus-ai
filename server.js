@@ -1,45 +1,280 @@
 "use strict";
 
 /**
- * Nexus AI — standalone open-source server.
+ * Nexus AI — standalone open-source server (v0.2.0).
  *
- * Zero dependencies: only Node.js 18+ built-ins (http, fs, path, fetch).
+ * Zero dependencies: only Node.js 18+ built-ins.
  *
- * Configuration is read from environment variables only:
- *   AI_API_KEY   (required) API key for your AI provider. Never commit it.
- *   AI_BASE_URL  (optional) OpenAI-compatible base URL.
- *                           Default: https://api.poe.com/v1
- *   AI_MODEL     (optional) Model id to call. Default: assistant
- *                           (a Poe model id; change it for other providers).
- *   PORT         (optional) Port to listen on. Default: 3000.
+ * Connectors (all configured through server environment variables only;
+ * keys never reach the browser and are never logged):
+ *   AI providers : Poe, OpenAI, OpenRouter, Groq, DeepSeek, Ollama (local),
+ *                  and any custom OpenAI-compatible endpoint (AI_* vars).
+ *   Web search   : Tavily, Brave Search (for the Research Agent).
+ *   GitHub       : read-only repository / issues / pull requests lookup.
+ *   Telegram     : send a result to your chat, only after UI confirmation.
+ *   Webhook      : POST a saved result as JSON, only after UI confirmation.
+ *   RSS / Atom   : fetch and parse a public feed (SSRF-guarded).
+ *   Images       : OpenAI-compatible image generation (IMAGE_MODEL).
  *
- * The API key stays on the server. It is never sent to the browser,
- * and prompts/keys are never written to the logs.
+ * See README.md and .env.example for every variable. The browser can never
+ * supply API keys or upstream base URLs — endpoints come from the server
+ * environment only, which prevents SSRF through the AI/search/GitHub/
+ * Telegram/webhook connectors.
  */
 
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const dns = require("node:dns").promises;
+const net = require("node:net");
 
+const VERSION = "0.2.0";
 const PORT = Number(process.env.PORT) || 3000;
-const AI_API_KEY = process.env.AI_API_KEY || "";
-const AI_BASE_URL = (process.env.AI_BASE_URL || "https://api.poe.com/v1").replace(/\/+$/, "");
-const AI_MODEL = process.env.AI_MODEL || "assistant";
-
 const PUBLIC_DIR = path.join(__dirname, "public");
-const MAX_BODY_BYTES = 64 * 1024; // 64 KB request body limit
-const MAX_PROMPT_CHARS = 8000;
-const UPSTREAM_TIMEOUT_MS = 60_000;
 
-const MIME_TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".ico": "image/x-icon",
-};
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_PROMPT_CHARS = 8000;
+const MAX_TEXT_CHARS = 4000; // Telegram / webhook payloads
+const UPSTREAM_TIMEOUT_MS = 60_000;
+const SEARCH_TIMEOUT_MS = 20_000;
+const FEED_TIMEOUT_MS = 10_000;
+const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const MAX_FEED_BYTES = 1024 * 1024;
+
+function env(name) {
+  const value = process.env[name];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function cleanBaseUrl(value) {
+  return value.replace(/\/+$/, "");
+}
+
+function isValidHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI providers
+// ---------------------------------------------------------------------------
+
+const PROVIDER_DEFS = [
+  {
+    id: "poe",
+    label: "Poe",
+    keyEnv: "POE_API_KEY",
+    modelEnv: "POE_MODEL",
+    baseEnv: "POE_BASE_URL",
+    defaultBase: "https://api.poe.com/v1",
+    defaultModel: "assistant",
+    hint: "Set POE_API_KEY (from poe.com/api/keys). One key, many models; runs spend Poe points.",
+  },
+  {
+    id: "openai",
+    label: "OpenAI",
+    keyEnv: "OPENAI_API_KEY",
+    modelEnv: "OPENAI_MODEL",
+    baseEnv: "OPENAI_BASE_URL",
+    defaultBase: "https://api.openai.com/v1",
+    defaultModel: "gpt-4o-mini",
+    hint: "Set OPENAI_API_KEY. Runs spend OpenAI credits.",
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    keyEnv: "OPENROUTER_API_KEY",
+    modelEnv: "OPENROUTER_MODEL",
+    baseEnv: "OPENROUTER_BASE_URL",
+    defaultBase: "https://openrouter.ai/api/v1",
+    defaultModel: "openai/gpt-4o-mini",
+    hint: "Set OPENROUTER_API_KEY. Model ids look like openai/gpt-4o-mini.",
+  },
+  {
+    id: "groq",
+    label: "Groq",
+    keyEnv: "GROQ_API_KEY",
+    modelEnv: "GROQ_MODEL",
+    baseEnv: "GROQ_BASE_URL",
+    defaultBase: "https://api.groq.com/openai/v1",
+    defaultModel: "llama-3.3-70b-versatile",
+    hint: "Set GROQ_API_KEY for fast open models.",
+  },
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    keyEnv: "DEEPSEEK_API_KEY",
+    modelEnv: "DEEPSEEK_MODEL",
+    baseEnv: "DEEPSEEK_BASE_URL",
+    defaultBase: "https://api.deepseek.com/v1",
+    defaultModel: "deepseek-chat",
+    hint: "Set DEEPSEEK_API_KEY.",
+  },
+  {
+    id: "ollama",
+    label: "Ollama (local)",
+    keyEnv: null, // no key; enabled only when OLLAMA_MODEL is set
+    modelEnv: "OLLAMA_MODEL",
+    baseEnv: "OLLAMA_BASE_URL",
+    defaultBase: "http://127.0.0.1:11434/v1",
+    defaultModel: "",
+    hint: "Run Ollama locally and set OLLAMA_MODEL (for example llama3.1). No key, no cloud cost.",
+  },
+  {
+    id: "custom",
+    label: "Custom (AI_*)",
+    keyEnv: "AI_API_KEY",
+    modelEnv: "AI_MODEL",
+    baseEnv: "AI_BASE_URL",
+    defaultBase: "https://api.poe.com/v1",
+    defaultModel: "assistant",
+    hint: "Backward-compatible custom endpoint: set AI_API_KEY, AI_BASE_URL and AI_MODEL.",
+  },
+];
+
+function resolveProvider(def) {
+  const apiKey = def.keyEnv ? env(def.keyEnv) : "";
+  const baseUrl = cleanBaseUrl(env(def.baseEnv) || def.defaultBase);
+  const defaultModel = env(def.modelEnv) || def.defaultModel;
+  let configured;
+  if (def.id === "ollama") {
+    // Explicit opt-in only: a model name means the operator runs Ollama.
+    configured = Boolean(env("OLLAMA_MODEL")) && isValidHttpUrl(baseUrl);
+  } else {
+    configured = Boolean(apiKey) && isValidHttpUrl(baseUrl);
+  }
+  return { ...def, apiKey, baseUrl, defaultModel, configured };
+}
+
+function getProviders() {
+  return PROVIDER_DEFS.map(resolveProvider);
+}
+
+function findProvider(id) {
+  return getProviders().find((provider) => provider.id === id) || null;
+}
+
+function defaultProvider(providers) {
+  return providers.find((provider) => provider.configured) || null;
+}
+
+const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
+
+function validateModel(model) {
+  return typeof model === "string" && MODEL_PATTERN.test(model);
+}
+
+// ---------------------------------------------------------------------------
+// Other connectors configuration
+// ---------------------------------------------------------------------------
+
+function getSearchProviders() {
+  return [
+    {
+      id: "tavily",
+      label: "Tavily",
+      keyEnv: "TAVILY_API_KEY",
+      apiKey: env("TAVILY_API_KEY"),
+      baseUrl: cleanBaseUrl(env("TAVILY_BASE_URL") || "https://api.tavily.com"),
+      hint: "Set TAVILY_API_KEY to give the Research Agent live web search with citations.",
+    },
+    {
+      id: "brave",
+      label: "Brave Search",
+      keyEnv: "BRAVE_SEARCH_API_KEY",
+      apiKey: env("BRAVE_SEARCH_API_KEY"),
+      baseUrl: cleanBaseUrl(
+        env("BRAVE_SEARCH_BASE_URL") || "https://api.search.brave.com/res/v1/web"
+      ),
+      hint: "Set BRAVE_SEARCH_API_KEY to give the Research Agent live web search with citations.",
+    },
+  ].map((provider) => ({
+    ...provider,
+    configured: Boolean(provider.apiKey) && isValidHttpUrl(provider.baseUrl),
+  }));
+}
+
+function getConnectorStatus() {
+  const providers = getProviders();
+  const search = getSearchProviders();
+  const imageModel = env("IMAGE_MODEL");
+  const imageProvider =
+    providers.find((p) => p.id === "openai" && p.configured) ||
+    providers.find((p) => p.id === "custom" && p.configured) ||
+    null;
+
+  return {
+    version: VERSION,
+    providers: providers.map((p) => ({
+      id: p.id,
+      label: p.label,
+      configured: p.configured,
+      defaultModel: p.defaultModel,
+      keyEnv: p.keyEnv,
+      modelEnv: p.modelEnv,
+      baseEnv: p.baseEnv,
+      hint: p.hint,
+    })),
+    search: search.map((p) => ({
+      id: p.id,
+      label: p.label,
+      configured: p.configured,
+      keyEnv: p.keyEnv,
+      hint: p.hint,
+    })),
+    connectors: [
+      {
+        id: "github",
+        label: "GitHub (read-only)",
+        configured: true,
+        envVars: ["GITHUB_TOKEN (optional, for private repos / higher limits)"],
+        hint: "Works for public repositories with no token. Set GITHUB_TOKEN for private repos.",
+      },
+      {
+        id: "telegram",
+        label: "Telegram",
+        configured: Boolean(env("TELEGRAM_BOT_TOKEN") && env("TELEGRAM_CHAT_ID")),
+        envVars: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"],
+        hint: "Create a bot with @BotFather, set both variables, then use “Send to Telegram” on a result (asks first).",
+      },
+      {
+        id: "webhook",
+        label: "Webhook",
+        configured: Boolean(env("WEBHOOK_URL")) && isValidHttpUrl(env("WEBHOOK_URL")),
+        envVars: ["WEBHOOK_URL", "WEBHOOK_SECRET (optional)"],
+        hint: "Set WEBHOOK_URL to POST saved results as JSON (asks first). URL comes from the server only.",
+      },
+      {
+        id: "rss",
+        label: "RSS / Atom reader",
+        configured: true,
+        envVars: [],
+        hint: "Paste a public feed URL in the tools section. Private/local addresses are blocked.",
+      },
+      {
+        id: "image",
+        label: "Image generation",
+        configured: Boolean(imageModel && imageProvider),
+        envVars: ["IMAGE_MODEL", "OPENAI_API_KEY or AI_API_KEY"],
+        hint: "Set IMAGE_MODEL (for example gpt-image-1) with an OpenAI or custom provider. Generating may cost money and asks first.",
+      },
+    ],
+    image: {
+      configured: Boolean(imageModel && imageProvider),
+      model: imageModel || null,
+      provider: imageProvider ? imageProvider.id : null,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Agent prompts
+// ---------------------------------------------------------------------------
 
 const LANGUAGE_RULE =
   "Reply in the same language the user wrote in. The user may write in " +
@@ -82,7 +317,8 @@ const AGENT_PROMPTS = {
       "Any step that affects the outside world — posting publicly, sending messages or emails, " +
       "spending money, deleting data, changing account settings, or contacting people — " +
       "must be clearly marked with [NEEDS APPROVAL] and must only happen after the user " +
-      "explicitly approves it.",
+      "explicitly approves it. (The only exceptions are the explicit Telegram/webhook " +
+      "send buttons in the UI, which the user confirms themselves.)",
     "For each step, say what to do, what tool/app to use, and roughly how long it takes.",
     "End with the single next action the user should take first.",
   ].join("\n"),
@@ -99,22 +335,58 @@ const AGENT_PROMPTS = {
   ].join("\n"),
 };
 
+function researchPromptWithSources(sources) {
+  return [
+    "You are the Research Agent inside Nexus AI. Your job is research and analysis (البحث والتحليل).",
+    LANGUAGE_RULE,
+    "Live web search results are provided in the user message as numbered sources [1], [2], …",
+    "Base factual claims on those sources and cite them inline like [1] or [2]. " +
+      "Only cite numbers that exist in the provided list. NEVER invent sources, " +
+      "citations, statistics, quotes, or URLs beyond the provided list.",
+    "If the sources do not answer part of the question, say so clearly instead of guessing.",
+    "Structure your answer as: (1) a short direct summary with citations, " +
+      "(2) analysis with citations, (3) what remains uncertain or needs checking.",
+    `There are ${sources.length} source(s) available.`,
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// HTTP helpers
+// ---------------------------------------------------------------------------
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+};
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
     "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
   });
   res.end(body);
+}
+
+function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
 }
 
 function serveStatic(req, res, urlPath) {
   const relative = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
   const filePath = path.join(PUBLIC_DIR, relative);
 
-  // Prevent directory traversal outside public/.
-  if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== path.join(PUBLIC_DIR, "index.html")) {
+  if (
+    !filePath.startsWith(PUBLIC_DIR + path.sep) &&
+    filePath !== path.join(PUBLIC_DIR, "index.html")
+  ) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Forbidden");
     return;
@@ -144,7 +416,6 @@ function readJsonBody(req) {
     req.on("data", (chunk) => {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        // Stop buffering but keep draining so we can still send a clean 413.
         tooLarge = true;
         return;
       }
@@ -152,92 +423,199 @@ function readJsonBody(req) {
     });
     req.on("end", () => {
       if (tooLarge) {
-        reject(Object.assign(new Error("Request body too large."), { status: 413 }));
+        reject(httpError(413, "Request body too large."));
         return;
       }
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
       } catch {
-        reject(Object.assign(new Error("Request body must be valid JSON."), { status: 400 }));
+        reject(httpError(400, "Request body must be valid JSON."));
       }
     });
-    req.on("error", () => {
-      reject(Object.assign(new Error("Could not read request body."), { status: 400 }));
-    });
+    req.on("error", () => reject(httpError(400, "Could not read request body.")));
   });
 }
 
-async function callAiProvider(agent, prompt) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+/**
+ * Fetch with timeout and a response-size cap. Returns { status, text, json }.
+ * Never logs URLs that may contain tokens, headers, or bodies.
+ */
+async function fetchUpstream(url, options = {}) {
+  const {
+    method = "GET",
+    headers = {},
+    body,
+    timeoutMs = UPSTREAM_TIMEOUT_MS,
+    maxBytes = MAX_UPSTREAM_BYTES,
+    redirect = "follow",
+  } = options;
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   try {
-    response = await fetch(`${AI_BASE_URL}/chat/completions`, {
-      method: "POST",
+    response = await fetch(url, {
+      method,
+      headers,
+      body,
+      redirect,
       signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${AI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: AI_MODEL,
-        messages: [
-          { role: "system", content: AGENT_PROMPTS[agent] },
-          { role: "user", content: prompt },
-        ],
-        temperature: 0.7,
-        max_tokens: 1500,
-      }),
     });
   } catch (err) {
     if (err && err.name === "AbortError") {
-      throw Object.assign(
-        new Error("The AI provider took too long to respond. Please try again."),
-        { status: 504 }
-      );
+      throw httpError(504, "The upstream service took too long to respond. Please try again.");
     }
-    throw Object.assign(
-      new Error("Could not reach the AI provider. Check AI_BASE_URL and your connection."),
-      { status: 502 }
-    );
+    throw httpError(502, "Could not reach the upstream service. Check the server configuration and connection.");
   } finally {
     clearTimeout(timer);
   }
 
-  if (!response.ok) {
-    // Do not forward the upstream body: it may contain provider details.
-    // The status code is enough to debug configuration problems.
-    const hint =
-      response.status === 401 || response.status === 403
-        ? " The provider rejected the API key — check AI_API_KEY."
-        : response.status === 404
-          ? " Check AI_BASE_URL and that AI_MODEL exists on this provider."
-          : response.status === 429
-            ? " Rate limit or points/quota exhausted on the provider."
-            : "";
-    throw Object.assign(
-      new Error(`AI provider error (HTTP ${response.status}).${hint}`),
-      { status: 502 }
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > maxBytes) {
+    throw httpError(502, "The upstream service returned a response that was too large.");
+  }
+  const text = buffer.toString("utf8");
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: response.status, ok: response.ok, headers: response.headers, text, json };
+}
+
+function providerErrorHint(status, providerLabel) {
+  if (status === 401 || status === 403) {
+    return ` The provider rejected the API key — check the ${providerLabel} key environment variable.`;
+  }
+  if (status === 404) return " Check the base URL and that the model exists on this provider.";
+  if (status === 429) return " Rate limit or points/quota exhausted on the provider.";
+  return "";
+}
+
+// ---------------------------------------------------------------------------
+// AI chat + web search
+// ---------------------------------------------------------------------------
+
+async function callAiProvider(provider, model, systemPrompt, userPrompt) {
+  const headers = { "Content-Type": "application/json" };
+  if (provider.apiKey) {
+    headers.Authorization = `Bearer ${provider.apiKey}`;
+  } else if (provider.id === "ollama") {
+    headers.Authorization = "Bearer ollama"; // Ollama ignores the value.
+  }
+  if (provider.id === "openrouter") {
+    headers["X-Title"] = "Nexus AI";
+  }
+
+  const { status, ok, json } = await fetchUpstream(`${provider.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.7,
+      max_tokens: 1500,
+    }),
+  });
+
+  if (!ok) {
+    throw httpError(
+      502,
+      `${provider.label} error (HTTP ${status}).${providerErrorHint(status, provider.label)}`
     );
   }
 
-  const data = await response.json().catch(() => null);
-  const message = data && data.choices && data.choices[0] && data.choices[0].message;
+  const message = json && json.choices && json.choices[0] && json.choices[0].message;
   let content = message ? message.content : null;
-
-  // Some providers return content as an array of parts.
   if (Array.isArray(content)) {
     content = content
       .map((part) => (part && typeof part.text === "string" ? part.text : ""))
       .join("");
   }
-
   if (typeof content !== "string" || content.trim() === "") {
-    throw Object.assign(new Error("The AI provider returned an empty answer."), { status: 502 });
+    throw httpError(502, `${provider.label} returned an empty answer.`);
   }
+  return { content, model: (json && json.model) || model };
+}
 
-  return { content, model: (data && data.model) || AI_MODEL };
+function cleanSource(source) {
+  const title = String(source.title || "Untitled").slice(0, 200);
+  const url = String(source.url || "");
+  const snippet = String(source.snippet || "").replace(/\s+/g, " ").trim().slice(0, 600);
+  if (!isValidHttpUrl(url)) return null;
+  return { title, url, snippet };
+}
+
+async function searchTavily(provider, query) {
+  const { status, ok, json } = await fetchUpstream(`${provider.baseUrl}/search`, {
+    method: "POST",
+    timeoutMs: SEARCH_TIMEOUT_MS,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${provider.apiKey}`,
+    },
+    body: JSON.stringify({
+      query,
+      max_results: 5,
+      search_depth: "basic",
+      include_answer: false,
+    }),
+  });
+  if (!ok) {
+    throw httpError(502, `Tavily search error (HTTP ${status}). Check TAVILY_API_KEY.`);
+  }
+  const results = json && Array.isArray(json.results) ? json.results : [];
+  return results
+    .map((r) => cleanSource({ title: r.title, url: r.url, snippet: r.content }))
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
+async function searchBrave(provider, query) {
+  const url = `${provider.baseUrl}/search?q=${encodeURIComponent(query)}&count=5`;
+  const { status, ok, json } = await fetchUpstream(url, {
+    timeoutMs: SEARCH_TIMEOUT_MS,
+    headers: {
+      Accept: "application/json",
+      "X-Subscription-Token": provider.apiKey,
+    },
+  });
+  if (!ok) {
+    throw httpError(502, `Brave Search error (HTTP ${status}). Check BRAVE_SEARCH_API_KEY.`);
+  }
+  const results =
+    json && json.web && Array.isArray(json.web.results) ? json.web.results : [];
+  return results
+    .map((r) => cleanSource({ title: r.title, url: r.url, snippet: r.description }))
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
+async function runSearch(searchChoice, query) {
+  const providers = getSearchProviders();
+  let provider = null;
+  if (searchChoice === "auto") {
+    provider = providers.find((p) => p.configured) || null;
+    if (!provider) return null; // fall back to honest no-search research
+  } else {
+    provider = providers.find((p) => p.id === searchChoice) || null;
+    if (!provider) throw httpError(400, "Invalid search provider. Choose auto, none, tavily, or brave.");
+    if (!provider.configured) {
+      throw httpError(
+        503,
+        `${provider.label} is not configured. Set ${provider.keyEnv} on the server and restart.`
+      );
+    }
+  }
+  const sources =
+    provider.id === "tavily"
+      ? await searchTavily(provider, query)
+      : await searchBrave(provider, query);
+  return { provider: provider.id, sources };
 }
 
 async function handleChat(req, res) {
@@ -251,11 +629,13 @@ async function handleChat(req, res) {
 
   const agent = body.agent;
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  const searchChoice =
+    typeof body.searchProvider === "string" && body.searchProvider
+      ? body.searchProvider
+      : "auto";
 
   if (!Object.prototype.hasOwnProperty.call(AGENT_PROMPTS, agent)) {
-    sendJson(res, 400, {
-      error: "Invalid agent. Choose one of: research, chat, automation, coding.",
-    });
+    sendJson(res, 400, { error: "Invalid agent. Choose one of: research, chat, automation, coding." });
     return;
   }
   if (!prompt) {
@@ -266,51 +646,659 @@ async function handleChat(req, res) {
     sendJson(res, 400, { error: `Prompt is too long (max ${MAX_PROMPT_CHARS} characters).` });
     return;
   }
+  if (!["auto", "none", "tavily", "brave"].includes(searchChoice)) {
+    sendJson(res, 400, { error: "Invalid search provider. Choose auto, none, tavily, or brave." });
+    return;
+  }
 
-  if (!AI_API_KEY) {
-    sendJson(res, 503, {
-      error:
-        "AI_API_KEY is not configured on the server. " +
-        "Set the AI_API_KEY environment variable (see README.md) and restart the server. " +
-        "No request was sent and no points/credits were spent.",
-    });
+  const providers = getProviders();
+  let provider;
+  if (typeof body.provider === "string" && body.provider) {
+    provider = providers.find((p) => p.id === body.provider) || null;
+    if (!provider) {
+      sendJson(res, 400, {
+        error: `Invalid provider. Choose one of: ${providers.map((p) => p.id).join(", ")}.`,
+      });
+      return;
+    }
+    if (!provider.configured) {
+      sendJson(res, 503, {
+        error:
+          `${provider.label} is not configured on the server. ${provider.hint} ` +
+          "No request was sent and no points/credits were spent.",
+      });
+      return;
+    }
+  } else {
+    provider = defaultProvider(providers);
+    if (!provider) {
+      sendJson(res, 503, {
+        error:
+          "No AI provider is configured on the server. Set one of POE_API_KEY, " +
+          "OPENAI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, " +
+          "AI_API_KEY, or OLLAMA_MODEL (see README.md) and restart. " +
+          "No request was sent and no points/credits were spent.",
+      });
+      return;
+    }
+  }
+
+  const model =
+    typeof body.model === "string" && body.model.trim()
+      ? body.model.trim()
+      : provider.defaultModel;
+  if (!validateModel(model)) {
+    sendJson(res, 400, { error: "Invalid model id." });
     return;
   }
 
   try {
-    const { content, model } = await callAiProvider(agent, prompt);
-    sendJson(res, 200, { agent, model, result: content });
+    let systemPrompt = AGENT_PROMPTS[agent];
+    let userPrompt = prompt;
+    let sources = [];
+    let searchProvider = null;
+
+    if (agent === "research" && searchChoice !== "none") {
+      const search = await runSearch(searchChoice, prompt);
+      if (search && search.sources.length > 0) {
+        sources = search.sources;
+        searchProvider = search.provider;
+        systemPrompt = researchPromptWithSources(sources);
+        const sourceBlock = sources
+          .map((s, i) => `[${i + 1}] ${s.title}\n${s.url}\n${s.snippet}`)
+          .join("\n\n");
+        userPrompt = `${prompt}\n\n--- Web search sources ---\n${sourceBlock}`;
+      } else if (search && search.sources.length === 0) {
+        searchProvider = search.provider;
+        systemPrompt = researchPromptWithSources([]);
+        userPrompt =
+          `${prompt}\n\n--- Web search sources ---\n` +
+          "(Search ran but returned no usable sources. Say so and do not invent citations.)";
+      }
+    }
+
+    const { content, model: usedModel } = await callAiProvider(
+      provider,
+      model,
+      systemPrompt,
+      userPrompt
+    );
+
+    let result = content;
+    if (sources.length > 0) {
+      const list = sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n");
+      result = `${content}\n\nSources:\n${list}`;
+    }
+
+    sendJson(res, 200, {
+      agent,
+      provider: provider.id,
+      model: usedModel,
+      searchProvider,
+      sources,
+      result,
+    });
   } catch (err) {
     sendJson(res, err.status || 502, { error: err.message || "AI request failed." });
   }
 }
 
-const server = http.createServer((req, res) => {
-  let urlPath;
+// ---------------------------------------------------------------------------
+// GitHub connector (read-only)
+// ---------------------------------------------------------------------------
+
+const GITHUB_OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const GITHUB_REPO_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
+
+async function githubGet(baseUrl, pathName) {
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "Nexus-AI",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  const token = env("GITHUB_TOKEN");
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return fetchUpstream(`${baseUrl}${pathName}`, {
+    headers,
+    timeoutMs: SEARCH_TIMEOUT_MS,
+  });
+}
+
+async function handleGithub(req, res, url) {
+  const owner = url.searchParams.get("owner") || "";
+  const repo = url.searchParams.get("repo") || "";
+  if (!GITHUB_OWNER_PATTERN.test(owner) || !GITHUB_REPO_PATTERN.test(repo) || repo === "." || repo === "..") {
+    sendJson(res, 400, { error: "Invalid owner or repository name." });
+    return;
+  }
+  const baseUrl = cleanBaseUrl(env("GITHUB_API_BASE_URL") || "https://api.github.com");
+  if (!isValidHttpUrl(baseUrl)) {
+    sendJson(res, 503, { error: "GITHUB_API_BASE_URL is not a valid http(s) URL." });
+    return;
+  }
+
   try {
-    urlPath = new URL(req.url, "http://localhost").pathname;
+    const repoRes = await githubGet(baseUrl, `/repos/${owner}/${repo}`);
+    if (repoRes.status === 404) {
+      sendJson(res, 404, {
+        error: "Repository not found (or it is private and GITHUB_TOKEN is missing/not allowed).",
+      });
+      return;
+    }
+    if (!repoRes.ok || !repoRes.json) {
+      const hint =
+        repoRes.status === 401 || repoRes.status === 403
+          ? " Check GITHUB_TOKEN and rate limits."
+          : "";
+      sendJson(res, 502, { error: `GitHub error (HTTP ${repoRes.status}).${hint}` });
+      return;
+    }
+
+    const [issuesRes, pullsRes] = await Promise.all([
+      githubGet(baseUrl, `/repos/${owner}/${repo}/issues?state=open&per_page=5`),
+      githubGet(baseUrl, `/repos/${owner}/${repo}/pulls?state=open&per_page=5`),
+    ]);
+
+    const r = repoRes.json;
+    const issues = (Array.isArray(issuesRes.json) ? issuesRes.json : [])
+      .filter((issue) => !issue.pull_request)
+      .map((issue) => ({
+        number: issue.number,
+        title: String(issue.title || "").slice(0, 200),
+        url: issue.html_url,
+        user: issue.user ? issue.user.login : null,
+      }));
+    const pulls = (Array.isArray(pullsRes.json) ? pullsRes.json : []).map((pr) => ({
+      number: pr.number,
+      title: String(pr.title || "").slice(0, 200),
+      url: pr.html_url,
+      user: pr.user ? pr.user.login : null,
+      draft: Boolean(pr.draft),
+    }));
+
+    sendJson(res, 200, {
+      repository: {
+        fullName: r.full_name,
+        description: r.description || "",
+        url: r.html_url,
+        private: Boolean(r.private),
+        stars: r.stargazers_count,
+        forks: r.forks_count,
+        openIssuesAndPulls: r.open_issues_count,
+        defaultBranch: r.default_branch,
+        language: r.language || null,
+        license: r.license ? r.license.spdx_id || r.license.name : null,
+        updatedAt: r.updated_at,
+      },
+      issues,
+      pullRequests: pulls,
+    });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "GitHub request failed." });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Telegram + webhook connectors (explicit confirmation required)
+// ---------------------------------------------------------------------------
+
+async function handleTelegram(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  if (body.confirm !== true) {
+    sendJson(res, 400, { error: "Confirmation required: nothing was sent." });
+    return;
+  }
+  const text = typeof body.text === "string" ? body.text.trim() : "";
+  if (!text) {
+    sendJson(res, 400, { error: "Text is required." });
+    return;
+  }
+  if (text.length > MAX_TEXT_CHARS) {
+    sendJson(res, 400, { error: `Text is too long for Telegram (max ${MAX_TEXT_CHARS} characters).` });
+    return;
+  }
+
+  const token = env("TELEGRAM_BOT_TOKEN");
+  const chatId = env("TELEGRAM_CHAT_ID");
+  if (!token || !chatId) {
+    sendJson(res, 503, {
+      error:
+        "Telegram is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID " +
+        "on the server and restart. Nothing was sent.",
+    });
+    return;
+  }
+  const baseUrl = cleanBaseUrl(env("TELEGRAM_API_BASE_URL") || "https://api.telegram.org");
+  if (!isValidHttpUrl(baseUrl)) {
+    sendJson(res, 503, { error: "TELEGRAM_API_BASE_URL is not a valid http(s) URL." });
+    return;
+  }
+
+  try {
+    // The token is part of the upstream URL: never log this URL.
+    const { status, ok, json } = await fetchUpstream(`${baseUrl}/bot${token}/sendMessage`, {
+      method: "POST",
+      timeoutMs: SEARCH_TIMEOUT_MS,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        disable_web_page_preview: true,
+      }),
+    });
+    if (!ok || !json || json.ok !== true) {
+      sendJson(res, 502, {
+        error: `Telegram error (HTTP ${status}). Check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, and that you started a chat with the bot.`,
+      });
+      return;
+    }
+    sendJson(res, 200, { ok: true, sent: true });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "Telegram request failed." });
+  }
+}
+
+async function handleWebhook(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  if (body.confirm !== true) {
+    sendJson(res, 400, { error: "Confirmation required: nothing was sent." });
+    return;
+  }
+  const task = body.task && typeof body.task === "object" ? body.task : null;
+  if (!task || typeof task.result !== "string" || !task.result.trim()) {
+    sendJson(res, 400, { error: "A saved result (task.result) is required." });
+    return;
+  }
+
+  const webhookUrl = env("WEBHOOK_URL");
+  if (!webhookUrl || !isValidHttpUrl(webhookUrl)) {
+    sendJson(res, 503, {
+      error: "Webhook is not configured. Set WEBHOOK_URL on the server and restart. Nothing was sent.",
+    });
+    return;
+  }
+
+  const payload = {
+    source: "nexus-ai",
+    version: VERSION,
+    sentAt: new Date().toISOString(),
+    task: {
+      agent: typeof task.agent === "string" ? task.agent.slice(0, 40) : null,
+      provider: typeof task.provider === "string" ? task.provider.slice(0, 40) : null,
+      model: typeof task.model === "string" ? task.model.slice(0, 128) : null,
+      prompt: typeof task.prompt === "string" ? task.prompt.slice(0, MAX_PROMPT_CHARS) : "",
+      result: task.result.slice(0, 20000),
+      createdAt: typeof task.createdAt === "string" ? task.createdAt.slice(0, 64) : null,
+    },
+  };
+
+  const headers = { "Content-Type": "application/json", "User-Agent": "Nexus-AI" };
+  const secret = env("WEBHOOK_SECRET");
+  if (secret) headers["X-Nexus-Secret"] = secret;
+
+  try {
+    const { status, ok } = await fetchUpstream(webhookUrl, {
+      method: "POST",
+      timeoutMs: SEARCH_TIMEOUT_MS,
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!ok) {
+      sendJson(res, 502, { error: `Webhook receiver returned HTTP ${status}.` });
+      return;
+    }
+    sendJson(res, 200, { ok: true, sent: true, status });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "Webhook request failed." });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// RSS / Atom reader (SSRF-guarded)
+// ---------------------------------------------------------------------------
+
+function isPrivateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      a >= 224
+    );
+  }
+  if (net.isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    if (lower === "::1" || lower === "::") return true;
+    if (lower.startsWith("fe8") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb")) return true; // fe80::/10
+    if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // unique local
+    if (lower.startsWith("ff")) return true; // multicast
+    if (lower.startsWith("2001:db8")) return true; // documentation
+    const mapped = lower.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateIp(mapped[1]);
+    return false;
+  }
+  return true; // unknown format: block
+}
+
+async function assertPublicFeedUrl(rawUrl) {
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw httpError(400, "Invalid feed URL.");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw httpError(400, "Feed URL must start with http:// or https://.");
+  }
+  if (url.username || url.password) {
+    throw httpError(400, "Feed URLs with embedded credentials are not allowed.");
+  }
+  const allowPrivate = env("RSS_ALLOW_PRIVATE") === "true";
+  if (allowPrivate) return url; // local development only; documented as unsafe
+
+  const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+  if (port !== 80 && port !== 443) {
+    throw httpError(400, "Only standard web ports (80/443) are allowed for feeds.");
+  }
+
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+    throw httpError(400, "Local/private feed addresses are blocked.");
+  }
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw httpError(400, "Local/private feed addresses are blocked.");
+    return url;
+  }
+
+  let addresses;
+  try {
+    addresses = await dns.lookup(host, { all: true });
+  } catch {
+    throw httpError(502, "Could not resolve the feed host.");
+  }
+  if (!addresses.length || addresses.some((entry) => isPrivateIp(entry.address))) {
+    throw httpError(400, "Local/private feed addresses are blocked.");
+  }
+  return url;
+}
+
+function decodeXmlEntities(text) {
+  return text
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&amp;/g, "&");
+}
+
+function xmlText(block, tag, stripDecodedHtml = false) {
+  const match = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "i"));
+  if (!match) return "";
+  // Protect CDATA content from tag-stripping, then decode entities.
+  const protectedText = match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, inner) =>
+    inner.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  );
+  let text = decodeXmlEntities(protectedText.replace(/<[^>]+>/g, " "));
+  if (stripDecodedHtml) text = text.replace(/<[^>]+>/g, " ");
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function parseFeed(xml) {
+  const items = [];
+  const blocks =
+    xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) ||
+    xml.match(/<entry(?:\s[^>]*)?>[\s\S]*?<\/entry>/gi) ||
+    [];
+
+  for (const block of blocks.slice(0, 20)) {
+    const title = xmlText(block, "title").slice(0, 300) || "Untitled";
+    let link = xmlText(block, "link");
+    if (!link) {
+      const href = block.match(/<link[^>]*href=["']([^"']+)["']/i);
+      link = href ? decodeXmlEntities(href[1]) : "";
+    }
+    const date =
+      xmlText(block, "pubDate") ||
+      xmlText(block, "published") ||
+      xmlText(block, "updated") ||
+      xmlText(block, "dc:date");
+    const summary = (xmlText(block, "description", true) || xmlText(block, "summary", true)).slice(0, 500);
+    items.push({
+      title,
+      link: isValidHttpUrl(link) ? link : null,
+      date: date || null,
+      summary,
+    });
+  }
+
+  const feedTitle = xmlText(xml.split(/<item|<entry/i)[0], "title").slice(0, 200);
+  return { feedTitle: feedTitle || null, items };
+}
+
+async function handleRss(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+  if (!rawUrl || rawUrl.length > 2048) {
+    sendJson(res, 400, { error: "A feed URL is required (max 2048 characters)." });
+    return;
+  }
+
+  try {
+    let url = await assertPublicFeedUrl(rawUrl);
+    let result = null;
+    for (let hop = 0; hop <= 3; hop += 1) {
+      result = await fetchUpstream(url.toString(), {
+        timeoutMs: FEED_TIMEOUT_MS,
+        maxBytes: MAX_FEED_BYTES,
+        redirect: "manual",
+        headers: {
+          Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml",
+          "User-Agent": "Nexus-AI",
+        },
+      });
+      if ([301, 302, 303, 307, 308].includes(result.status)) {
+        const location = result.headers.get("location");
+        if (!location) break;
+        if (hop === 3) throw httpError(502, "Feed redirected too many times.");
+        url = await assertPublicFeedUrl(new URL(location, url).toString());
+        continue;
+      }
+      break;
+    }
+
+    if (!result || !result.ok) {
+      sendJson(res, 502, { error: `Feed fetch failed (HTTP ${result ? result.status : "unknown"}).` });
+      return;
+    }
+    const { feedTitle, items } = parseFeed(result.text);
+    if (items.length === 0) {
+      sendJson(res, 422, { error: "No RSS/Atom items found at that URL." });
+      return;
+    }
+    sendJson(res, 200, { feedTitle, sourceUrl: url.toString(), items });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "Feed request failed." });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Image generation (explicit confirmation; may cost money)
+// ---------------------------------------------------------------------------
+
+async function handleImage(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  if (body.confirm !== true) {
+    sendJson(res, 400, { error: "Confirmation required: no image was generated and nothing was spent." });
+    return;
+  }
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (!prompt) {
+    sendJson(res, 400, { error: "Image prompt is required." });
+    return;
+  }
+  if (prompt.length > 2000) {
+    sendJson(res, 400, { error: "Image prompt is too long (max 2000 characters)." });
+    return;
+  }
+
+  const imageModel = env("IMAGE_MODEL");
+  const providers = getProviders();
+  let provider = null;
+  if (typeof body.provider === "string" && body.provider) {
+    if (!["openai", "custom"].includes(body.provider)) {
+      sendJson(res, 400, { error: "Image generation supports the openai or custom provider only." });
+      return;
+    }
+    provider = providers.find((p) => p.id === body.provider) || null;
+  } else {
+    provider =
+      providers.find((p) => p.id === "openai" && p.configured) ||
+      providers.find((p) => p.id === "custom" && p.configured) ||
+      null;
+  }
+
+  if (!imageModel || !validateModel(imageModel)) {
+    sendJson(res, 503, {
+      error: "Image generation is not configured. Set IMAGE_MODEL (for example gpt-image-1) on the server and restart.",
+    });
+    return;
+  }
+  if (!provider || !provider.configured) {
+    sendJson(res, 503, {
+      error: "Image generation needs a configured OpenAI or custom provider (OPENAI_API_KEY or AI_API_KEY).",
+    });
+    return;
+  }
+
+  try {
+    const { status, ok, json } = await fetchUpstream(`${provider.baseUrl}/images/generations`, {
+      method: "POST",
+      timeoutMs: UPSTREAM_TIMEOUT_MS,
+      maxBytes: MAX_IMAGE_BYTES,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${provider.apiKey}`,
+      },
+      body: JSON.stringify({ model: imageModel, prompt, n: 1, size: "1024x1024" }),
+    });
+    if (!ok) {
+      throw httpError(
+        502,
+        `Image provider error (HTTP ${status}).${providerErrorHint(status, provider.label)}`
+      );
+    }
+    const first = json && Array.isArray(json.data) ? json.data[0] : null;
+    let image = null;
+    if (first && typeof first.url === "string" && isValidHttpUrl(first.url)) {
+      image = first.url;
+    } else if (
+      first &&
+      typeof first.b64_json === "string" &&
+      /^[A-Za-z0-9+/=\s]+$/.test(first.b64_json) &&
+      first.b64_json.length < MAX_IMAGE_BYTES
+    ) {
+      image = `data:image/png;base64,${first.b64_json.replace(/\s/g, "")}`;
+    }
+    if (!image) {
+      throw httpError(502, "The image provider returned no usable image.");
+    }
+    sendJson(res, 200, { provider: provider.id, model: imageModel, prompt, image });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "Image request failed." });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Router
+// ---------------------------------------------------------------------------
+
+const server = http.createServer((req, res) => {
+  let url;
+  try {
+    url = new URL(req.url, "http://localhost");
   } catch {
     res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Bad request");
     return;
   }
+  const urlPath = url.pathname;
+
+  const postRoutes = {
+    "/api/chat": handleChat,
+    "/api/telegram": handleTelegram,
+    "/api/webhook": handleWebhook,
+    "/api/rss": handleRss,
+    "/api/image": handleImage,
+  };
 
   if (urlPath === "/api/health" && req.method === "GET") {
+    const providers = getProviders();
+    const active = defaultProvider(providers);
     sendJson(res, 200, {
       ok: true,
       service: "nexus-ai",
-      aiConfigured: Boolean(AI_API_KEY),
-      model: AI_MODEL,
+      version: VERSION,
+      aiConfigured: Boolean(active),
+      provider: active ? active.id : null,
+      model: active ? active.defaultModel : null,
     });
     return;
   }
 
-  if (urlPath === "/api/chat") {
-    if (req.method !== "POST") {
-      sendJson(res, 405, { error: "Use POST /api/chat." });
+  if (urlPath === "/api/connectors" && req.method === "GET") {
+    sendJson(res, 200, getConnectorStatus());
+    return;
+  }
+
+  if (urlPath === "/api/github") {
+    if (req.method !== "GET") {
+      sendJson(res, 405, { error: "Use GET /api/github?owner=…&repo=…" });
       return;
     }
-    handleChat(req, res);
+    handleGithub(req, res, url);
+    return;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(postRoutes, urlPath)) {
+    if (req.method !== "POST") {
+      sendJson(res, 405, { error: `Use POST ${urlPath}.` });
+      return;
+    }
+    postRoutes[urlPath](req, res);
     return;
   }
 
@@ -329,9 +1317,13 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  // Startup line only — prompts and keys are never logged.
-  console.log(`Nexus AI running at http://localhost:${PORT}`);
-  if (!AI_API_KEY) {
-    console.log("Warning: AI_API_KEY is not set. The UI will load, but agent runs will return a configuration error.");
+  console.log(`Nexus AI v${VERSION} running at http://localhost:${PORT}`);
+  const active = defaultProvider(getProviders());
+  if (!active) {
+    console.log(
+      "Warning: no AI provider configured. Set POE_API_KEY / OPENAI_API_KEY / AI_API_KEY / OLLAMA_MODEL (see README.md)."
+    );
+  } else {
+    console.log(`Default AI provider: ${active.label} (${active.defaultModel})`);
   }
 });

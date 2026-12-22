@@ -12,9 +12,14 @@ to audit.
 - **Never commit secrets or personal data.** No API keys, tokens, emails, or
   real user prompts in code, tests, screenshots, or issues. Use placeholders
   like `your-api-key-here`.
-- **Keep the honesty rules.** The Research Agent must not fabricate sources,
-  and the Automation agent must mark external actions as `[NEEDS APPROVAL]`
-  and never claim they were done.
+- **Keep the honesty rules.** The Research Agent must not fabricate sources
+  (cite only fetched search results), and the Automation agent must mark
+  external actions as `[NEEDS APPROVAL]` and never claim they were done.
+  Sends/generation must always require explicit user confirmation.
+- **Connector safety.** Keys and upstream URLs come from the server
+  environment only — never from the browser. New connectors need input
+  validation, timeouts, size caps, and mock-based tests (no real keys, no
+  paid calls in tests).
 - **Arabic/RTL support matters.** UI text changes should keep Arabic subtitles
   and `dir="auto"` handling working.
 
@@ -25,7 +30,7 @@ to audit.
 3. Test locally:
    ```bash
    npm run check          # syntax-checks server.js and public/app.js
-   AI_API_KEY=your-key npm start
+   POE_API_KEY=your-key npm start   # or any provider from .env.example
    ```
    Then open <http://localhost:3000> and try the affected agent.
    Please do not spend other people's API points in tests.
@@ -34,7 +39,8 @@ to audit.
 ## Ideas welcome
 
 - Streaming responses
-- Optional web-search provider for the Research Agent (with real citations)
+- More AI/search providers behind the same connector pattern
+- OAuth connectors (Gmail, Calendar) done safely with user-owned apps
 - More interface languages
 - Accessibility and keyboard-navigation improvements
 - Deployment guides for specific hosts

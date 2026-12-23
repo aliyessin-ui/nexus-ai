@@ -147,6 +147,12 @@ const els = {
   historyStatus: document.getElementById("history-status"),
   historyEmpty: document.getElementById("history-empty"),
   historyList: document.getElementById("history-list"),
+  memoryEnabled: document.getElementById("memory-enabled"),
+  memoryTitle: document.getElementById("memory-title"),
+  memoryText: document.getElementById("memory-text"),
+  memoryAdd: document.getElementById("memory-add"),
+  memoryStatus: document.getElementById("memory-status"),
+  memoryList: document.getElementById("memory-list"),
   accountStatus: document.getElementById("account-status"),
   quotaStatus: document.getElementById("quota-status"),
   authBox: document.getElementById("auth-box"),
@@ -202,6 +208,87 @@ function renderHeaderAccount() {
   els.headerAccount.classList.add("signed-in");
   const dn=document.getElementById("drawer-account-name"); if(dn) dn.textContent=short;
 }
+
+// Agent memory: account notes via /api/memory; anonymous notes localStorage only.
+const MEMORY_STORAGE_KEY = "nexus-ai-memory-v1";
+let memoryNotes = [];
+let memoryEnabled = true;
+function loadLocalMemory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MEMORY_STORAGE_KEY) || "{}");
+    memoryEnabled = raw.enabled !== false;
+    memoryNotes = Array.isArray(raw.notes) ? raw.notes.filter(n => n && typeof n.text === "string").slice(0, 50) : [];
+  } catch { memoryEnabled = true; memoryNotes = []; }
+}
+function saveLocalMemory() {
+  try { localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify({ enabled: memoryEnabled, notes: memoryNotes.slice(0, 50) })); } catch {}
+}
+function renderMemory() {
+  if (!els.memoryList) return;
+  els.memoryEnabled.checked = memoryEnabled;
+  els.memoryList.textContent = "";
+  if (!memoryNotes.length) {
+    els.memoryList.appendChild(el("li", "memory-empty", "No notes yet."));
+  }
+  memoryNotes.forEach((note) => {
+    const item = el("li", "memory-item");
+    const main = el("div", "memory-item-main");
+    if (note.title) main.appendChild(el("strong", "", note.title));
+    main.appendChild(el("p", "", note.text));
+    const del = el("button", "ghost-btn memory-delete", "Delete");
+    del.type = "button";
+    del.addEventListener("click", () => deleteMemoryNote(note.id));
+    item.appendChild(main); item.appendChild(del);
+    els.memoryList.appendChild(item);
+  });
+  els.memoryStatus.textContent = (accountData && accountData.authenticated)
+    ? `${memoryNotes.length}/50 notes · saved to your account`
+    : `${memoryNotes.length}/50 notes · this browser only`;
+}
+async function memoryApi(payload) {
+  const response = await apiFetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Memory request failed.");
+  memoryNotes = Array.isArray(data.notes) ? data.notes : [];
+  memoryEnabled = data.enabled !== false;
+  renderMemory();
+  return data;
+}
+async function loadMemory() {
+  if (accountData && accountData.authenticated) {
+    try { await memoryApi({ action: "list" }); return; } catch { /* fall through to local view */ }
+  }
+  loadLocalMemory(); renderMemory();
+}
+async function addMemoryNote() {
+  const title = els.memoryTitle.value.trim();
+  const text = els.memoryText.value.trim();
+  if (!text) { els.memoryStatus.textContent = "Write a note first."; return; }
+  if (text.length > 500 || title.length > 80) { els.memoryStatus.textContent = "Note too long (title 80, text 500 max)."; return; }
+  try {
+    if (accountData && accountData.authenticated) await memoryApi({ action: "add", title, text });
+    else {
+      if (memoryNotes.length >= 50) { els.memoryStatus.textContent = "Memory is full (50 notes). Delete one first."; return; }
+      memoryNotes.unshift({ id: "local-" + Date.now(), title, text });
+      saveLocalMemory(); renderMemory();
+    }
+    els.memoryTitle.value = ""; els.memoryText.value = "";
+  } catch (err) { els.memoryStatus.textContent = err.message; }
+}
+async function deleteMemoryNote(id) {
+  try {
+    if (accountData && accountData.authenticated) await memoryApi({ action: "delete", id });
+    else { memoryNotes = memoryNotes.filter(n => n.id !== id); saveLocalMemory(); renderMemory(); }
+  } catch (err) { els.memoryStatus.textContent = err.message; }
+}
+async function toggleMemory() {
+  memoryEnabled = els.memoryEnabled.checked;
+  try {
+    if (accountData && accountData.authenticated) await memoryApi({ action: "toggle", enabled: memoryEnabled });
+    else { saveLocalMemory(); renderMemory(); }
+  } catch (err) { els.memoryStatus.textContent = err.message; }
+}
+
 async function loadAccount() {
   try {
     const meRes = await apiFetch("/api/me");
@@ -211,7 +298,7 @@ async function loadAccount() {
     els.accountStatus.textContent = accountData.authenticated
       ? accountData.user.email : "";
     els.authBox.hidden = accountData.authenticated; els.authLogout.hidden = !accountData.authenticated;
-    renderHeaderAccount(); renderQuota(accountData.quota);
+    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory();
   } catch { accountData = null; renderHeaderAccount(); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
 }
 async function authAction(path) {
@@ -573,6 +660,7 @@ async function runAgent() {
         provider: els.provider.value || undefined,
         model: els.model.value.trim() || undefined,
         searchProvider: els.searchProvider.value,
+        memory: (!(accountData && accountData.authenticated) && memoryEnabled && memoryNotes.length) ? { enabled: true, notes: memoryNotes.slice(0, 50).map(n => ({ title: n.title || "", text: n.text })) } : undefined,
         byok: els.byokKey.value.trim()
           ? {
               apiKey: els.byokKey.value.trim(),
@@ -998,6 +1086,9 @@ els.metricoolSchedule.addEventListener("click", () => metricoolAction("schedule"
 els.authRegister.addEventListener("click", () => authAction("/api/auth/register"));
 els.authLogin.addEventListener("click", () => authAction("/api/auth/login"));
 els.authLogout.addEventListener("click", async () => { await apiFetch("/api/auth/logout", { method: "POST" }); await loadAccount(); });
+if (els.memoryAdd) els.memoryAdd.addEventListener("click", addMemoryNote);
+if (els.memoryEnabled) els.memoryEnabled.addEventListener("change", toggleMemory);
+loadLocalMemory(); renderMemory();
 selectAgent("chat");
 initLanguages();
 renderHistory();

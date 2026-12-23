@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss5" />
+  <link rel="stylesheet" href="/styles.css?v=oss6" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -312,6 +312,20 @@
     </details>
 
 
+
+    <details class="panel fold memory-fold">
+      <summary><span class="fold-icon" aria-hidden="true">✧</span>Memory · الذاكرة</summary>
+      <div class="fold-body">
+        <p class="memory-note">Notes the agents remember about you. Logged in: saved to your account. Anonymous: this browser only, sent per task, never stored on the server.</p>
+        <label class="tool-check"><input type="checkbox" id="memory-enabled" checked /> Use memory in tasks · استعمل الذاكرة</label>
+        <input type="text" id="memory-title" maxlength="80" placeholder="Title (optional)" aria-label="Memory title" />
+        <textarea id="memory-text" maxlength="500" rows="3" placeholder="e.g. I sell templates from my phone, answer in Darija…" aria-label="Memory note"></textarea>
+        <button type="button" class="ghost-btn" id="memory-add">Save note · احفظ</button>
+        <p id="memory-status" class="run-status" role="status" aria-live="polite"></p>
+        <ul id="memory-list" class="memory-list"></ul>
+      </div>
+    </details>
+
     <details class="panel fold history">
       <summary><span class="fold-icon" aria-hidden="true">↺</span>History</summary>
       <div class="fold-body">
@@ -339,6 +353,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss5"></script>
+  <script src="/app.js?v=oss6"></script>
 </body>
 </html>

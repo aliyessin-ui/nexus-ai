@@ -1,5 +1,7 @@
 # Changelog
 
+- Agent memory (Phase 2, local only): per-account memory notes (max 50, title 80/text 500 chars) in the JSON store with CRUD + toggle (`POST /api/memory`, auth + CSRF + per-user rate limit, ownership isolation); drawer "Memory · الذاكرة" UI; relevant notes (keyword scoring, max 5) injected as delimited user-provided context with prompt-injection guard wording, visible prompt/history unchanged. Anonymous memory lives in localStorage only, sent per task capped and never stored server-side. Cache-bust `?v=oss6`.
+
 - Phone tools (Phase 1, local only): client-side text/document (.txt/.md download, print/PDF, count, case, dedupe/sort lines), data (JSON/CSV/Base64/URL), image resize/compress, file info + SHA-256 in drawer Tools. Files never uploaded; zero dependencies; cache-bust `?v=oss5`.
 
 - Added OpenClaw, Metricool and JellyKit connectors: JellyKit free MCP

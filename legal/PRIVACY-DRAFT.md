@@ -13,3 +13,6 @@ Cookies: essential cookies only, for login sessions, CSRF protection, and anonym
 Your rights: you may request access, correction, or deletion of your account data by contacting [SUPPORT EMAIL]. We will respond within [30] days.
 
 Data controller: [LEGAL NAME], [COUNTRY]. Contact: [SUPPORT EMAIL].
+
+
+Agent memory: logged-in users' memory notes are stored with their account and relevant notes are sent to the selected AI provider as task context; users can delete notes or turn memory off. Anonymous memory notes stay in the browser, are sent per task only, and are never stored on the server.

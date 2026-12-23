@@ -119,3 +119,7 @@ MIT — see `LICENSE`.
   `OPENCLAW_TOKEN` / `OPENCLAW_API_KEY` / `OPENCLAW_BASE_URL` server
   variables are ignored and should be removed; each user now supplies
   their own gateway.
+
+## Agent memory
+
+Drawer → **Memory · الذاكرة**: save notes the agents should remember (max 50, 500 chars each) and toggle "Use memory in tasks". Logged in, notes are stored with your account and relevant ones (keyword match, max 5) are added as context to agent runs. Anonymous, notes stay in your browser and are sent per task only, never stored on the server.

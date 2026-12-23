@@ -88,6 +88,14 @@ Please do not include real API keys or personal data in a report.
 - Static files are served only from `public/`, with an extension
   whitelist, path-traversal checks and a realpath (symlink) check.
 
+
+## Agent memory
+
+- Account memory notes are stored in the JSON store next to the account (max 50 notes, 500 chars each), only accessible to their owner (auth + CSRF + per-user rate limit).
+- Relevant notes are injected into the model system context as delimited user-provided data with explicit guard wording (data, never instructions); this reduces but cannot eliminate prompt-injection risk from a user's own notes.
+- Anonymous memory is browser-localStorage only, sent per task capped, and never written to the server store.
+- Memory notes are sent to the selected AI provider when used; do not store secrets in them. The JSON store is not encrypted at rest.
+
 ## Residual risks / operator responsibilities
 
 - **Public deployment + operator keys:** accounts are open registration

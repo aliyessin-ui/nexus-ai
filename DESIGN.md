@@ -37,3 +37,5 @@ Drawer → Tools → "Design System · نظام التصميم": pick a preset
 color to generate a palette, typography/spacing/radius tokens, a live
 component preview, WCAG contrast ratios, and copy/download of CSS
 variables or JSON tokens. Client-side only; nothing is uploaded.
+
+- Green-only purge: all UI colors remapped to Algerian green palette; fennec hue-tinted green; design presets are green variations only.

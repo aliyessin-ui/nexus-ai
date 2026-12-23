@@ -3,7 +3,7 @@
   --ds-color-bg:#04150c;--ds-color-bg-2:#072416;--ds-color-surface:rgba(224,239,232,.05);
   --ds-color-surface-2:rgba(224,239,232,.07);--ds-color-border:rgba(133,191,162,.28);
   --ds-color-text:#e0efe8;--ds-color-muted:#85bfa2;--ds-color-primary:#007a3d;
-  --ds-color-accent:#85bfa2;--ds-color-accent-2:#4da277;--ds-color-danger:#ff7373;
+  --ds-color-accent:#85bfa2;--ds-color-accent-2:#4da277;--ds-color-danger:#85bfa2;
   --ds-color-on-primary:#ffffff;
   --ds-green-100:#e0efe8;--ds-green-200:#b8dac9;--ds-green-300:#85bfa2;--ds-green-400:#4da277;--ds-green-500:#007a3d;--ds-green-600:#006432;--ds-green-700:#004e27;--ds-green-800:#00381c;--ds-green-900:#002512;
   --ds-space-1:4px;--ds-space-2:8px;--ds-space-3:12px;--ds-space-4:16px;--ds-space-5:24px;--ds-space-6:32px;
@@ -77,7 +77,7 @@ h1{margin:6px 0 10px;font-size:clamp(2.1rem,8.5vw,3.6rem);line-height:1.05;lette
   min-height:48px;display:inline-flex;align-items:center;justify-content:center;padding:12px 19px;
   border-radius:999px;text-decoration:none;font-weight:850;
 }
-.primary-link,.run-btn,.solid-btn{color:#fff;background:linear-gradient(95deg,#007a3d,#b026ff 50%,#007a3d);background-size:160% auto;transition:background-position .4s ease,box-shadow .3s ease}
+.primary-link,.run-btn,.solid-btn{color:#fff;background:linear-gradient(95deg,#007a3d,#006432 50%,#007a3d);background-size:160% auto;transition:background-position .4s ease,box-shadow .3s ease}
 .primary-link{box-shadow:0 6px 20px rgba(0,122,61,.4)}
 .primary-link:hover,.run-btn:hover,.solid-btn:hover{background-position:right center;box-shadow:0 0 24px rgba(0,122,61,.55),0 0 12px rgba(0,122,61,.35)}
 .secondary-link{color:var(--text);border:1px solid var(--border);background:rgba(255,255,255,.04)}
@@ -98,8 +98,8 @@ h1{margin:6px 0 10px;font-size:clamp(2.1rem,8.5vw,3.6rem);line-height:1.05;lette
 @keyframes orbitSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 @keyframes sparkleTwinkle{0%,100%{opacity:.3}50%{opacity:1}}
 .config-notice{
-  margin:14px 0 0;padding:12px 14px;border-radius:16px;color:#ffe08a;font-size:.92rem;
-  border:1px solid rgba(255,193,7,.38);background:rgba(255,193,7,.09);
+  margin:14px 0 0;padding:12px 14px;border-radius:16px;color:#b8dac9;font-size:.92rem;
+  border:1px solid rgba(184,218,201,.38);background:rgba(184,218,201,.09);
 }
 
 /* Agents */
@@ -289,7 +289,7 @@ textarea:focus,input:focus,select:focus{outline:none;border-color:rgba(77,162,11
 .connector-hint{margin:6px 0 0;color:var(--muted);font-size:.9rem}
 .status-chip{flex:0 0 auto;padding:3px 9px;border-radius:999px;font-size:.74rem;font-weight:850}
 .status-completed{color:var(--accent-2);background:rgba(77,162,119,.14);border:1px solid rgba(133,191,162,.35)}
-.status-failed{color:var(--danger);background:rgba(255,115,115,.13);border:1px solid rgba(255,115,115,.35)}
+.status-failed{color:var(--danger);background:rgba(133,191,162,.13);border:1px solid rgba(133,191,162,.35)}
 
 /* History */
 .history-controls{display:grid;grid-template-columns:1fr;gap:10px;margin:2px 0 14px}
@@ -781,3 +781,7 @@ input,select,textarea{background:var(--ds-color-surface);color:var(--ds-color-te
 .workflow-result.failed{border-color:var(--ds-color-danger)}
 .workflow-result h4{margin:0 0 6px;font-size:var(--ds-font-sm)}
 .workflow-result p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Green-only: tint fennec artwork to Algerian green family */
+.fennec-img{filter:hue-rotate(75deg) saturate(1.15) contrast(1.05) !important}
+::selection{background:#007a3d;color:#ffffff}

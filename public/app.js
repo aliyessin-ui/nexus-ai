@@ -1878,11 +1878,10 @@ const NexusPhoneTools = {
 /* DS-LOGIC-START */
 var NexusDS = (function () {
   var PRESETS = {
-    "nexus-dark": { primary: "#007a3d", bg: "#04150c", surface: "#072416", text: "#e0efe8", muted: "#85bfa2" },
-    "light-clean": { primary: "#2563eb", bg: "#ffffff", surface: "#f3f4f6", text: "#111827", muted: "#4b5563" },
     "algerian-green": { primary: "#007a3d", bg: "#04150c", surface: "#072416", text: "#e0efe8", muted: "#85bfa2" },
-    "warm-sand": { primary: "#b45309", bg: "#fff7ed", surface: "#ffedd5", text: "#431407", muted: "#7c4a2d" },
-    "ocean": { primary: "#0891b2", bg: "#062a3a", surface: "#0b3d54", text: "#ecfeff", muted: "#a5c8d4" }
+    "deep-forest": { primary: "#006432", bg: "#002512", surface: "#00381c", text: "#e0efe8", muted: "#85bfa2" },
+    "mint": { primary: "#007a3d", bg: "#e0efe8", surface: "#ffffff", text: "#04150c", muted: "#004e27" },
+    "emerald-night": { primary: "#4da277", bg: "#02100a", surface: "#0a2e1c", text: "#e0efe8", muted: "#b8dac9" }
   };
   function isHex(s) { return /^#[0-9a-fA-F]{6}$/.test(String(s || "").trim()); }
   function hexToRgb(hex) {
@@ -1913,12 +1912,12 @@ var NexusDS = (function () {
     return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
   }
   function buildTokens(presetName, primary) {
-    var p = PRESETS[presetName] || PRESETS["nexus-dark"];
+    var p = PRESETS[presetName] || PRESETS["algerian-green"];
     var base = isHex(primary) ? primary.toLowerCase() : p.primary;
     var palette = {};
     [100,200,300,400,500,600,700,800,900].forEach(function (s) { palette[s] = shade(base, s); });
     return {
-      preset: PRESETS[presetName] ? presetName : "nexus-dark",
+      preset: PRESETS[presetName] ? presetName : "algerian-green",
       color: { primary: base, palette: palette, bg: p.bg, surface: p.surface, text: p.text, muted: p.muted,
         onPrimary: contrast("#ffffff", base) >= contrast("#000000", base) ? "#ffffff" : "#000000" },
       font: { xs: "0.78rem", sm: "0.9rem", md: "1rem", lg: "1.25rem", xl: "1.56rem", "2xl": "1.95rem" },

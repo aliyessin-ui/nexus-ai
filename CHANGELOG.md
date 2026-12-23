@@ -81,3 +81,5 @@
   use the user's linked Telegram bot encrypted provider key, send results to
   Telegram + inbox, skip with `needs-telegram` when no bot is linked, and
   count against plan quota in hosted editions. Cache-bust bumped.
+
+- Green-only purge: all UI colors remapped to Algerian green palette; fennec hue-tinted green; design presets are green variations only.

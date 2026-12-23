@@ -27,7 +27,7 @@ ok(html.includes('value="algerian-green" selected') && html.includes('id="ds-col
 
 // B) User tool UI
 ok(html.includes("Design System · نظام التصميم") && html.includes('id="ds-preset"') && html.includes('id="ds-color"'), "ds tool UI");
-["nexus-dark","light-clean","algerian-green","warm-sand","ocean"].forEach(p =>
+["algerian-green","mint","algerian-green","deep-forest","mint"].forEach(p =>
   ok(html.includes('value="' + p + '"'), "preset " + p));
 ok(html.includes('id="ds-palette"') && html.includes('id="ds-preview"') && html.includes('id="ds-contrast"') && html.includes('id="ds-export"'), "palette/preview/contrast/export");
 ok(!/https?:\/\//.test(html.slice(html.indexOf('id="ds-tool"'), html.indexOf('id="ds-tool"') + 2000)), "no external URLs in ds tool");

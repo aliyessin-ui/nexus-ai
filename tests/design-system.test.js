@@ -17,17 +17,17 @@ const dsBlock = css.slice(css.indexOf("Design system: token-based"));
 ok(!/box-shadow:(?!none)/.test(dsBlock) && !dsBlock.includes("animation:") || dsBlock.includes("animation:none"), "ds components flat");
 ok(fs.existsSync(path.join(root, "DESIGN.md")), "DESIGN.md exists");
 
-// Algerian green retheme tokens
-ok(css.includes("--ds-color-primary:#007a3d") && css.includes("--ds-color-bg:#04150c") && css.includes("--ds-color-bg-2:#072416"), "green primary/bg tokens");
-ok(css.includes("--ds-color-text:#e0efe8") && css.includes("--ds-color-muted:#85bfa2") && css.includes("--ds-color-accent:#85bfa2"), "green text/muted/accent tokens");
-["#e0efe8","#b8dac9","#85bfa2","#4da277","#007a3d","#006432","#004e27","#00381c","#002512"].forEach(c =>
+// Emerald night retheme tokens
+ok(css.includes("--ds-color-primary:#4da277") && css.includes("--ds-color-bg:#0d1f16") && css.includes("--ds-color-bg-2:#173124"), "emerald primary/bg tokens");
+ok(css.includes("--ds-color-text:#eaf4ef") && css.includes("--ds-color-muted:#aad2be") && css.includes("--ds-color-accent-2:#82bea0") && css.includes("--ds-color-on-primary:#0d1f16"), "emerald text/muted/accent/on-primary tokens");
+["#eaf4ef","#cde5d9","#aad2be","#82bea0","#4da277","#3f8562","#31684c","#234b37","#173124"].forEach(c =>
   ok(css.includes(c), "palette " + c));
-ok(!/#7c3aed|#22d3ee|#e879f9|#05051a/i.test(css), "no purple/cyan/fuchsia/navy left in CSS");
-ok(html.includes('value="algerian-green" selected') && html.includes('id="ds-color" value="#007a3d"'), "ds tool defaults Algerian green");
+ok(!/#7c3aed|#22d3ee|#e879f9|#05051a|%238b5cf6|%2322d3ee|#007a3d|#85bfa2/i.test(css), "no purple/cyan/fuchsia/navy/old-green left in CSS");
+ok(html.includes('value="emerald-night" selected') && html.includes('id="ds-color" value="#4da277"'), "ds tool defaults Emerald night");
 
 // B) User tool UI
 ok(html.includes("Design System · نظام التصميم") && html.includes('id="ds-preset"') && html.includes('id="ds-color"'), "ds tool UI");
-["algerian-green","mint","algerian-green","deep-forest","mint"].forEach(p =>
+["emerald-night","algerian-green","deep-forest","mint"].forEach(p =>
   ok(html.includes('value="' + p + '"'), "preset " + p));
 ok(html.includes('id="ds-palette"') && html.includes('id="ds-preview"') && html.includes('id="ds-contrast"') && html.includes('id="ds-export"'), "palette/preview/contrast/export");
 ok(!/https?:\/\//.test(html.slice(html.indexOf('id="ds-tool"'), html.indexOf('id="ds-tool"') + 2000)), "no external URLs in ds tool");
@@ -40,11 +40,13 @@ ok(NexusDS.shade("#7c3aed", 500) === "#7c3aed", "shade 500 is base");
 ok(NexusDS.luminance(NexusDS.shade("#7c3aed", 100)) > NexusDS.luminance(NexusDS.shade("#7c3aed", 900)), "shades lighten/darken");
 ok(NexusDS.contrast("#000000", "#ffffff") === 21, "black/white contrast 21");
 ok(NexusDS.contrast("#ffffff", "#ffffff") === 1, "same color contrast 1");
-const t = NexusDS.buildTokens("algerian-green", "#007a3d");
-ok(t.preset === "algerian-green" && t.color.palette[500] === "#007a3d" && t.space[4] === "16px", "buildTokens preset+palette+spacing");
-ok(NexusDS.buildTokens("nope", "bad").color.primary === "#007a3d", "invalid preset/color falls back");
+const t = NexusDS.buildTokens("emerald-night", "#4da277");
+ok(t.preset === "emerald-night" && t.space[4] === "16px", "buildTokens preset+spacing");
+ok(JSON.stringify(t.color.palette) === JSON.stringify({100:"#eaf4ef",200:"#cde5d9",300:"#aad2be",400:"#82bea0",500:"#4da277",600:"#3f8562",700:"#31684c",800:"#234b37",900:"#173124"}), "emerald exact palette");
+ok(t.color.onPrimary === "#0d1f16" && NexusDS.contrast(t.color.onPrimary, t.color.primary) >= 4.5, "dark on-primary AA");
+ok(NexusDS.buildTokens("nope", "bad").color.primary === "#4da277", "invalid preset/color falls back to emerald");
 const cssOut = NexusDS.toCss(t);
-ok(cssOut.startsWith(":root {") && cssOut.includes("--ds-color-primary: #007a3d;") && cssOut.includes("--ds-font-md:"), "CSS export format");
+ok(cssOut.startsWith(":root {") && cssOut.includes("--ds-color-primary: #4da277;") && cssOut.includes("--ds-font-md:"), "CSS export format");
 ok(app.includes("nexus-design-tokens.css") && app.includes("nexus-design-tokens.json"), "download css/json");
 ok(app.includes("textContent") && !logic.includes("innerHTML"), "textContent rendering, no innerHTML in logic");
 console.log(n + " assertions passed");

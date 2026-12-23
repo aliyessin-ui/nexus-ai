@@ -1797,7 +1797,7 @@ const NexusPhoneTools = {
   var EXAMPLES = {
     hello: { mode: "js", code: "console.log('Hello from Nexus!');\nconsole.log('2 + 3 =', 2 + 3);" },
     loop: { mode: "js", code: "for (let i = 1; i <= 5; i++) console.log(i, i * i);" },
-    page: { mode: "html", code: "<h1 style='color:#007a3d'>Hello!</h1>\n<p>Edit me, then tap Run.</p>\n<button onclick=\"this.textContent='Clicked!'\">Tap me</button>" }
+    page: { mode: "html", code: "<h1 style='color:#4da277'>Hello!</h1>\n<p>Edit me, then tap Run.</p>\n<button onclick=\"this.textContent='Clicked!'\">Tap me</button>" }
   };
   function appendOut(text) {
     if (outLen >= OUT_CAP) return;
@@ -1878,10 +1878,11 @@ const NexusPhoneTools = {
 /* DS-LOGIC-START */
 var NexusDS = (function () {
   var PRESETS = {
-    "algerian-green": { primary: "#007a3d", bg: "#04150c", surface: "#072416", text: "#e0efe8", muted: "#85bfa2" },
-    "deep-forest": { primary: "#006432", bg: "#002512", surface: "#00381c", text: "#e0efe8", muted: "#85bfa2" },
-    "mint": { primary: "#007a3d", bg: "#e0efe8", surface: "#ffffff", text: "#04150c", muted: "#004e27" },
-    "emerald-night": { primary: "#4da277", bg: "#02100a", surface: "#0a2e1c", text: "#e0efe8", muted: "#b8dac9" }
+    "emerald-night": { primary: "#4da277", bg: "#0d1f16", surface: "#1a3a2a", text: "#eaf4ef", muted: "#aad2be",
+      palette: { 100: "#eaf4ef", 200: "#cde5d9", 300: "#aad2be", 400: "#82bea0", 500: "#4da277", 600: "#3f8562", 700: "#31684c", 800: "#234b37", 900: "#173124" } },
+    "algerian-green": { primary: "#3f8562", bg: "#0d1f16", surface: "#173124", text: "#eaf4ef", muted: "#aad2be" },
+    "deep-forest": { primary: "#31684c", bg: "#0d1f16", surface: "#173124", text: "#eaf4ef", muted: "#aad2be" },
+    "mint": { primary: "#3f8562", bg: "#eaf4ef", surface: "#ffffff", text: "#0d1f16", muted: "#31684c" }
   };
   function isHex(s) { return /^#[0-9a-fA-F]{6}$/.test(String(s || "").trim()); }
   function hexToRgb(hex) {
@@ -1912,14 +1913,15 @@ var NexusDS = (function () {
     return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
   }
   function buildTokens(presetName, primary) {
-    var p = PRESETS[presetName] || PRESETS["algerian-green"];
+    var p = PRESETS[presetName] || PRESETS["emerald-night"];
     var base = isHex(primary) ? primary.toLowerCase() : p.primary;
     var palette = {};
-    [100,200,300,400,500,600,700,800,900].forEach(function (s) { palette[s] = shade(base, s); });
+    if (p.palette && base === p.primary) { palette = Object.assign({}, p.palette); }
+    else [100,200,300,400,500,600,700,800,900].forEach(function (s) { palette[s] = shade(base, s); });
     return {
-      preset: PRESETS[presetName] ? presetName : "algerian-green",
+      preset: PRESETS[presetName] ? presetName : "emerald-night",
       color: { primary: base, palette: palette, bg: p.bg, surface: p.surface, text: p.text, muted: p.muted,
-        onPrimary: contrast("#ffffff", base) >= contrast("#000000", base) ? "#ffffff" : "#000000" },
+        onPrimary: contrast("#ffffff", base) >= contrast("#0d1f16", base) ? "#ffffff" : "#0d1f16" },
       font: { xs: "0.78rem", sm: "0.9rem", md: "1rem", lg: "1.25rem", xl: "1.56rem", "2xl": "1.95rem" },
       space: { 1: "4px", 2: "8px", 3: "12px", 4: "16px", 5: "24px", 6: "32px", 7: "48px", 8: "64px" },
       radius: { sm: "10px", md: "14px", lg: "22px", full: "999px" }
@@ -1952,7 +1954,7 @@ var NexusDS = (function () {
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
   function render() {
-    if (!NexusDS.isHex(hexEl.value)) { $("ds-contrast").textContent = "Enter a hex color like #007a3d"; return; }
+    if (!NexusDS.isHex(hexEl.value)) { $("ds-contrast").textContent = "Enter a hex color like #4da277"; return; }
     var t = NexusDS.buildTokens(presetEl.value, hexEl.value);
     colorEl.value = t.color.primary;
     var pal = $("ds-palette"); pal.textContent = "";

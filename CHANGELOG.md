@@ -1,5 +1,13 @@
 # Changelog
 
+- Emerald night retheme (local only): Nexus UI moved to the exact
+  Emerald night palette (base `#4da277`; 100 `#eaf4ef`, 200 `#cde5d9`,
+  300 `#aad2be`, 400 `#82bea0`, 500 `#4da277`, 600 `#3f8562`,
+  700 `#31684c`, 800 `#234b37`, 900 `#173124`), bg `#0d1f16`,
+  text `#eaf4ef`, muted `#aad2be`, dark on-primary text for AA
+  contrast; Design System tool defaults to Emerald night with the
+  exact generated palette. Cache-bust `?v=emerald1`.
+
 - Algerian green retheme (local only): Nexus UI tokens/gradients/
   zellige moved from purple/cyan/fuchsia on navy to the Algerian
   green palette (primary `#007a3d`, bg `#04150c`, surface `#072416`,

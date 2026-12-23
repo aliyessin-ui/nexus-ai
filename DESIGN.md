@@ -1,14 +1,17 @@
 # Nexus Design System
 
-Flat, phone-first, fennec/zellige identity in the Algerian green
-palette (base `#007a3d`; 100 `#e0efe8`, 200 `#b8dac9`, 300 `#85bfa2`,
-400 `#4da277`, 500 `#007a3d`, 600 `#006432`, 700 `#004e27`,
-800 `#00381c`, 900 `#002512`). Backgrounds are very dark green
-(`#04150c` / `#072416` surfaces), text `#e0efe8`, muted/accent
-`#85bfa2`, green-tinted borders; gradients use green shades only
-(Instagram brand gradient in its own chip excepted). White on primary
-is 5.45:1 and muted on background 8.92:1 (WCAG AA). No 3D, shadows, blur, or
-decorative animation in components.
+Flat, phone-first, fennec/zellige identity in the Emerald night
+palette (base `#4da277`; 100 `#eaf4ef`, 200 `#cde5d9`, 300 `#aad2be`,
+400 `#82bea0`, 500 `#4da277`, 600 `#3f8562`, 700 `#31684c`,
+800 `#234b37`, 900 `#173124`). Background `#0d1f16`, drawer/surface
+`#173124` / `#1a3a2a`, text `#eaf4ef`, muted/accent `#aad2be`,
+accent-2 `#82bea0`, borders `rgba(170,210,190,.28)`; gradients run
+400 → 600 on decorative borders and 400 → 500 on primary buttons.
+White on primary is only 3.11:1, so on-primary text is dark
+`#0d1f16` (5.51:1 on `#4da277`, WCAG AA); text on background is
+15.26:1 and muted on background 10.35:1. Green-only: no color
+outside this palette (plus white/black neutrals). No 3D, shadows,
+blur, or decorative animation in components.
 
 ## Tokens (public/styles.css `:root`)
 
@@ -33,9 +36,9 @@ the side drawer, and plan cards use the tokens above.
 ## User tool
 
 Drawer → Tools → "Design System · نظام التصميم": pick a preset
-(Nexus dark, Light clean, Algerian green, Warm sand, Ocean) and a base
+(Emerald night — default, Algerian green, Deep forest, Mint) and a base
 color to generate a palette, typography/spacing/radius tokens, a live
 component preview, WCAG contrast ratios, and copy/download of CSS
 variables or JSON tokens. Client-side only; nothing is uploaded.
 
-- Green-only purge: all UI colors remapped to Algerian green palette; fennec hue-tinted green; design presets are green variations only.
+- Emerald night is the default preset; its generated palette matches the exact 100-900 shades above. Fennec artwork is hue-tinted to the emerald family.

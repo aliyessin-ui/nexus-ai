@@ -52,7 +52,7 @@ async function main() {
   ok(/type="password" id="telegram-bot-provider-key"/.test(html), "provider key is a password field");
   for (const provider of ["poe", "openai", "openrouter", "groq", "deepseek"])
     ok(html.includes(`<option value="${provider}">`), "provider option " + provider);
-  ok(html.includes("/app.js?v=oss13") && html.includes("/styles.css?v=oss13"), "cache-bust oss13");
+  ok(html.includes("/app.js?v=emerald1") && html.includes("/styles.css?v=emerald1"), "cache-bust emerald1");
   ok(appJs.includes("/api/telegram-bot"), "frontend calls telegram-bot API");
   ok(serverJs.includes("aes-256-gcm") && serverJs.includes("hkdfSync"), "AES-256-GCM + HKDF key derivation in server");
   ok(serverJs.includes('loopbackOverride(env("TELEGRAM_BOT_API_BASE_URL")) || "https://api.telegram.org"'),

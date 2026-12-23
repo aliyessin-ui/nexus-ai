@@ -12,6 +12,8 @@ Live demo: https://nexus-ai-hosted-production.up.railway.app/
 
 ## Features
 
+- Design System: `--ds-*` tokens (see `DESIGN.md`) + drawer generator tool (presets, palette, WCAG contrast, CSS/JSON token export, client-side only)
+
 - Four agents: **Research**, **AI Chat**, **Automation**, **Coding**
   (small cards inside **Advanced**, with provider + API key fields)
 - Flat fennec / Algerian zellige interface, Settings slide-out drawer

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss8" />
+  <link rel="stylesheet" href="/styles.css?v=oss9" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -285,6 +285,32 @@
           <p class="connector-hint">fetch/network is disabled inside the sandbox. Runs stop automatically after 3 seconds (JS) — preview stays until you tap Stop.</p>
         </div>
 
+<div class="tool ds-tool" id="ds-tool">
+          <h3><span class="tool-icon" aria-hidden="true">◐</span>Design System · نظام التصميم</h3>
+          <p class="connector-hint">Pick a color, get palette + tokens. يخدم في هاتفك برك.</p>
+          <div class="ds-row">
+            <select id="ds-preset" aria-label="Style preset">
+              <option value="nexus-dark">Nexus dark</option>
+              <option value="light-clean">Light clean</option>
+              <option value="algerian-green">Algerian green</option>
+              <option value="warm-sand">Warm sand</option>
+              <option value="ocean">Ocean</option>
+            </select>
+            <input type="color" id="ds-color" value="#7c3aed" aria-label="Base color" />
+            <input type="text" id="ds-hex" value="#7c3aed" maxlength="7" dir="ltr" aria-label="Base color hex" />
+          </div>
+          <div id="ds-palette" class="ds-palette" aria-label="Palette"></div>
+          <div id="ds-preview" class="ds-preview" aria-label="Component preview"></div>
+          <p id="ds-contrast" class="ds-contrast" role="status" aria-live="polite"></p>
+          <textarea id="ds-export" class="ds-export" dir="ltr" rows="8" readonly aria-label="Exported tokens"></textarea>
+          <div class="phone-btns">
+            <button type="button" class="ghost-btn" id="ds-copy-css">Copy CSS</button>
+            <button type="button" class="ghost-btn" id="ds-copy-json">Copy JSON</button>
+            <button type="button" class="ghost-btn" id="ds-download-css">Download .css</button>
+            <button type="button" class="ghost-btn" id="ds-download-json">Download .json</button>
+          </div>
+        </div>
+
         <div class="tool phone-tools">
           <h3><span class="tool-icon" aria-hidden="true">▤</span>Phone tools · أدوات الهاتف</h3>
           <p class="connector-hint">Files stay on your phone — nothing is uploaded. الملفات تبقى في هاتفك.</p>
@@ -421,6 +447,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss8"></script>
+  <script src="/app.js?v=oss9"></script>
 </body>
 </html>

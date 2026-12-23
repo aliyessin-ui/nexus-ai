@@ -1539,3 +1539,128 @@ const NexusPhoneTools = {
     $("code-tool").scrollIntoView({ behavior: "smooth", block: "start" });
   };
 })();
+
+/* Design System tool (Phase 5) — client-side only */
+/* DS-LOGIC-START */
+var NexusDS = (function () {
+  var PRESETS = {
+    "nexus-dark": { primary: "#7c3aed", bg: "#05051a", surface: "#121336", text: "#f8fafc", muted: "#a7abc4" },
+    "light-clean": { primary: "#2563eb", bg: "#ffffff", surface: "#f3f4f6", text: "#111827", muted: "#4b5563" },
+    "algerian-green": { primary: "#007a3d", bg: "#06231a", surface: "#0b3527", text: "#ecfdf5", muted: "#a7c4b5" },
+    "warm-sand": { primary: "#b45309", bg: "#fff7ed", surface: "#ffedd5", text: "#431407", muted: "#7c4a2d" },
+    "ocean": { primary: "#0891b2", bg: "#062a3a", surface: "#0b3d54", text: "#ecfeff", muted: "#a5c8d4" }
+  };
+  function isHex(s) { return /^#[0-9a-fA-F]{6}$/.test(String(s || "").trim()); }
+  function hexToRgb(hex) {
+    var h = String(hex).replace("#", "");
+    return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16) };
+  }
+  function rgbToHex(r, g, b) {
+    function c(v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? "0" : "") + v.toString(16); }
+    return "#" + c(r) + c(g) + c(b);
+  }
+  function mix(hex, target, amt) {
+    var a = hexToRgb(hex), b = hexToRgb(target);
+    return rgbToHex(a.r + (b.r - a.r) * amt, a.g + (b.g - a.g) * amt, a.b + (b.b - a.b) * amt);
+  }
+  function shade(hex, step) {
+    var t = { 100: ["#ffffff", .88], 200: ["#ffffff", .72], 300: ["#ffffff", .52], 400: ["#ffffff", .3],
+      500: ["#ffffff", 0], 600: ["#000000", .18], 700: ["#000000", .36], 800: ["#000000", .54], 900: ["#000000", .7] }[step];
+    return t ? mix(hex, t[0], t[1]) : hex;
+  }
+  function luminance(hex) {
+    var c = hexToRgb(hex);
+    function f(v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+  function contrast(a, b) {
+    var l1 = luminance(a), l2 = luminance(b);
+    var hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+  }
+  function buildTokens(presetName, primary) {
+    var p = PRESETS[presetName] || PRESETS["nexus-dark"];
+    var base = isHex(primary) ? primary.toLowerCase() : p.primary;
+    var palette = {};
+    [100,200,300,400,500,600,700,800,900].forEach(function (s) { palette[s] = shade(base, s); });
+    return {
+      preset: PRESETS[presetName] ? presetName : "nexus-dark",
+      color: { primary: base, palette: palette, bg: p.bg, surface: p.surface, text: p.text, muted: p.muted,
+        onPrimary: contrast("#ffffff", base) >= contrast("#000000", base) ? "#ffffff" : "#000000" },
+      font: { xs: "0.78rem", sm: "0.9rem", md: "1rem", lg: "1.25rem", xl: "1.56rem", "2xl": "1.95rem" },
+      space: { 1: "4px", 2: "8px", 3: "12px", 4: "16px", 5: "24px", 6: "32px", 7: "48px", 8: "64px" },
+      radius: { sm: "10px", md: "14px", lg: "22px", full: "999px" }
+    };
+  }
+  function toCss(t) {
+    var lines = [":root {"];
+    lines.push("  --ds-color-primary: " + t.color.primary + ";");
+    Object.keys(t.color.palette).forEach(function (k) { lines.push("  --ds-color-primary-" + k + ": " + t.color.palette[k] + ";"); });
+    ["bg","surface","text","muted"].forEach(function (k) { lines.push("  --ds-color-" + k + ": " + t.color[k] + ";"); });
+    lines.push("  --ds-color-on-primary: " + t.color.onPrimary + ";");
+    Object.keys(t.font).forEach(function (k) { lines.push("  --ds-font-" + k + ": " + t.font[k] + ";"); });
+    Object.keys(t.space).forEach(function (k) { lines.push("  --ds-space-" + k + ": " + t.space[k] + ";"); });
+    Object.keys(t.radius).forEach(function (k) { lines.push("  --ds-radius-" + k + ": " + t.radius[k] + ";"); });
+    lines.push("}");
+    return lines.join("\n");
+  }
+  return { PRESETS: PRESETS, isHex: isHex, hexToRgb: hexToRgb, shade: shade,
+    luminance: luminance, contrast: contrast, buildTokens: buildTokens, toCss: toCss };
+})();
+/* DS-LOGIC-END */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  if (!$("ds-tool")) return;
+  var presetEl = $("ds-preset"), colorEl = $("ds-color"), hexEl = $("ds-hex");
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+  function render() {
+    if (!NexusDS.isHex(hexEl.value)) { $("ds-contrast").textContent = "Enter a hex color like #7c3aed"; return; }
+    var t = NexusDS.buildTokens(presetEl.value, hexEl.value);
+    colorEl.value = t.color.primary;
+    var pal = $("ds-palette"); pal.textContent = "";
+    Object.keys(t.color.palette).forEach(function (k) {
+      var d = document.createElement("div"); d.className = "ds-swatch";
+      d.style.background = t.color.palette[k];
+      d.style.color = NexusDS.contrast("#ffffff", t.color.palette[k]) >= 4.5 ? "#ffffff" : "#111111";
+      d.textContent = k + " " + t.color.palette[k];
+      pal.appendChild(d);
+    });
+    var pv = $("ds-preview"); pv.textContent = "";
+    pv.style.background = t.color.bg; pv.style.color = t.color.text;
+    var btn = document.createElement("button"); btn.type = "button"; btn.textContent = "Primary button";
+    btn.style.background = t.color.primary; btn.style.color = t.color.onPrimary; btn.style.border = "1px solid " + t.color.primary;
+    var inp = document.createElement("input"); inp.value = "Input preview"; inp.setAttribute("aria-label", "Input preview");
+    inp.style.background = t.color.surface; inp.style.color = t.color.text; inp.style.border = "1px solid " + t.color.muted;
+    var card = document.createElement("div"); card.className = "ds-pv-card";
+    card.style.background = t.color.surface; card.style.borderColor = t.color.muted;
+    var strong = document.createElement("strong"); strong.textContent = "Card title";
+    var small = document.createElement("div"); small.textContent = "Card text in muted color."; small.style.color = t.color.muted;
+    card.appendChild(strong); card.appendChild(small);
+    var chip = document.createElement("span"); chip.className = "ds-pv-chip"; chip.textContent = "Chip";
+    chip.style.borderColor = t.color.primary; chip.style.color = t.color.text;
+    pv.appendChild(btn); pv.appendChild(inp); pv.appendChild(card); pv.appendChild(chip);
+    function aa(r) { return r >= 4.5 ? "AA ✓" : "AA ✗"; }
+    var cText = NexusDS.contrast(t.color.text, t.color.bg);
+    var cPrim = NexusDS.contrast(t.color.primary, t.color.bg);
+    var cOn = NexusDS.contrast(t.color.onPrimary, t.color.primary);
+    $("ds-contrast").textContent = "Contrast — text/bg " + cText + ":1 " + aa(cText) +
+      " · primary/bg " + cPrim + ":1 " + aa(cPrim) + " · on-primary " + cOn + ":1 " + aa(cOn);
+    $("ds-export").value = NexusDS.toCss(t);
+    pv.dataset.json = JSON.stringify(t, null, 2);
+  }
+  presetEl.addEventListener("change", function () {
+    hexEl.value = NexusDS.PRESETS[presetEl.value].primary; render();
+  });
+  colorEl.addEventListener("input", function () { hexEl.value = colorEl.value; render(); });
+  hexEl.addEventListener("input", render);
+  $("ds-copy-css").addEventListener("click", function () { if (navigator.clipboard) navigator.clipboard.writeText($("ds-export").value); });
+  $("ds-copy-json").addEventListener("click", function () { if (navigator.clipboard) navigator.clipboard.writeText($("ds-preview").dataset.json || ""); });
+  $("ds-download-css").addEventListener("click", function () { download("nexus-design-tokens.css", $("ds-export").value, "text/css"); });
+  $("ds-download-json").addEventListener("click", function () { download("nexus-design-tokens.json", $("ds-preview").dataset.json || "{}", "application/json"); });
+  render();
+})();

@@ -13,49 +13,103 @@ vulnerability reporting for this repository if it is enabled
 
 Please do not include real API keys or personal data in a report.
 
-## Security notes for operators
+## What the app does
 
-- All connector keys/tokens (`POE_API_KEY`, `OPENAI_API_KEY`,
-  `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `AI_API_KEY`,
-  `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`, `GITHUB_TOKEN`,
-  `TELEGRAM_BOT_TOKEN`, `WEBHOOK_SECRET`, …) are read from the server
-  environment and used only on the server. They are never sent to the
-  browser (`/api/connectors` returns configured status and variable names
-  only) and never logged. Never commit a real key; rotate it immediately
-  if it leaks.
-- Prompts are not logged by the server. History is stored only in each
-  visitor's browser (`localStorage`).
-- The browser cannot supply upstream base URLs. AI, search, GitHub,
-  Telegram and webhook endpoints come from the server environment only,
-  which prevents SSRF through those connectors. Model ids, provider ids,
-  GitHub owner/repo names and payload sizes are validated.
-- The RSS reader is the one connector that fetches a user-supplied URL, so
-  it is SSRF-guarded: http/https only, no embedded credentials, standard
-  ports only (80/443), localhost/private/link-local/reserved addresses
-  blocked after DNS resolution, redirects re-checked (max 3), 10s timeout,
-  1 MB size cap. Residual risk: DNS rebinding (TOCTOU) between the check
-  and the fetch cannot be fully eliminated in a zero-dependency app. Do not
-  set `RSS_ALLOW_PRIVATE=true` outside local development.
+- **Headers on every response:** a strict Content-Security-Policy
+  (`default-src 'self'`, `script-src 'self'`, `style-src 'self'`,
+  `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'`,
+  `form-action 'self'`, `frame-ancestors 'none'`;
+  `img-src 'self' data: https:` — `data:` for the inline fennec/favicon/CSS
+  art, `https:` only for provider-hosted generated-image URLs),
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `X-Frame-Options: DENY`, a restrictive `Permissions-Policy`,
+  Cross-Origin-Opener/Resource-Policy `same-origin`, and HSTS when the
+  request is HTTPS or `NODE_ENV=production` (behind a TLS proxy).
+  API/auth responses are `Cache-Control: no-store`.
+- **XSS:** the client renders all user/model/tool data with `textContent`
+  (no `innerHTML` sinks), whitelists link schemes to http/https and image
+  sources to https or `data:image/...;base64`, and the CSP blocks inline
+  scripts as a second layer.
+- **CSRF:** every state-changing endpoint (register, login, logout, chat,
+  Telegram, webhook, RSS, image, and the GitHub tool) requires a
+  double-submit `X-CSRF-Token` header matching the CSRF cookie
+  (timing-safe compare), plus Origin / Sec-Fetch-Site checks when the
+  browser sends them. The CSRF token is rotated on register/login/logout.
+  Cookies are `SameSite=Strict`; the session cookie is also `HttpOnly`
+  and `Secure` in production / behind HTTPS / with `COOKIE_SECURE=true`.
+- **Accounts:** passwords are hashed with scrypt; session tokens are
+  random, hashed at rest, and revoked on logout (a prior session is
+  revoked on login/register). Login errors are generic and unknown
+  emails run the same scrypt check against a dummy hash, and duplicate
+  registration returns a generic error, so responses do not reveal
+  whether an email is registered. Passwords must be 10–200 characters
+  and not a common password or the email address itself.
+- **Rate limits (anti-abuse):** auth 10/15 min per IP (login also
+  5/15 min per IP+email), chat and GitHub 30/min, RSS 20/min,
+  Telegram/webhook 10/min, image 5/min, all per IP, with `Retry-After`.
+  These are simple abuse brakes, not quotas.
+- **Input limits:** JSON bodies only (`application/json`, JSON object),
+  64 KB body cap, 10 s body timeout, prompt cap 8,000 characters,
+  Telegram/webhook/image text caps, model/provider/GitHub name patterns,
+  and server header/request timeouts.
+- **Secrets:** connector keys/tokens are read from the server environment
+  and used only on the server. They are never sent to the browser
+  (`/api/connectors` returns configured status and variable names only),
+  never logged (error logs carry method, path without query string, and
+  an error code/name only), and prompts/BYOK keys are not logged.
+  **BYOK keys are request-only:** held in memory for that one chat
+  request, sent only to the chosen provider's configured base URL, and
+  never persisted, logged, or returned. Never commit a real key; rotate
+  it immediately if it leaks.
+- **SSRF:** the browser cannot supply upstream base URLs. AI, search,
+  GitHub, Telegram, webhook and image endpoints come from the server
+  environment only. Upstream redirects are followed only within the
+  original origin (max 3), so keys/secrets are never forwarded to a
+  different host; upstream responses are size-capped while streaming
+  and time out. The RSS reader is the one connector that fetches a
+  user-supplied URL, so it is SSRF-guarded: http/https only, no embedded
+  credentials, standard ports only (80/443), localhost/private/
+  link-local/reserved addresses blocked after DNS resolution (including
+  IPv4-mapped IPv6 forms such as `::ffff:7f00:1`, NAT64, Teredo and
+  6to4), redirects re-checked (max 3), 10 s timeout, 1 MB cap.
+  Do not set `RSS_ALLOW_PRIVATE=true` outside local development.
 - Telegram sends, webhook sends and image generation require an explicit
-  confirmation in the UI plus `confirm: true` in the API call. Nothing is
-  sent or generated automatically.
-- There is **no built-in authentication or rate limiting**. Anyone who can
-  reach a public deployment can run agents and spend the operator's
-  AI/search/image credits, and can trigger Telegram/webhook sends. Keep
-  deployments private, or put authentication and rate limits in front of
-  the app before exposing it publicly.
-- Serve it over HTTPS when it is reachable beyond your own machine.
-- Request bodies are size-limited, prompts are length-limited, and upstream
-  calls time out with response-size caps, but this is not a substitute for
-  a proper reverse-proxy/WAF setup on a public deployment.
+  confirmation in the UI plus `confirm: true` in the API call. Nothing
+  is sent or generated automatically.
+- Static files are served only from `public/`, with an extension
+  whitelist, path-traversal checks and a realpath (symlink) check.
 
-## Accounts & storage
+## Residual risks / operator responsibilities
 
-- Passwords are hashed with scrypt; session tokens are hashed at rest and sent
-  only in HttpOnly cookies. Enable `COOKIE_SECURE=true` behind HTTPS.
-- BYOK keys are request-only and must never be logged or persisted.
-- Operator-funded anonymous use is off unless `DEMO_OPERATOR_FUNDED=true`;
-  monitor provider spend/abuse if you enable it.
-- Protect `DATA_FILE` with a persistent volume, restrictive permissions, and
-  backups. JSON storage is single-instance only.
-- Rotate `SESSION_SECRET` if exposed.
+- **Public deployment + operator keys:** accounts are open registration
+  with no email verification, and anonymous demo use exists. If you set
+  operator AI/search/image keys and expose the app publicly, anyone who
+  registers (or, with `DEMO_OPERATOR_FUNDED=true`, anyone at all) can
+  spend those credits within the rate limits, and can trigger the
+  configured Telegram/webhook sends. Keep `DEMO_OPERATOR_FUNDED=false`
+  unless you accept anonymous spend, monitor provider usage, and put
+  your own authentication/WAF in front for anything serious.
+- **No email verification or password reset.** Anyone can register with
+  an email they do not own, and a forgotten password cannot be
+  recovered in-app (the operator would have to edit the store).
+- **In-memory rate limits** reset on restart and are per-instance; they
+  do not stop distributed abuse. `TRUST_PROXY=true` must only be set
+  behind a proxy you control that overwrites `X-Forwarded-For` /
+  `X-Forwarded-Proto`, otherwise clients can spoof their IP (rate
+  limits) or scheme (Secure cookie/HSTS decisions).
+- **JSON file store** (`DATA_FILE`) is single-instance only: no locking
+  across processes, no encryption at rest. Protect it with a persistent
+  volume, restrictive permissions and backups; it contains emails,
+  scrypt password hashes and hashed session tokens. The fallback file
+  in the OS temp directory is a last resort, not durable storage.
+- **DNS rebinding (TOCTOU)** between the RSS check and the fetch cannot
+  be fully eliminated in a zero-dependency app.
+- **BYOK trust:** a BYOK key is sent to the base URL the *operator*
+  configured for the chosen provider (e.g. `POE_BASE_URL`). Only enter
+  a key on a deployment you trust; operators must not point provider
+  base URLs at third parties they do not trust with users' keys.
+- History (prompts/results) lives in each visitor's browser
+  `localStorage`; anyone with access to that browser profile can read it.
+- Serve over HTTPS when reachable beyond your own machine, set
+  `NODE_ENV=production` and `COOKIE_SECURE=true` behind your TLS proxy,
+  and rotate `SESSION_SECRET` if it is exposed.

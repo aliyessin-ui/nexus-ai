@@ -17,7 +17,7 @@ class Client {
   async req(p, { method = "GET", body, headers = {}, raw } = {}) {
     const h = { ...headers };
     if (Object.keys(this.cookies).length) h.Cookie = Object.entries(this.cookies).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("; ");
-    if (method !== "GET" && this.csrf && !h["X-CSRF-Token"]) h["X-CSRF-Token"] = this.csrf;
+    if (this.csrf && !h["X-CSRF-Token"]) h["X-CSRF-Token"] = this.csrf;
     let payload = raw;
     if (body !== undefined) { h["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
     const res = await fetch(this.base + p, { method, headers: h, body: payload });

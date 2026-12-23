@@ -156,7 +156,7 @@ let csrfToken = "";
 let accountData = null;
 async function apiFetch(url, options = {}) {
   const headers = { ...(options.headers || {}) };
-  if ((options.method || "GET").toUpperCase() !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
   return fetch(url, { ...options, headers, credentials: "same-origin" });
 }
 function renderQuota(quota) {
@@ -317,8 +317,13 @@ function initLanguages() {
 }
 
 function safeLink(url, text) {
+  let parsed = null;
+  try { parsed = new URL(String(url)); } catch { parsed = null; }
+  if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password) {
+    return el("span", "", text);
+  }
   const link = document.createElement("a");
-  link.href = url;
+  link.href = parsed.href;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   link.textContent = text;
@@ -420,7 +425,8 @@ function renderHistory() {
     const meta = el("div", "history-meta");
     const date = new Date(task.createdAt);
     meta.textContent = `${AGENT_NAMES[task.agent] || task.agent} · ${date.toLocaleString()} `;
-    const chip = el("span", `status-chip status-${task.status}`, task.status);
+    const safeStatus = ["completed", "failed"].includes(task.status) ? task.status : "failed";
+    const chip = el("span", `status-chip status-${safeStatus}`, safeStatus);
     meta.appendChild(chip);
 
     const promptLine = el("p", "history-prompt", task.prompt);
@@ -650,7 +656,7 @@ async function fetchGithub() {
   els.githubFetch.disabled = true;
   setToolStatus("Fetching repository…", false);
   try {
-    const response = await fetch(
+    const response = await apiFetch(
       `/api/github?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`
     );
     const data = await response.json().catch(() => ({}));
@@ -786,7 +792,13 @@ async function generateImage() {
     const img = document.createElement("img");
     img.className = "generated-image";
     img.alt = prompt;
-    img.src = data.image;
+    const imageUrl = String(data.image || "");
+    if (!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(imageUrl) &&
+        !(() => { try { const u = new URL(imageUrl); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } })()) {
+      throw new Error("The image provider returned an unusable image.");
+    }
+    img.src = imageUrl;
+    img.referrerPolicy = "no-referrer";
     els.imageOutput.appendChild(img);
     els.imageOutput.appendChild(
       el("p", "connector-hint", `${data.provider} · ${data.model}`)

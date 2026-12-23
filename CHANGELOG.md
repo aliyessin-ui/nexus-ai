@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Security hardening: strict CSP and security headers on every response
+  (HSTS over HTTPS/production), CSRF on register/login and the GitHub
+  tool (it already covered chat/tools/logout) with Origin/Sec-Fetch-Site
+  checks and token rotation, `SameSite=Strict` cookies, generic auth
+  errors with dummy-hash timing equalisation (no email enumeration),
+  common-password rejection, per-tool rate limits with `Retry-After`,
+  JSON content-type/object enforcement, streaming upstream size caps,
+  same-origin-only upstream redirects, an RSS SSRF fix for IPv4-mapped
+  IPv6 (`::ffff:7f00:1`) and other embedding forms, static-file
+  realpath/extension checks, client link/image scheme whitelists, and
+  log redaction. Added `tests/security.test.js`; see `SECURITY.md` for
+  residual risks.
+
 ## 0.3.0
 
 - Synced the open-source edition with the hosted site interface: flat

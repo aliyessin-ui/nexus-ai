@@ -106,7 +106,9 @@ function storeStatus(){
 }
 function sha256(value){return crypto.createHash("sha256").update(String(value)).digest("hex");}
 function randomToken(bytes=32){return crypto.randomBytes(bytes).toString("base64url");}
-function timingSafeEqualText(a,b){const x=Buffer.from(String(a));const y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y);}
+function timingSafeEqualText(a,b){const x=crypto.createHash("sha256").update(String(a)).digest();const y=crypto.createHash("sha256").update(String(b)).digest();return crypto.timingSafeEqual(x,y);}
+function isHttps(req){if(req&&req.socket&&req.socket.encrypted)return true;if(env("TRUST_PROXY")==="true"&&String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim()==="https")return true;return false;}
+function cookieSecure(req){return env("COOKIE_SECURE")==="true"||env("NODE_ENV")==="production"||isHttps(req);}
 function hashPassword(password){
   const salt=crypto.randomBytes(16); const hash=crypto.scryptSync(password,salt,64,{N:16384,r:8,p:1});
   return `scrypt$16384$8$1$${salt.toString("base64")}$${hash.toString("base64")}`;
@@ -117,24 +119,35 @@ function verifyPassword(password,stored){
   return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected);}catch{return false;}
 }
 function parseCookies(req){const out={};String(req.headers.cookie||"").split(";").forEach(part=>{const i=part.indexOf("=");if(i>0){try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim());}catch{}}});return out;}
-function cookieFlags(){return `Path=/; HttpOnly; SameSite=Lax${env("COOKIE_SECURE")==="true"||env("NODE_ENV")==="production"?"; Secure":""}`;}
-function setCookie(res,name,value,httpOnly=true){const line=`${name}=${encodeURIComponent(value)}; Path=/; SameSite=Lax${httpOnly?"; HttpOnly":""}${env("COOKIE_SECURE")==="true"||env("NODE_ENV")==="production"?"; Secure":""}; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
-function clearCookie(res,name){const line=`${name}=; Path=/; SameSite=Lax; HttpOnly; Max-Age=0`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
+function setCookie(req,res,name,value,httpOnly=true){const line=`${name}=${encodeURIComponent(value)}; Path=/; SameSite=Strict${httpOnly?"; HttpOnly":""}${cookieSecure(req)?"; Secure":""}; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
+function clearCookie(req,res,name){const line=`${name}=; Path=/; SameSite=Strict; HttpOnly${cookieSecure(req)?"; Secure":""}; Max-Age=0`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
 function clientIp(req){const trust=env("TRUST_PROXY")==="true";const forwarded=trust?String(req.headers["x-forwarded-for"]||"").split(",")[0].trim():"";const valid=forwarded&&forwarded.length<=64&&/^[0-9a-fA-F:.]+$/.test(forwarded)?forwarded:"";return valid||req.socket.remoteAddress||"unknown";}
 const rateBuckets=new Map();
 function rateLimit(req,key,limit,windowMs){
   const now=Date.now();const id=`${key}:${sha256(clientIp(req))}`;let bucket=rateBuckets.get(id);
   if(!bucket||now>=bucket.resetAt){bucket={count:0,resetAt:now+windowMs};rateBuckets.set(id,bucket);}
-  bucket.count+=1; return bucket.count<=limit;
+  bucket.count+=1;
+  if(rateBuckets.size>5000){for(const [k,v] of rateBuckets){if(now>=v.resetAt)rateBuckets.delete(k);}while(rateBuckets.size>20000)rateBuckets.delete(rateBuckets.keys().next().value);}
+  return bucket.count<=limit?0:Math.max(1,Math.ceil((bucket.resetAt-now)/1000));
+}
+function checkRate(req,res,key,limit,windowMs){
+  const retryAfter=rateLimit(req,key,limit,windowMs);
+  if(retryAfter){res.setHeader("Retry-After",String(retryAfter));sendJson(res,429,{error:"Too many attempts. Try again later."});return false;}
+  return true;
 }
 function ensureCsrf(req,res){
   const cookies=parseCookies(req);let token=cookies.nexus_csrf;
-  if(!token||token.length<20){token=randomToken(24);setCookie(res,"nexus_csrf",token,false);}
+  if(!token||token.length<32||token.length>128){token=randomToken(24);setCookie(req,res,"nexus_csrf",token,false);}
   return token;
 }
+function rotateCsrf(req,res){const token=randomToken(24);setCookie(req,res,"nexus_csrf",token,false);return token;}
 function requireCsrf(req,res){
   const cookies=parseCookies(req);const header=req.headers["x-csrf-token"];
-  if(!cookies.nexus_csrf||!header||!timingSafeEqualText(header,cookies.nexus_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
+  const origin=req.headers.origin;const fetchSite=req.headers["sec-fetch-site"];
+  let originOk=true;
+  if(origin){try{originOk=new URL(origin).host===String(req.headers.host||"");}catch{originOk=false;}}
+  const fetchOk=!fetchSite||fetchSite==="same-origin"||fetchSite==="none";
+  if(!originOk||!fetchOk||!cookies.nexus_csrf||!header||!timingSafeEqualText(header,cookies.nexus_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
   return true;
 }
 function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt}:null;}
@@ -143,17 +156,18 @@ function currentUser(req){
   const session=store.sessions.find(x=>x.tokenHash===sha256(token)&&x.expiresAt>now);if(!session)return null;
   return store.users.find(u=>u.id===session.userId)||null;
 }
-function createSession(res,user){const token=randomToken(32);const store=loadStore();store.sessions=store.sessions.filter(x=>x.expiresAt>Date.now());store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:new Date().toISOString(),expiresAt:Date.now()+SESSION_TTL_MS});saveStore();setCookie(res,"nexus_session",token,true);}
+function createSession(req,res,user){const token=randomToken(32);const store=loadStore();store.sessions=store.sessions.filter(x=>x.expiresAt>Date.now());store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:new Date().toISOString(),expiresAt:Date.now()+SESSION_TTL_MS});saveStore();setCookie(req,res,"nexus_session",token,true);}
+function revokeCurrentSession(req){const token=parseCookies(req).nexus_session;if(!token)return;const store=loadStore();store.sessions=store.sessions.filter(x=>x.tokenHash!==sha256(token));}
 function dayKey(date=new Date()){return date.toISOString().slice(0,10);}
 function monthKey(date=new Date()){return date.toISOString().slice(0,7);}
 function usageFor(user){user.usage=user.usage||{};const d=dayKey(),m=monthKey();if(user.usage.day!==d){user.usage.day=d;user.usage.dayCount=0;}if(user.usage.month!==m){user.usage.month=m;user.usage.monthCount=0;}return user.usage;}
 function usageSnapshot(usedToday,usedThisMonth){return{unlimited:true,usedToday,usedThisMonth};}
 function demoIdentity(req,res){
   const cookies=parseCookies(req);let sid=cookies.nexus_demo;
-  if(!sid||sid.length<20){sid=randomToken(24);setCookie(res,"nexus_demo",sid,true);}
+  if(!sid||sid.length<20){sid=randomToken(24);setCookie(req,res,"nexus_demo",sid,true);}
   return sha256(`${sid}:${clientIp(req)}:${env("SESSION_SECRET")||"nexus-demo"}`);
 }
-function demoUsage(req,res){const store=loadStore();const id=demoIdentity(req,res);const d=dayKey();store.demoUsage[d]=store.demoUsage[d]||{};if(typeof store.demoUsage[d][id]!=="number")store.demoUsage[d][id]=0;return{store,id,day:d,count:store.demoUsage[d][id]};}
+function demoUsage(req,res){const store=loadStore();const id=demoIdentity(req,res);const d=dayKey();for(const k of Object.keys(store.demoUsage)){if(k!==d)delete store.demoUsage[k];}store.demoUsage[d]=store.demoUsage[d]||{};if(typeof store.demoUsage[d][id]!=="number")store.demoUsage[d][id]=0;return{store,id,day:d,count:store.demoUsage[d][id]};}
 function actorFor(req,res){
   const user=currentUser(req);
   if(user){const usage=usageFor(user);return{kind:"user",user,quota:usageSnapshot(usage.dayCount,usage.monthCount)};}
@@ -172,33 +186,50 @@ function requireFeature(req,res,feature){
   // Self-hosted open-source edition: every feature is available to everyone.
   return actorFor(req,res);
 }
+const COMMON_PASSWORDS=new Set(["password123","password1234","1234567890","12345678901","qwerty12345","qwertyuiop","letmein1234","iloveyou123","admin12345","welcome123","changeme123","nexusai123","football123","monkey12345","dragon12345","sunshine123","princess123","superman123"]);
+let dummyPasswordHash=null;
+function passwordProblem(email,password){
+  if(typeof password!=="string"||password.length<10||password.length>200)return true;
+  const lower=password.toLowerCase();const local=email.split("@")[0];
+  return COMMON_PASSWORDS.has(lower)||lower===email||lower===local||/^(.)\1+$/.test(password);
+}
 async function handleRegister(req,res){
-  if(!rateLimit(req,"auth",10,15*60*1000)){sendJson(res,429,{error:"Too many attempts. Try again later."});return;}
+  if(!requireCsrf(req,res))return;
+  if(!checkRate(req,res,"auth",10,15*60*1000))return;
   let body;try{body=await readJsonBody(req);}catch(err){sendJson(res,err.status||400,{error:err.message});return;}
-  const email=String(body.email||"").trim().toLowerCase();const password=String(body.password||"");
+  const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";const password=typeof body.password==="string"?body.password:"";
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254){sendJson(res,400,{error:"Enter a valid email address."});return;}
-  if(password.length<10||password.length>200){sendJson(res,400,{error:"Password must be at least 10 characters."});return;}
-  const store=loadStore();if(store.users.some(u=>u.email===email)){sendJson(res,409,{error:"An account with this email already exists."});return;}
-  const user={id:crypto.randomUUID(),email,passwordHash:hashPassword(password),createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0}};
+  if(passwordProblem(email,password)){sendJson(res,400,{error:"Password must be at least 10 characters and not a common password or your email address."});return;}
+  // Hash before the existence check so timing does not reveal registered emails.
+  const passwordHash=hashPassword(password);
+  const store=loadStore();
+  if(store.users.some(u=>u.email===email)){sendJson(res,400,{error:"Could not create an account with those details. If you already have an account, log in instead."});return;}
+  const user={id:crypto.randomUUID(),email,passwordHash,createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0}};
   store.users.push(user);
-  try{ saveStore();createSession(res,user); }catch(err){ console.error("Register failed:",err); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
-  const csrf=ensureCsrf(req,res);
+  try{ revokeCurrentSession(req);saveStore();createSession(req,res,user); }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
+  const csrf=rotateCsrf(req,res);
   sendJson(res,201,{user:publicUser(user),csrfToken:csrf,quota:usageSnapshot(0,0)});
 }
 async function handleLogin(req,res){
-  if(!rateLimit(req,"auth",10,15*60*1000)){sendJson(res,429,{error:"Too many attempts. Try again later."});return;}
+  if(!requireCsrf(req,res))return;
+  if(!checkRate(req,res,"auth",10,15*60*1000))return;
   let body;try{body=await readJsonBody(req);}catch(err){sendJson(res,err.status||400,{error:err.message});return;}
-  const email=String(body.email||"").trim().toLowerCase();const password=String(body.password||"");
+  const email=typeof body.email==="string"?body.email.trim().toLowerCase().slice(0,254):"";const password=typeof body.password==="string"?body.password:"";
+  if(!checkRate(req,res,`login:${sha256(email)}`,5,15*60*1000))return;
   const user=loadStore().users.find(u=>u.email===email);
-  if(!user||!verifyPassword(password,user.passwordHash)){sendJson(res,401,{error:"Invalid email or password."});return;}
-  try{ createSession(res,user); }catch(err){ console.error("Login failed:",err); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
-  const csrf=ensureCsrf(req,res);const actor=actorFor(req,res);
+  // Always run scrypt (against a dummy hash for unknown emails) and return one
+  // generic error, so neither timing nor wording reveals whether an email exists.
+  if(!dummyPasswordHash)dummyPasswordHash=hashPassword(randomToken(24));
+  const passwordOk=password.length<=200&&verifyPassword(password,user?user.passwordHash:dummyPasswordHash);
+  if(!user||!passwordOk){sendJson(res,401,{error:"Invalid email or password."});return;}
+  try{ revokeCurrentSession(req);createSession(req,res,user); }catch(err){ console.error("Login failed:",err.code||err.name); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
+  const csrf=rotateCsrf(req,res);const actor=actorFor(req,res);
   sendJson(res,200,{user:publicUser(user),csrfToken:csrf,quota:actor.quota});
 }
 function handleLogout(req,res){
   if(!requireCsrf(req,res))return;const token=parseCookies(req).nexus_session;const store=loadStore();
   if(token){store.sessions=store.sessions.filter(x=>x.tokenHash!==sha256(token));saveStore();}
-  clearCookie(res,"nexus_session");sendJson(res,200,{ok:true});
+  clearCookie(req,res,"nexus_session");const csrf=rotateCsrf(req,res);sendJson(res,200,{ok:true,csrfToken:csrf});
 }
 function handleMe(req,res){
   const csrf=ensureCsrf(req,res);const actor=actorFor(req,res);
@@ -512,9 +543,45 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".txt": "text/plain; charset=utf-8",
   ".ico": "image/x-icon",
 };
 
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  // data: = inline fennec/favicon/CSS art; https: = provider-hosted generated
+  // image URLs returned by /api/image (never user-supplied).
+  "img-src 'self' data: https:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "manifest-src 'self'",
+  "worker-src 'none'",
+].join("; ");
+function applySecurityHeaders(req, res) {
+  res.setHeader("Content-Security-Policy", CSP);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
+  // HSTS only makes sense over HTTPS (or production behind a TLS proxy);
+  // browsers ignore it over plain HTTP, and local dev stays usable.
+  if (isHttps(req) || env("NODE_ENV") === "production") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+}
 function sendJson(res, status, payload) {
   if (res.headersSent || res.writableEnded) return;
   const body = JSON.stringify(payload);
@@ -532,110 +599,150 @@ function httpError(status, message) {
 }
 
 function serveStatic(req, res, urlPath) {
-  const relative = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+  let decoded;
+  try { decoded = decodeURIComponent(urlPath); } catch { decoded = ""; }
+  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
   const filePath = path.join(PUBLIC_DIR, relative);
-
-  if (
-    !filePath.startsWith(PUBLIC_DIR + path.sep) &&
-    filePath !== path.join(PUBLIC_DIR, "index.html")
-  ) {
-    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+  const type = MIME_TYPES[path.extname(filePath).toLowerCase()];
+  const inside = filePath.startsWith(PUBLIC_DIR + path.sep) || filePath === path.join(PUBLIC_DIR, "index.html");
+  if (!decoded || decoded.includes("\\") || decoded.includes("\0") || !inside || !type) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
     res.end("Forbidden");
     return;
   }
-
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+  fs.realpath(filePath, (realErr, realPath) => {
+    const publicReal = (() => { try { return fs.realpathSync(PUBLIC_DIR); } catch { return PUBLIC_DIR; } })();
+    if (realErr || !(realPath.startsWith(publicReal + path.sep) || realPath === path.join(publicReal, "index.html"))) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
       res.end("Not found");
       return;
     }
-    const type = MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, {
-      "Content-Type": type,
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
-      // Always revalidate UI assets so design fixes reach phones immediately.
-      "Cache-Control": "no-cache",
+    fs.readFile(realPath, (err, data) => {
+      if (err) {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        res.end("Not found");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": type,
+        // Always revalidate UI assets so design fixes reach phones immediately.
+        "Cache-Control": "no-cache",
+      });
+      res.end(req.method === "HEAD" ? undefined : data);
     });
-    res.end(req.method === "HEAD" ? undefined : data);
   });
 }
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
+    const contentType = String(req.headers["content-type"] || "").toLowerCase();
+    if (!/^application\/json(?:\s*;.*)?$/.test(contentType)) {
+      req.resume();
+      reject(httpError(415, "Request body must be application/json."));
+      return;
+    }
     const chunks = [];
     let size = 0;
     let tooLarge = false;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return; settled = true;
+      req.destroy();
+      reject(httpError(408, "Request body timed out."));
+    }, 10_000);
+    const done = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); fn(value); };
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
-        tooLarge = true;
-        return;
-      }
+      if (size > MAX_BODY_BYTES) { tooLarge = true; chunks.length = 0; return; }
       chunks.push(chunk);
     });
     req.on("end", () => {
-      if (tooLarge) {
-        reject(httpError(413, "Request body too large."));
-        return;
+      if (tooLarge) { done(reject, httpError(413, "Request body too large.")); return; }
+      let parsed;
+      try { parsed = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); }
+      catch { done(reject, httpError(400, "Request body must be valid JSON.")); return; }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        done(reject, httpError(400, "Request body must be a JSON object.")); return;
       }
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
-      } catch {
-        reject(httpError(400, "Request body must be valid JSON."));
-      }
+      done(resolve, parsed);
     });
-    req.on("error", () => reject(httpError(400, "Could not read request body.")));
+    req.on("error", () => done(reject, httpError(400, "Could not read request body.")));
   });
 }
 
 /**
- * Fetch with timeout and a response-size cap. Returns { status, text, json }.
- * Never logs URLs that may contain tokens, headers, or bodies.
+ * Fetch with timeout and a streaming response-size cap (the cap is enforced
+ * while reading, not after buffering the whole body). Redirects are followed
+ * only within the original origin (max 3), so Authorization/secret headers
+ * can never be forwarded to a different host; the RSS reader passes
+ * redirect:"manual" and re-checks every hop itself. Never logs URLs that
+ * may contain tokens, headers, or bodies.
  */
 async function fetchUpstream(url, options = {}) {
   const {
-    method = "GET",
-    headers = {},
-    body,
     timeoutMs = UPSTREAM_TIMEOUT_MS,
     maxBytes = MAX_UPSTREAM_BYTES,
-    redirect = "follow",
+    redirect = "same-origin",
   } = options;
+  let { method = "GET", headers = {}, body } = options;
+  let currentUrl = url;
+  const originalOrigin = new URL(url).origin;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body,
-      redirect,
-      signal: controller.signal,
-    });
-  } catch (err) {
-    if (err && err.name === "AbortError") {
-      throw httpError(504, "The upstream service took too long to respond. Please try again.");
+  for (let hop = 0; hop <= 3; hop += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response;
+    try {
+      response = await fetch(currentUrl, {
+        method, headers, body, redirect: "manual", signal: controller.signal,
+      });
+      if ([301, 302, 303, 307, 308].includes(response.status) && redirect !== "manual") {
+        const location = response.headers.get("location");
+        let next = null;
+        try { next = location ? new URL(location, currentUrl) : null; } catch { next = null; }
+        if (!next || next.origin !== originalOrigin) {
+          throw httpError(502, "The upstream service redirected to a different origin; not followed.");
+        }
+        if (hop === 3) throw httpError(502, "The upstream service redirected too many times.");
+        if (response.body) { try { await response.body.cancel(); } catch {} }
+        currentUrl = next.toString();
+        if ([301, 302, 303].includes(response.status) && method !== "GET" && method !== "HEAD") {
+          method = "GET"; body = undefined;
+          headers = { ...headers }; delete headers["Content-Type"]; delete headers["content-type"];
+        }
+        continue;
+      }
+      // Stream the body with the timeout still armed and cap enforced live.
+      const chunks = [];
+      let size = 0;
+      if (response.body) {
+        const reader = response.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (size > maxBytes) {
+            try { await reader.cancel(); } catch {}
+            throw httpError(502, "The upstream service returned a response that was too large.");
+          }
+          chunks.push(Buffer.from(value));
+        }
+      }
+      const text = Buffer.concat(chunks).toString("utf8");
+      let json = null;
+      try { json = JSON.parse(text); } catch { json = null; }
+      return { status: response.status, ok: response.ok, headers: response.headers, text, json };
+    } catch (err) {
+      if (err && err.status) throw err;
+      if (err && err.name === "AbortError") {
+        throw httpError(504, "The upstream service took too long to respond. Please try again.");
+      }
+      throw httpError(502, "Could not reach the upstream service. Check the server configuration and connection.");
+    } finally {
+      clearTimeout(timer);
     }
-    throw httpError(502, "Could not reach the upstream service. Check the server configuration and connection.");
-  } finally {
-    clearTimeout(timer);
   }
-
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.length > maxBytes) {
-    throw httpError(502, "The upstream service returned a response that was too large.");
-  }
-  const text = buffer.toString("utf8");
-  let json = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = null;
-  }
-  return { status: response.status, ok: response.ok, headers: response.headers, text, json };
+  throw httpError(502, "The upstream service redirected too many times.");
 }
 
 function providerErrorHint(status, providerLabel) {
@@ -701,6 +808,7 @@ function cleanSource(source) {
   const url = String(source.url || "");
   const snippet = String(source.snippet || "").replace(/\s+/g, " ").trim().slice(0, 600);
   if (!isValidHttpUrl(url)) return null;
+  try { const parsed = new URL(url); if (parsed.username || parsed.password) return null; } catch { return null; }
   return { title, url, snippet };
 }
 
@@ -773,6 +881,8 @@ async function runSearch(searchChoice, query) {
 }
 
 async function handleChat(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "chat", 30, 60 * 1000)) return;
   let body;
   try {
     body = await readJsonBody(req);
@@ -780,9 +890,6 @@ async function handleChat(req, res) {
     sendJson(res, err.status || 400, { error: err.message });
     return;
   }
-
-  if (!requireCsrf(req, res)) return;
-  if (!rateLimit(req, "chat", 30, 60 * 1000)) { sendJson(res, 429, { error: "Too many requests. Try again in a minute." }); return; }
   const actor = actorFor(req, res);
   const agent = body.agent;
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
@@ -820,7 +927,7 @@ async function handleChat(req, res) {
       sendJson(res, 400, { error: "BYOK is supported for Poe, OpenAI, OpenRouter, Groq, and DeepSeek. Choose one of those providers." });
       return;
     }
-    if (byokKey.length > 500) { sendJson(res, 400, { error: "BYOK API key is too long." }); return; }
+    if (byokKey.length < 8 || byokKey.length > 500 || /\s/.test(byokKey)) { sendJson(res, 400, { error: "BYOK API key looks invalid." }); return; }
     // Request-only: never persisted, logged, or returned.
     provider = { ...def, apiKey: byokKey, baseUrl: cleanBaseUrl(env(def.baseEnv) || def.defaultBase), defaultModel: def.defaultModel, configured: true, byok: true };
   } else if (actor.kind === "demo" && env("DEMO_OPERATOR_FUNDED") !== "true") {
@@ -947,6 +1054,8 @@ async function githubGet(baseUrl, pathName) {
 }
 
 async function handleGithub(req, res, url) {
+  if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "github", 30, 60 * 1000)) return;
   if (!requireFeature(req, res, "github")) return;
   const owner = url.searchParams.get("owner") || "";
   const repo = url.searchParams.get("repo") || "";
@@ -961,7 +1070,7 @@ async function handleGithub(req, res, url) {
   }
 
   try {
-    const repoRes = await githubGet(baseUrl, `/repos/${owner}/${repo}`);
+    const repoRes = await githubGet(baseUrl, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
     if (repoRes.status === 404) {
       sendJson(res, 404, {
         error: "Repository not found (or it is private and GITHUB_TOKEN is missing/not allowed).",
@@ -978,8 +1087,8 @@ async function handleGithub(req, res, url) {
     }
 
     const [issuesRes, pullsRes] = await Promise.all([
-      githubGet(baseUrl, `/repos/${owner}/${repo}/issues?state=open&per_page=5`),
-      githubGet(baseUrl, `/repos/${owner}/${repo}/pulls?state=open&per_page=5`),
+      githubGet(baseUrl, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues?state=open&per_page=5`),
+      githubGet(baseUrl, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=5`),
     ]);
 
     const r = repoRes.json;
@@ -1027,6 +1136,7 @@ async function handleGithub(req, res, url) {
 
 async function handleTelegram(req, res) {
   if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "telegram", 10, 60 * 1000)) return;
   if (!requireFeature(req, res, "telegram")) return;
   let body;
   try {
@@ -1091,6 +1201,7 @@ async function handleTelegram(req, res) {
 
 async function handleWebhook(req, res) {
   if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "webhook", 10, 60 * 1000)) return;
   if (!requireFeature(req, res, "webhook")) return;
   let body;
   try {
@@ -1156,31 +1267,60 @@ async function handleWebhook(req, res) {
 // RSS / Atom reader (SSRF-guarded)
 // ---------------------------------------------------------------------------
 
+function isPrivateIpv4(a, b, c) {
+  return (
+    a === 0 || a === 10 || a === 127 ||
+    (a === 169 && b === 254) ||               // link-local / cloud metadata
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0) ||                 // 192.0.0.0/24 + 192.0.2.0/24 (TEST-NET-1)
+    (a === 192 && b === 31) || (a === 192 && b === 52) || (a === 192 && b === 88) ||
+    (a === 192 && b === 175) ||
+    (a === 198 && (b === 18 || b === 19)) ||  // benchmarking
+    (a === 198 && b === 51) ||                // TEST-NET-2
+    (a === 203 && b === 0) ||                 // TEST-NET-3
+    (a === 100 && b >= 64 && b <= 127) ||     // CGNAT
+    a >= 224                                  // multicast + reserved
+  );
+}
+function expandIpv6(ip) {
+  let value = ip.toLowerCase().split("%")[0];
+  const v4 = value.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const hi = ((Number(v4[1]) << 8) | Number(v4[2])).toString(16);
+    const lo = ((Number(v4[3]) << 8) | Number(v4[4])).toString(16);
+    value = value.slice(0, v4.index) + hi + ":" + lo;
+  }
+  const halves = value.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (halves.length === 1 && head.length !== 8) return null;
+  if (head.length + tail.length > 8) return null;
+  const groups = [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail];
+  const nums = groups.map((g) => parseInt(g || "0", 16));
+  return nums.some((n) => Number.isNaN(n) || n < 0 || n > 0xffff) ? null : nums;
+}
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 192 && b === 0) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      a >= 224
-    );
+    const [a, b, c] = ip.split(".").map(Number);
+    return isPrivateIpv4(a, b, c);
   }
   if (net.isIPv6(ip)) {
-    const lower = ip.toLowerCase();
-    if (lower === "::1" || lower === "::") return true;
-    if (lower.startsWith("fe8") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb")) return true; // fe80::/10
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // unique local
-    if (lower.startsWith("ff")) return true; // multicast
-    if (lower.startsWith("2001:db8")) return true; // documentation
-    const mapped = lower.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateIp(mapped[1]);
+    const g = expandIpv6(ip);
+    if (!g) return true;
+    const embeddedV4 = () => isPrivateIpv4(g[6] >> 8, g[6] & 0xff, g[7] >> 8);
+    if (g.every((n) => n === 0)) return true;                       // ::
+    if (g.slice(0, 7).every((n) => n === 0) && g[7] === 1) return true; // ::1
+    if (g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff) return embeddedV4(); // ::ffff:a.b.c.d (incl. hex form ::ffff:7f00:1)
+    if (g[0] === 0x64 && g[1] === 0xff9b) return true;              // NAT64 (embeds IPv4)
+    if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // 100::/64 discard
+    if (g[0] === 0x2001 && g[1] === 0x0000) return true;            // Teredo (embeds IPv4)
+    if (g[0] === 0x2001 && g[1] === 0x0db8) return true;            // documentation
+    if (g[0] === 0x2002) return true;                               // 6to4 (embeds IPv4)
+    if ((g[0] & 0xfe00) === 0xfc00) return true;                    // fc00::/7 unique local
+    if ((g[0] & 0xffc0) === 0xfe80) return true;                    // fe80::/10 link-local
+    if ((g[0] & 0xff00) === 0xff00) return true;                    // multicast
     return false;
   }
   return true; // unknown format: block
@@ -1208,7 +1348,7 @@ async function assertPublicFeedUrl(rawUrl) {
   }
 
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".onion")) {
     throw httpError(400, "Local/private feed addresses are blocked.");
   }
   if (net.isIP(host)) {
@@ -1274,7 +1414,7 @@ function parseFeed(xml) {
     const summary = (xmlText(block, "description", true) || xmlText(block, "summary", true)).slice(0, 500);
     items.push({
       title,
-      link: isValidHttpUrl(link) ? link : null,
+      link: isValidHttpUrl(link) && !(() => { try { const u = new URL(link); return u.username || u.password; } catch { return true; } })() ? link : null,
       date: date || null,
       summary,
     });
@@ -1286,6 +1426,7 @@ function parseFeed(xml) {
 
 async function handleRss(req, res) {
   if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "rss", 20, 60 * 1000)) return;
   if (!requireFeature(req, res, "rss")) return;
   let body;
   try {
@@ -1344,6 +1485,7 @@ async function handleRss(req, res) {
 
 async function handleImage(req, res) {
   if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "image", 5, 60 * 1000)) return;
   if (!requireFeature(req, res, "images")) return;
   let body;
   try {
@@ -1414,7 +1556,8 @@ async function handleImage(req, res) {
     }
     const first = json && Array.isArray(json.data) ? json.data[0] : null;
     let image = null;
-    if (first && typeof first.url === "string" && isValidHttpUrl(first.url)) {
+    if (first && typeof first.url === "string" && isValidHttpUrl(first.url) &&
+        (() => { try { const u = new URL(first.url); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } })()) {
       image = first.url;
     } else if (
       first &&
@@ -1438,9 +1581,11 @@ async function handleImage(req, res) {
 // ---------------------------------------------------------------------------
 
 const server = http.createServer(async (req, res) => {
+  applySecurityHeaders(req, res);
   try { await routeRequest(req, res); }
   catch (err) {
-    console.error("Request failed:", req.method, req.url, err);
+    // Path only (no query string) and no headers/bodies: nothing secret in logs.
+    console.error("Request failed:", req.method, String(req.url || "").split("?")[0], err && (err.code || err.name));
     if (!res.headersSent && !res.writableEnded) sendJson(res, 500, { error: "Something went wrong. Try again." });
     else if (!res.writableEnded) res.end();
   }
@@ -1451,7 +1596,7 @@ async function routeRequest(req, res) {
   try {
     url = new URL(req.url, "http://localhost");
   } catch {
-    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
     res.end("Bad request");
     return;
   }
@@ -1513,7 +1658,7 @@ async function routeRequest(req, res) {
   }
 
   if (req.method !== "GET" && req.method !== "HEAD") {
-    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
     res.end("Method not allowed");
     return;
   }
@@ -1521,8 +1666,12 @@ async function routeRequest(req, res) {
   serveStatic(req, res, urlPath);
 }
 
-process.on("unhandledRejection", (err) => { console.error("Unhandled rejection (kept alive):", err); });
-process.on("uncaughtException", (err) => { console.error("Uncaught exception (kept alive):", err); });
+process.on("unhandledRejection", (err) => { console.error("Unhandled rejection (kept alive):", err && (err.code || err.name)); });
+process.on("uncaughtException", (err) => { console.error("Uncaught exception (kept alive):", err && (err.code || err.name)); });
+server.headersTimeout = 15_000;
+server.requestTimeout = 120_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 100;
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Nexus AI v${VERSION} running on 0.0.0.0:${PORT}`);

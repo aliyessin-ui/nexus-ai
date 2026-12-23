@@ -2,10 +2,20 @@
 
 - Added OpenClaw, Metricool and JellyKit connectors: JellyKit free MCP
   tool search (fixed host, no key), Metricool brands/scheduled
-  posts/schedule (server-env token, login + CSRF + rate limit, draft by
-  default, confirm before auto-publish), and OpenClaw as an
-  operator-configured OpenAI-compatible AI provider. Connector chips
-  added; cache-bust bumped.
+  posts/schedule (login + CSRF + rate limit, draft by default, confirm
+  before auto-publish), and OpenClaw as an OpenAI-compatible AI provider.
+  Connector chips added; cache-bust bumped.
+- Metricool and OpenClaw are now **per-user BYOK** (everyone gets the
+  features; tokens are each user's own, never operator-shared): users
+  enter their own Metricool token/userId/blogId in the drawer tool, or
+  their own OpenClaw gateway token + base URL in the provider fields,
+  per request only — never stored, logged, or returned. The old
+  operator environment variables (`METRICOOL_TOKEN`,
+  `METRICOOL_USER_ID`, `METRICOOL_BLOG_ID`, `OPENCLAW_TOKEN`,
+  `OPENCLAW_API_KEY`, `OPENCLAW_BASE_URL`) are ignored and should be
+  removed. OpenClaw gateway URLs are SSRF-guarded (https public hosts
+  only; http loopback only with `OPENCLAW_ALLOW_LOCAL=true` for a local
+  self-hosted gateway). Chips show "BYOK" for both; cache-bust bumped.
 
 ## Unreleased
 

@@ -5,8 +5,10 @@
  *
  * Zero dependencies: only Node.js 18+ built-ins.
  *
- * Connectors (all configured through server environment variables only;
- * keys never reach the browser and are never logged):
+ * Connectors (operator keys come from server environment variables and
+ * never reach the browser; Metricool and OpenClaw are per-user BYOK —
+ * each user's own token is sent per request only and never stored,
+ * logged, or returned; operator env tokens for them are ignored):
  *   AI providers : Poe, OpenAI, OpenRouter, Groq, DeepSeek, Ollama (local),
  *                  and any custom OpenAI-compatible endpoint (AI_* vars).
  *   Web search   : Tavily, Brave Search (for the Research Agent).
@@ -16,10 +18,11 @@
  *   RSS / Atom   : fetch and parse a public feed (SSRF-guarded).
  *   Images       : OpenAI-compatible image generation (IMAGE_MODEL).
  *
- * See README.md and .env.example for every variable. The browser can never
- * supply API keys or upstream base URLs — endpoints come from the server
- * environment only, which prevents SSRF through the AI/search/GitHub/
- * Telegram/webhook connectors.
+ * See README.md and .env.example for every variable. The one
+ * browser-supplied upstream URL is the OpenClaw BYOK gateway base URL,
+ * which is SSRF-guarded (https public hosts only; http loopback only
+ * when the operator sets OPENCLAW_ALLOW_LOCAL=true). Every other
+ * endpoint comes from the server environment or is fixed in code.
  */
 
 const http = require("node:http");
@@ -303,12 +306,16 @@ const PROVIDER_DEFS = [
   {
     id: "openclaw",
     label: "OpenClaw",
-    keyEnv: "OPENCLAW_TOKEN",
-    modelEnv: "OPENCLAW_MODEL",
-    baseEnv: "OPENCLAW_BASE_URL",
-    defaultBase: "http://127.0.0.1:18789/v1",
+    // Per-user BYOK only: each user supplies their own gateway token
+    // (API key field) and gateway base URL per request. There is no
+    // operator-shared token/URL and no env fallback.
+    keyEnv: null,
+    modelEnv: null,
+    baseEnv: null,
+    defaultBase: "",
     defaultModel: "openclaw",
-    hint: "Self-hosted OpenClaw gateway: set OPENCLAW_BASE_URL (its /v1 endpoint) and OPENCLAW_TOKEN. Operator-configured only; no BYOK.",
+    byokOnly: true,
+    hint: "BYOK: enter your own OpenClaw gateway token (API key field) and gateway base URL (its /v1 endpoint). Request-only, never stored.",
   },
   {
     id: "custom",
@@ -328,34 +335,49 @@ function isLoopbackHost(hostname) {
     /^127(?:\.\d{1,3}){3}$/.test(host);
 }
 
-function isSafeOpenClawUrl(value) {
-  // Operator-configured self-hosted gateway only (never browser-supplied):
-  // https anywhere, or http to loopback/private LAN addresses.
+async function assertOpenClawBaseUrl(rawUrl) {
+  // Browser-supplied BYOK gateway URL, so this is an SSRF surface:
+  // https to a public host only (private/loopback/metadata addresses
+  // blocked after DNS resolution, reusing the RSS guard), or http to
+  // loopback only when the operator explicitly enables a local gateway
+  // with OPENCLAW_ALLOW_LOCAL=true (self-hosted single-trust setups).
+  // The URL is never stored, logged, or returned.
+  let url;
   try {
-    const url = new URL(value);
-    if (url.username || url.password) return false;
-    if (url.protocol === "https:") return true;
-    if (url.protocol !== "http:") return false;
-    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    return isLoopbackHost(host) || host.endsWith(".local") ||
-      /^10\./.test(host) || /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+    url = new URL(String(rawUrl || "").trim());
   } catch {
-    return false;
+    throw httpError(400, "Enter a valid OpenClaw gateway base URL (for example https://your-gateway.example/v1).");
   }
+  if (url.username || url.password || url.search || url.hash) {
+    throw httpError(400, "OpenClaw gateway base URL must not contain credentials, a query string, or a fragment.");
+  }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (url.protocol === "http:") {
+    if (env("OPENCLAW_ALLOW_LOCAL") === "true" && isLoopbackHost(host)) {
+      return cleanBaseUrl(url.toString());
+    }
+    throw httpError(400, "OpenClaw gateway base URL must use https (http is allowed only to a loopback gateway when the operator enables local gateways).");
+  }
+  if (url.protocol !== "https:") {
+    throw httpError(400, "OpenClaw gateway base URL must start with https://.");
+  }
+  await assertHostIsPublic(host, "Local/private OpenClaw gateway addresses are blocked. Use a public https gateway URL.");
+  return cleanBaseUrl(url.toString());
 }
 
 function resolveProvider(def) {
-  const apiKey = def.id === "openclaw"
-    ? env("OPENCLAW_TOKEN") || env("OPENCLAW_API_KEY")
-    : def.keyEnv ? env(def.keyEnv) : "";
+  if (def.id === "openclaw") {
+    // BYOK only: operator env token/base URL are deliberately ignored so
+    // one user's gateway can never be shared with everyone. "Configured"
+    // here means BYOK is available; a request still needs the user's own
+    // token + base URL (see handleChat), and it is never the default.
+    return { ...def, apiKey: "", baseUrl: "", defaultModel: def.defaultModel, configured: true, byokOnly: true };
+  }
+  const apiKey = def.keyEnv ? env(def.keyEnv) : "";
   const baseUrl = cleanBaseUrl(env(def.baseEnv) || def.defaultBase);
   const defaultModel = env(def.modelEnv) || def.defaultModel;
   let configured;
-  if (def.id === "openclaw") {
-    // Explicit opt-in only: the operator must point at their gateway.
-    configured = Boolean(env("OPENCLAW_BASE_URL")) && isSafeOpenClawUrl(baseUrl);
-  } else if (def.id === "ollama") {
+  if (def.id === "ollama") {
     // Explicit opt-in only: a model name means the operator runs Ollama.
     configured = Boolean(env("OLLAMA_MODEL")) && isValidHttpUrl(baseUrl);
   } else {
@@ -373,7 +395,9 @@ function findProvider(id) {
 }
 
 function defaultProvider(providers) {
-  return providers.find((provider) => provider.configured) || null;
+  // BYOK-only providers (OpenClaw) have no operator credentials, so they
+  // can never be the implicit default.
+  return providers.find((provider) => provider.configured && !provider.byokOnly) || null;
 }
 
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
@@ -431,6 +455,7 @@ function getConnectorStatus() {
       keyEnv: p.keyEnv,
       modelEnv: p.modelEnv,
       baseEnv: p.baseEnv,
+      byokOnly: Boolean(p.byokOnly),
       hint: p.hint,
     })),
     search: search.map((p) => ({
@@ -477,7 +502,11 @@ function getConnectorStatus() {
       {
         id: "metricool",
         label: "Metricool",
-        configured: metricoolConfigured(),
+        // Per-user BYOK: available to everyone with their own token;
+        // no operator token exists to configure.
+        configured: true,
+        byokOnly: true,
+        hint: "BYOK: enter your own Metricool token, userId and blogId in the Metricool tool. Request-only, never stored.",
       },
       {
         id: "image",
@@ -793,9 +822,11 @@ async function fetchUpstream(url, options = {}) {
   throw httpError(502, "The upstream service redirected too many times.");
 }
 
-function providerErrorHint(status, providerLabel) {
+function providerErrorHint(status, providerLabel, byok = false) {
   if (status === 401 || status === 403) {
-    return ` The provider rejected the API key — check the ${providerLabel} key environment variable.`;
+    return byok
+      ? ` The provider rejected the key/token you entered — check your own ${providerLabel} credentials.`
+      : ` The provider rejected the API key — check the ${providerLabel} key environment variable.`;
   }
   if (status === 404) return " Check the base URL and that the model exists on this provider.";
   if (status === 429) return " Rate limit or points/quota exhausted on the provider.";
@@ -834,7 +865,7 @@ async function callAiProvider(provider, model, systemPrompt, userPrompt, maxToke
   if (!ok) {
     throw httpError(
       502,
-      `${provider.label} error (HTTP ${status}).${providerErrorHint(status, provider.label)}`
+      `${provider.label} error (HTTP ${status}).${providerErrorHint(status, provider.label, Boolean(provider.byok))}`
     );
   }
 
@@ -968,16 +999,39 @@ async function handleChat(req, res) {
   let provider;
   const byok = body.byok && typeof body.byok === "object" ? body.byok : null;
   const byokKey = byok && typeof byok.apiKey === "string" ? byok.apiKey.trim() : "";
+  const byokBaseUrl = byok && typeof byok.baseUrl === "string" ? byok.baseUrl.trim() : "";
+  const requestedId = typeof body.provider === "string" && body.provider ? body.provider : "";
+  if (requestedId === "openclaw" && !byokKey) {
+    // OpenClaw is BYOK-only: there is no operator gateway to fall back to,
+    // and operator env token/base URL are ignored on purpose.
+    sendJson(res, 400, { error: "OpenClaw is BYOK: enter your own gateway token (API key field) and gateway base URL. Nothing was sent." });
+    return;
+  }
   if (byokKey) {
-    const requestedId = typeof body.provider === "string" && body.provider ? body.provider : "";
     const def = PROVIDER_DEFS.find((p) => p.id === requestedId);
-    if (!def || def.id === "ollama" || def.id === "custom" || def.id === "openclaw") {
-      sendJson(res, 400, { error: "BYOK is supported for Poe, OpenAI, OpenRouter, Groq, and DeepSeek. Choose one of those providers." });
+    if (!def || def.id === "ollama" || def.id === "custom") {
+      sendJson(res, 400, { error: "BYOK is supported for Poe, OpenAI, OpenRouter, Groq, DeepSeek, and OpenClaw. Choose one of those providers." });
       return;
     }
     if (byokKey.length < 8 || byokKey.length > 500 || /\s/.test(byokKey)) { sendJson(res, 400, { error: "BYOK API key looks invalid." }); return; }
-    // Request-only: never persisted, logged, or returned.
-    provider = { ...def, apiKey: byokKey, baseUrl: cleanBaseUrl(env(def.baseEnv) || def.defaultBase), defaultModel: def.defaultModel, configured: true, byok: true };
+    // Request-only: never persisted, logged, or returned. A browser-supplied
+    // base URL is honoured for OpenClaw only (SSRF-guarded); for every other
+    // provider the operator-configured base URL is used and any supplied
+    // base URL is ignored.
+    let baseUrl = cleanBaseUrl(env(def.baseEnv) || def.defaultBase);
+    if (def.id === "openclaw") {
+      if (!byokBaseUrl || byokBaseUrl.length > 2048) {
+        sendJson(res, 400, { error: "OpenClaw is BYOK: enter your gateway base URL (its /v1 endpoint) as well as your gateway token. Nothing was sent." });
+        return;
+      }
+      try {
+        baseUrl = await assertOpenClawBaseUrl(byokBaseUrl);
+      } catch (err) {
+        sendJson(res, err.status || 400, { error: err.message || "Invalid OpenClaw gateway base URL." });
+        return;
+      }
+    }
+    provider = { ...def, apiKey: byokKey, baseUrl, defaultModel: def.defaultModel, configured: true, byok: true };
   } else if (actor.kind === "demo" && env("DEMO_OPERATOR_FUNDED") !== "true") {
     sendJson(res, 402, {
       error: "Demo AI is not operator-funded on this deployment. Add your own provider API key (BYOK, request-only) or create an account if the operator has configured a provider.",
@@ -1008,7 +1062,8 @@ async function handleChat(req, res) {
         error:
           "No AI provider is configured on the server. Set one of POE_API_KEY, " +
           "OPENAI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, " +
-          "AI_API_KEY, or OLLAMA_MODEL (see README.md) and restart. " +
+          "AI_API_KEY, or OLLAMA_MODEL (see README.md) and restart, " +
+          "or add your own provider API key / OpenClaw gateway (BYOK). " +
           "No request was sent and no points/credits were spent.",
       });
       return;
@@ -1396,24 +1451,30 @@ async function assertPublicFeedUrl(rawUrl) {
   }
 
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".onion")) {
-    throw httpError(400, "Local/private feed addresses are blocked.");
+  await assertHostIsPublic(host, "Local/private feed addresses are blocked.");
+  return url;
+}
+
+// Shared SSRF guard (RSS feeds + OpenClaw BYOK gateway URL): local names
+// and private/loopback/link-local/reserved/metadata addresses are blocked,
+// including after DNS resolution, so a public name cannot resolve inward.
+async function assertHostIsPublic(host, blockedMessage) {
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".onion")) {
+    throw httpError(400, blockedMessage);
   }
   if (net.isIP(host)) {
-    if (isPrivateIp(host)) throw httpError(400, "Local/private feed addresses are blocked.");
-    return url;
+    if (isPrivateIp(host)) throw httpError(400, blockedMessage);
+    return;
   }
-
   let addresses;
   try {
     addresses = await dns.lookup(host, { all: true });
   } catch {
-    throw httpError(502, "Could not resolve the feed host.");
+    throw httpError(502, "Could not resolve the host.");
   }
   if (!addresses.length || addresses.some((entry) => isPrivateIp(entry.address))) {
-    throw httpError(400, "Local/private feed addresses are blocked.");
+    throw httpError(400, blockedMessage);
   }
-  return url;
 }
 
 function decodeXmlEntities(text) {
@@ -1627,7 +1688,10 @@ async function handleImage(req, res) {
 
 // ---------------------------------------------------------------------------
 // JellyKit (free MCP tool search) + Metricool (scheduled posts)
-// Fixed upstream hosts only; browser can never supply the URL or token.
+// Fixed upstream hosts only; the browser can never supply the URL.
+// Metricool is per-user BYOK: each user sends their own token/userId/
+// blogId per request (never stored, logged, or returned), and operator
+// env token/ids are ignored so they can never be shared.
 // ---------------------------------------------------------------------------
 
 function loopbackOverride(value) {
@@ -1757,36 +1821,42 @@ async function handleJellykit(req, res) {
   }
 }
 
-function metricoolConfig() {
-  return {
-    token: env("METRICOOL_TOKEN"),
-    userId: env("METRICOOL_USER_ID"),
-    blogId: env("METRICOOL_BLOG_ID"),
-    baseUrl: loopbackOverride(env("METRICOOL_BASE_URL")) || "https://app.metricool.com/api",
-  };
+function metricoolBaseUrl() {
+  // Fixed host. The loopback override is env-only (local mock tests) and
+  // cannot be triggered by browser input; any non-loopback value is
+  // ignored. Operator env token/ids are not read anywhere.
+  return loopbackOverride(env("METRICOOL_BASE_URL")) || "https://app.metricool.com/api";
 }
 
-function metricoolConfigured() {
-  const c = metricoolConfig();
-  return Boolean(c.token && c.userId && c.blogId);
+function metricoolCredentials(body) {
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  const id = (value) => (typeof value === "string" || typeof value === "number" ? String(value).trim() : "");
+  const userId = id(body.userId);
+  const blogId = id(body.blogId);
+  if (!token || token.length > 500 || /\s/.test(token) ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(userId) ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(blogId)) {
+    return null;
+  }
+  return { token, userId, blogId };
 }
 
-async function metricoolFetch(pathName, options = {}) {
-  const c = metricoolConfig();
+async function metricoolFetch(credentials, pathName, options = {}) {
   const sep = pathName.includes("?") ? "&" : "?";
-  const url = `${c.baseUrl}${pathName}${sep}blogId=${encodeURIComponent(c.blogId)}&userId=${encodeURIComponent(c.userId)}`;
-  // Token travels in a header only; never logged, never returned.
+  const url = `${metricoolBaseUrl()}${pathName}${sep}blogId=${encodeURIComponent(credentials.blogId)}&userId=${encodeURIComponent(credentials.userId)}`;
+  // The user's own token travels in a header only, for this one request;
+  // never stored, logged, or returned.
   const { status, ok, json } = await fetchUpstream(url, {
     method: options.method || "GET",
     timeoutMs: SEARCH_TIMEOUT_MS,
     maxBytes: 512 * 1024,
     redirect: "manual",
-    headers: { "Content-Type": "application/json", "X-Mc-Auth": c.token },
+    headers: { "Content-Type": "application/json", "X-Mc-Auth": credentials.token },
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   if (!ok) {
     const hint = status === 401 || status === 403
-      ? " Check the Metricool token and that the account is on an Advanced/Custom plan (API access)."
+      ? " Check your own Metricool token and that your account is on an Advanced/Custom plan (API access)."
       : "";
     throw httpError(502, `Metricool error (HTTP ${status}).${hint}`);
   }
@@ -1811,16 +1881,17 @@ async function handleMetricool(req, res) {
     sendJson(res, err.status || 400, { error: err.message });
     return;
   }
-  if (!metricoolConfigured()) {
-    sendJson(res, 503, {
-      error: "Metricool is not configured on the server. The operator must set its token and ids (Advanced/Custom plan). Nothing was sent.",
+  const credentials = metricoolCredentials(body);
+  if (!credentials) {
+    sendJson(res, 400, {
+      error: "Metricool is BYOK: enter your own token, userId and blogId (Advanced/Custom plan). Nothing was sent.",
     });
     return;
   }
   const action = body.action;
   try {
     if (action === "brands") {
-      const json = await metricoolFetch("/admin/simpleProfiles");
+      const json = await metricoolFetch(credentials, "/admin/simpleProfiles");
       const list = Array.isArray(json) ? json : (json && (json.data || json.brands)) || [];
       const brands = (Array.isArray(list) ? list : []).slice(0, 20).map((b) => ({
         id: b && (b.id ?? b.blogId) != null ? String(b.id ?? b.blogId).slice(0, 40) : null,
@@ -1833,7 +1904,7 @@ async function handleMetricool(req, res) {
       const start = typeof body.start === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.start) ? body.start.slice(0, 19) : "";
       const end = typeof body.end === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.end) ? body.end.slice(0, 19) : "";
       const range = start && end ? `&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}` : "";
-      const json = await metricoolFetch(`/v2/scheduler/posts${range ? `?${range.slice(1)}` : ""}`);
+      const json = await metricoolFetch(credentials, `/v2/scheduler/posts${range ? `?${range.slice(1)}` : ""}`);
       const list = Array.isArray(json) ? json : (json && (json.data || json.posts)) || [];
       const posts = (Array.isArray(list) ? list : []).slice(0, 20).map((p) => ({
         id: p && p.id != null ? String(p.id).slice(0, 40) : null,
@@ -1868,7 +1939,7 @@ async function handleMetricool(req, res) {
         sendJson(res, 400, { error: "Confirmation required: tick the confirm box to auto-publish, or save as draft. Nothing was sent." });
         return;
       }
-      const json = await metricoolFetch("/v2/scheduler/posts", {
+      const json = await metricoolFetch(credentials, "/v2/scheduler/posts", {
         method: "POST",
         body: {
           text,

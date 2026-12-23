@@ -57,13 +57,18 @@ Please do not include real API keys or personal data in a report.
   (`/api/connectors` returns configured status and variable names only),
   never logged (error logs carry method, path without query string, and
   an error code/name only), and prompts/BYOK keys are not logged.
-  **BYOK keys are request-only:** held in memory for that one chat
-  request, sent only to the chosen provider's configured base URL, and
-  never persisted, logged, or returned. Never commit a real key; rotate
-  it immediately if it leaks.
-- **SSRF:** the browser cannot supply upstream base URLs. AI, search,
-  GitHub, Telegram, webhook and image endpoints come from the server
-  environment only. Upstream redirects are followed only within the
+  **BYOK keys are request-only:** held in memory for that one request
+  and never persisted, logged, or returned. That covers provider API
+  keys, the OpenClaw gateway token + base URL, and the Metricool token +
+  userId/blogId. Metricool and OpenClaw have **no operator-shared
+  fallback**: their old server-environment token/id/URL variables are
+  ignored, so one user's credentials can never be used by everyone.
+  Never commit a real key; rotate it immediately if it leaks.
+- **SSRF:** the browser cannot supply upstream base URLs, with one
+  guarded exception: the OpenClaw BYOK gateway base URL (see the
+  JellyKit / Metricool / OpenClaw note below). AI, search, GitHub,
+  Telegram, webhook and image endpoints come from the server
+  environment only, and the JellyKit/Metricool hosts are fixed in code. Upstream redirects are followed only within the
   original origin (max 3), so keys/secrets are never forwarded to a
   different host; upstream responses are size-capped while streaming
   and time out. The RSS reader is the one connector that fetches a
@@ -72,7 +77,11 @@ Please do not include real API keys or personal data in a report.
   link-local/reserved addresses blocked after DNS resolution (including
   IPv4-mapped IPv6 forms such as `::ffff:7f00:1`, NAT64, Teredo and
   6to4), redirects re-checked (max 3), 10 s timeout, 1 MB cap.
-  Do not set `RSS_ALLOW_PRIVATE=true` outside local development.
+  Do not set `RSS_ALLOW_PRIVATE=true` outside local development. The
+  OpenClaw BYOK gateway URL gets the same public-host check (https only,
+  private/loopback/metadata blocked after DNS resolution); the single
+  exception is http to a loopback gateway when the operator sets
+  `OPENCLAW_ALLOW_LOCAL=true`.
 - Telegram sends, webhook sends and image generation require an explicit
   confirmation in the UI plus `confirm: true` in the API call. Nothing
   is sent or generated automatically.
@@ -115,12 +124,28 @@ Please do not include real API keys or personal data in a report.
   and rotate `SESSION_SECRET` if it is exposed.
 
 - **JellyKit / Metricool / OpenClaw:** JellyKit and Metricool upstream
-  hosts are fixed in code (loopback overrides exist only for local mock
-  tests and are ignored otherwise). The Metricool token and OpenClaw
-  gateway token are server-environment only, sent as headers, never
-  logged or returned; Metricool scheduling requires login, CSRF, rate
-  limits and explicit confirmation before auto-publish. OpenClaw's base
-  URL is operator-configured: https anywhere, or http only to
-  loopback/private LAN (your own gateway) — do not point it at a host
-  you do not trust with prompts. Protect the OpenClaw gateway itself
-  with its token and do not expose it publicly without authentication.
+  hosts are fixed in code (loopback overrides exist only as env-only
+  settings for local mock tests, cannot be triggered by browser input,
+  and are ignored otherwise). Metricool and OpenClaw are **per-user
+  BYOK**: each user supplies their own Metricool token/userId/blogId, or
+  OpenClaw gateway token + base URL, per request. They are sent only as
+  headers to the fixed Metricool host / the user's own gateway, and are
+  never stored (server or `localStorage`), logged, or returned; operator
+  environment tokens/ids/URLs for them are ignored. Metricool scheduling
+  requires login, CSRF, rate limits and explicit confirmation before
+  auto-publish (draft is the default). The OpenClaw base URL is
+  SSRF-guarded: https to a public host only, with private/loopback/
+  link-local/metadata addresses blocked after DNS resolution (reusing
+  the RSS guard, including IPv4-mapped IPv6 forms), no embedded
+  credentials/query/fragment, and upstream redirects followed only
+  within the same origin so the gateway token is never forwarded to a
+  different host. Http is allowed only to a loopback gateway and only
+  when the operator sets `OPENCLAW_ALLOW_LOCAL=true` for a local
+  self-hosted gateway. **Warning:** with that flag on, anyone who can use
+  chat can make the server POST to loopback HTTP services, so enable it
+  only on a private, trusted deployment — never on a public multi-user
+  one. DNS-rebinding (TOCTOU) between the check and the fetch remains a
+  residual risk, as with RSS. Protect your OpenClaw gateway itself with
+  its token and do not expose it publicly without authentication; only
+  enter your token/URL on a Nexus deployment you trust, since that
+  deployment's server relays them to your gateway.

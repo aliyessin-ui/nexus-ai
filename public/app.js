@@ -2,9 +2,9 @@
 
 /**
  * Nexus AI frontend (v0.3.0).
- * History lives in this browser's localStorage only. API keys never reach
- * the browser: agent runs, search, GitHub, Telegram, webhook, RSS and image
- * requests all go through the server proxy. Telegram/webhook/image actions
+ * History lives in this browser's localStorage only (never keys/tokens).
+ * BYOK secrets the user types (provider key, OpenClaw gateway token + URL,
+ * Metricool token/ids) are sent per request only and never stored. Telegram/webhook/image actions
  * always ask for explicit confirmation first.
  */
 
@@ -129,6 +129,9 @@ const els = {
   jellykitQuery: document.getElementById("jellykit-query"),
   jellykitSearch: document.getElementById("jellykit-search"),
   jellykitOutput: document.getElementById("jellykit-output"),
+  metricoolToken: document.getElementById("metricool-token"),
+  metricoolUserId: document.getElementById("metricool-user-id"),
+  metricoolBlogId: document.getElementById("metricool-blog-id"),
   metricoolBrands: document.getElementById("metricool-brands"),
   metricoolPosts: document.getElementById("metricool-posts"),
   metricoolText: document.getElementById("metricool-text"),
@@ -156,6 +159,9 @@ const els = {
   connectorsList: document.getElementById("connectors-list"),
   languagesList: document.getElementById("languages-list"),
   byokKey: document.getElementById("byok-key"),
+  byokKeyLabel: document.getElementById("byok-key-label"),
+  openclawBaseRow: document.getElementById("openclaw-base-row"),
+  openclawBaseUrl: document.getElementById("openclaw-base-url"),
   headerAccount: document.getElementById("header-account"),
   headerAvatar: document.getElementById("header-avatar"),
   headerAccountLabel: document.getElementById("header-account-label"),
@@ -469,6 +475,10 @@ function renderHistory() {
 // ---------------------------------------------------------------------------
 
 function updateProviderHint() {
+  const isOpenClaw = els.provider.value === "openclaw";
+  if (els.openclawBaseRow) els.openclawBaseRow.hidden = !isOpenClaw;
+  if (els.byokKeyLabel) els.byokKeyLabel.textContent = isOpenClaw ? "Gateway token" : "API key";
+  els.byokKey.placeholder = isOpenClaw ? "Gateway token" : "API key";
   if (!connectorsData) return;
   const provider = connectorsData.providers.find((p) => p.id === els.provider.value);
   if (!provider) return;
@@ -486,9 +496,11 @@ function renderConnectors() {
   els.connectorsList.textContent = "";
   items.forEach((item) => {
     const chip = el("div", `connector-chip${item.configured ? " is-on" : ""}`);
-    chip.setAttribute("aria-label", `${short[item.label] || item.label}: ${item.configured ? "configured" : "not configured"}`);
+    const state = item.byokOnly ? "BYOK available — use your own token" : item.configured ? "configured" : "not configured";
+    chip.setAttribute("aria-label", `${short[item.label] || item.label}: ${state}`);
+    chip.title = state;
     chip.appendChild(el("span", "connector-dot", ""));
-    chip.appendChild(el("span", "connector-name", short[item.label] || item.label));
+    chip.appendChild(el("span", "connector-name", `${short[item.label] || item.label}${item.byokOnly ? " · BYOK" : ""}`));
     els.connectorsList.appendChild(chip);
   });
 }
@@ -511,7 +523,8 @@ async function loadConnectors() {
     option.value = provider.id;
     option.textContent = provider.label;
     els.provider.appendChild(option);
-    if (provider.configured && !firstConfigured) firstConfigured = provider.id;
+    // BYOK-only (OpenClaw) has no operator credentials: never the default.
+    if (provider.configured && !provider.byokOnly && !firstConfigured) firstConfigured = provider.id;
   });
   els.provider.value = firstConfigured || "poe";
   updateProviderHint();
@@ -539,6 +552,12 @@ async function runAgent() {
     return;
   }
 
+  if (els.provider.value === "openclaw" && (!els.byokKey.value.trim() || !els.openclawBaseUrl.value.trim())) {
+    setStatus("OpenClaw is BYOK: enter your gateway token and gateway URL first.", true);
+    (els.byokKey.value.trim() ? els.openclawBaseUrl : els.byokKey).focus();
+    return;
+  }
+
   els.run.disabled = true;
   els.run.textContent = "Running…";
   setStatus("Working…", false);
@@ -554,7 +573,13 @@ async function runAgent() {
         provider: els.provider.value || undefined,
         model: els.model.value.trim() || undefined,
         searchProvider: els.searchProvider.value,
-        byok: els.byokKey.value.trim() ? { apiKey: els.byokKey.value.trim() } : undefined,
+        byok: els.byokKey.value.trim()
+          ? {
+              apiKey: els.byokKey.value.trim(),
+              // Gateway URL is sent only for OpenClaw, per request, never stored.
+              ...(els.provider.value === "openclaw" ? { baseUrl: els.openclawBaseUrl.value.trim() } : {}),
+            }
+          : undefined,
       }),
     });
     const data = await response.json().catch(() => ({}));
@@ -860,7 +885,18 @@ async function searchJellykit() {
 
 async function metricoolAction(action) {
   const buttons = [els.metricoolBrands, els.metricoolPosts, els.metricoolSchedule];
-  const payload = { action };
+  // Per-user BYOK, per request only: never stored in localStorage/history.
+  const payload = {
+    action,
+    token: els.metricoolToken.value.trim(),
+    userId: els.metricoolUserId.value.trim(),
+    blogId: els.metricoolBlogId.value.trim(),
+  };
+  if (!payload.token || !payload.userId || !payload.blogId) {
+    setToolStatus("Enter your own Metricool token, userId and blogId first.", true);
+    (!payload.token ? els.metricoolToken : !payload.userId ? els.metricoolUserId : els.metricoolBlogId).focus();
+    return;
+  }
   if (action === "schedule") {
     payload.text = els.metricoolText.value.trim();
     payload.dateTime = els.metricoolDatetime.value;

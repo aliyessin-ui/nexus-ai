@@ -691,3 +691,8 @@ body.drawer-open .composer{animation-play-state:paused !important}
 .tool select,.tool input[type="datetime-local"]{min-width:0;max-width:100%}
 .tool-check{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:.88rem}
 .tool-check input{margin-top:2px;flex:0 0 auto}
+
+/* Metricool / OpenClaw per-user BYOK fields */
+#openclaw-base-row{margin-top:12px}
+.tool>#metricool-token{margin-bottom:8px}
+.tool .tool-row{margin-bottom:8px}

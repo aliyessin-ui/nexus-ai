@@ -76,7 +76,7 @@ secure cookies, and store writability. No real keys or paid calls.
 
 ## Security
 
-Keys stay on the server and never reach the browser. Telegram/webhook/image
+Operator keys stay on the server and never reach the browser; BYOK keys/tokens (including Metricool and OpenClaw) are request-only and never stored. Telegram/webhook/image
 actions always ask for confirmation first. If you deploy publicly with an
 operator-funded provider, anyone can spend your provider credits — keep
 `DEMO_OPERATOR_FUNDED=false` unless you accept that. See `SECURITY.md`.
@@ -96,13 +96,24 @@ MIT — see `LICENSE`.
 - **JellyKit** (no key): search free browser tools from the Tools section.
   Nexus talks server-side to the fixed JellyKit MCP endpoint
   (`https://jellykit.net/api/mcp`); only the search words are sent.
-- **Metricool** (optional): list brands and scheduled posts, and schedule
-  a post (draft by default; auto-publish needs the confirm box ticked).
-  Requires a Metricool **Advanced/Custom** plan for API access and the
-  server variables `METRICOOL_TOKEN`, `METRICOOL_USER_ID`,
-  `METRICOOL_BLOG_ID`. The token stays on the server.
-- **OpenClaw** (optional AI provider): run your own OpenClaw gateway,
-  enable its OpenAI-compatible HTTP API, and set `OPENCLAW_BASE_URL`
-  (for example `http://127.0.0.1:18789/v1`), `OPENCLAW_TOKEN` and
-  optionally `OPENCLAW_MODEL`. It then appears in the provider picker.
-  The gateway URL is operator-configured only; visitors cannot supply it.
+- **Metricool** (per-user BYOK): list brands and scheduled posts, and
+  schedule a post (draft by default; auto-publish needs the confirm box
+  ticked). Each user enters their **own** Metricool token, `userId` and
+  `blogId` in the Metricool tool (drawer → Tools); they are sent per
+  request only and never stored, logged, or returned. Requires a
+  Metricool **Advanced/Custom** plan for API access, and login. There is
+  no operator-shared token: any old `METRICOOL_TOKEN` /
+  `METRICOOL_USER_ID` / `METRICOOL_BLOG_ID` server variables are ignored
+  and should be removed.
+- **OpenClaw** (per-user BYOK AI provider): choose **OpenClaw** in the
+  provider picker and enter your **own** gateway token (API key field),
+  gateway base URL (its `/v1` endpoint), and model (default `openclaw`).
+  Token and URL are sent per request only and never stored, logged, or
+  returned. Public gateways must use **https** (private/loopback/
+  metadata addresses are blocked after DNS resolution). A gateway on the
+  same machine as this server (`http://127.0.0.1:18789/v1`) works only
+  when the operator sets `OPENCLAW_ALLOW_LOCAL=true` — enable that only
+  on a private, trusted self-hosted deployment. Any old
+  `OPENCLAW_TOKEN` / `OPENCLAW_API_KEY` / `OPENCLAW_BASE_URL` server
+  variables are ignored and should be removed; each user now supplies
+  their own gateway.

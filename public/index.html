@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss3" />
+  <link rel="stylesheet" href="/styles.css?v=oss4" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -92,10 +92,15 @@
           <select id="provider" aria-label="AI provider"></select>
         </div>
         <div>
-          <label class="field-label" for="byok-key">API key</label>
-          <input type="password" id="byok-key" placeholder="API key" autocomplete="off" aria-label="Your own provider API key" />
+          <label class="field-label" for="byok-key" id="byok-key-label">API key</label>
+          <input type="password" id="byok-key" placeholder="API key" autocomplete="off" aria-label="Your own provider API key or OpenClaw gateway token" />
         </div>
       </div>
+        <div id="openclaw-base-row" hidden>
+          <label class="field-label" for="openclaw-base-url">OpenClaw gateway URL</label>
+          <input type="url" id="openclaw-base-url" placeholder="https://your-gateway.example/v1" autocomplete="off" aria-label="Your own OpenClaw gateway base URL" />
+          <p class="connector-hint">Your own gateway only (BYOK): token + URL are sent per request, never stored. Public https URL; a local http gateway works only if the operator enabled it.</p>
+        </div>
         <div class="advanced-grid">
           <div>
             <label class="field-label" for="model">Model</label>
@@ -223,6 +228,12 @@
 
         <div class="tool">
           <h3><span class="tool-icon" aria-hidden="true">▦</span>Metricool</h3>
+          <label class="sr-only" for="metricool-token">Your Metricool token</label>
+          <input type="password" id="metricool-token" placeholder="Your Metricool token" autocomplete="off" aria-label="Your own Metricool token" />
+          <div class="tool-row">
+            <input type="text" id="metricool-user-id" placeholder="userId" autocomplete="off" inputmode="numeric" aria-label="Your Metricool userId" />
+            <input type="text" id="metricool-blog-id" placeholder="blogId" autocomplete="off" inputmode="numeric" aria-label="Your Metricool blogId" />
+          </div>
           <div class="tool-row">
             <button type="button" id="metricool-brands" class="ghost-btn">Brands</button>
             <button type="button" id="metricool-posts" class="ghost-btn">Scheduled posts</button>
@@ -245,7 +256,7 @@
           <label class="tool-check"><input type="checkbox" id="metricool-confirm" /> I confirm this post may be published</label>
           <button type="button" id="metricool-schedule" class="ghost-btn">Schedule post</button>
           <div id="metricool-output" class="tool-output" dir="auto"></div>
-          <p class="connector-hint">Needs a Metricool Advanced/Custom plan; the operator sets the token on the server. Log in first.</p>
+          <p class="connector-hint">BYOK: use your own Metricool token + userId/blogId (Advanced/Custom plan). Sent per request only, never stored. Log in first.</p>
         </div>
 
         <p id="tool-status" class="run-status" role="status" aria-live="polite"></p>
@@ -280,6 +291,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss3"></script>
+  <script src="/app.js?v=oss4"></script>
 </body>
 </html>

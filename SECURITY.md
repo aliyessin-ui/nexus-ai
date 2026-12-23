@@ -157,3 +157,47 @@ Please do not include real API keys or personal data in a report.
   its token and do not expose it publicly without authentication; only
   enter your token/URL on a Nexus deployment you trust, since that
   deployment's server relays them to your gateway.
+
+## Per-user Telegram bot
+
+- Logged-in only (`POST /api/telegram-bot`, CSRF + per-user rate limit).
+  Each user connects their **own** BotFather bot token and **own**
+  provider API key (Poe/OpenAI/OpenRouter/Groq/DeepSeek, optional model).
+  The token is verified with `getMe` against the fixed
+  `https://api.telegram.org` host (an env-only http loopback override
+  exists for local mock tests and is ignored otherwise; browser input can
+  never set the host, and redirects are never followed so the token in
+  the URL cannot be forwarded).
+- Bot token and provider key are stored **AES-256-GCM-encrypted** (random
+  IV, AAD bound to the account + purpose) with a key derived via HKDF
+  from `SESSION_SECRET`, which must be at least 32 characters in
+  production or Connect is refused with a clear error. Secrets are
+  decrypted in memory only per webhook/disconnect, and are never
+  returned to the browser (status is metadata only), logged, or sent to
+  the Telegram chat. Rotating `SESSION_SECRET` makes stored secrets
+  undecryptable: disconnect (which still wipes locally) and reconnect.
+- Webhooks go to `PUBLIC_BASE_URL/api/telegram/webhook/<random-bot-id>`
+  (operator must set `PUBLIC_BASE_URL` to the public https URL; Connect
+  is refused with a hint otherwise) with a random per-bot
+  `secret_token`; only its SHA-256 hash is stored and the
+  `X-Telegram-Bot-Api-Secret-Token` header is compared timing-safe
+  before the body is processed. Unknown bot and wrong secret get the
+  same generic 403. Bodies are capped at 64 KB, non-message/non-text/
+  non-private updates are ignored, duplicate `update_id`s are dropped,
+  and the webhook always answers 200 after handling so Telegram does not
+  retry and re-spend the user's key.
+- Linking uses a 6-digit code shown once in the drawer, stored hashed,
+  expiring after 15 minutes, single-use, with per-chat attempt rate
+  limits. Only the one linked private chat can trigger AI replies
+  (unlimited usage; anti-abuse rate limits only) or `/memory on|off`;
+  everyone else gets link help and spends nothing. One bot can be
+  connected to only one Nexus account. Message length is capped and
+  replies are chunked to Telegram's limits; memory notes are injected
+  with the same delimited, data-not-instructions guard as web runs.
+- Disconnect calls `deleteWebhook` and wipes the whole stored config
+  even if Telegram is unreachable (with a warning to revoke the token in
+  @BotFather). Anyone who obtains a user's bot token controls that bot:
+  treat it like a password, and only connect it on a Nexus deployment
+  you trust, since that deployment's server holds it (encrypted) and
+  relays your provider key to the provider base URL the operator
+  configured, exactly like BYOK chat.

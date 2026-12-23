@@ -26,6 +26,10 @@ Live demo: https://nexus-ai-hosted-production.up.railway.app/
 - Tools: GitHub read-only lookup, RSS/Atom reader (SSRF-guarded),
   image generation, confirmed Telegram send, confirmed webhook send
 - Task history in the browser, search/filter, copy/delete
+- **Your own Telegram bot** (drawer → Telegram bot, logged in): connect
+  your BotFather bot + your provider API key, link your chat with a
+  6-digit code, and chat with Nexus from Telegram — unlimited, same
+  language, with your memory notes
 - Zero dependencies: Node.js 18+ built-ins only
 
 ## Quick start
@@ -123,3 +127,32 @@ MIT — see `LICENSE`.
 ## Agent memory
 
 Drawer → **Memory · الذاكرة**: save notes the agents should remember (max 50, 500 chars each) and toggle "Use memory in tasks". Logged in, notes are stored with your account and relevant ones (keyword match, max 5) are added as context to agent runs. Anonymous, notes stay in your browser and are sent per task only, never stored on the server.
+
+## Your own Telegram bot
+
+Drawer → **Telegram bot** (log in first):
+
+1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a
+   username ending in `bot`, and copy the bot token.
+2. In Nexus, paste the bot token, choose a provider (Poe, OpenAI,
+   OpenRouter, Groq or DeepSeek), paste **your own** provider API key,
+   optionally set a model, and tap **Connect**. Nexus verifies the token
+   with Telegram (`getMe`) and registers a webhook.
+3. Open your bot in Telegram and send `/link CODE` with the 6-digit code
+   shown in Nexus (valid 15 minutes, single use). Only that linked chat
+   can use the bot.
+4. Message your bot normally — it answers in your language using your
+   provider key and (if memory is on) your memory notes. `/start` shows
+   help; `/memory on|off` toggles memory. **Disconnect** in the drawer
+   deletes the webhook and wipes the stored secrets.
+
+Operator setup: set `PUBLIC_BASE_URL=https://your-domain` (the public
+https URL of this deployment — Telegram must reach
+`PUBLIC_BASE_URL/api/telegram/webhook/<bot-id>`) and a `SESSION_SECRET`
+of at least 32 characters. Bot tokens and provider keys are stored
+AES-256-GCM-encrypted with a key derived from `SESSION_SECRET`, decrypted
+in memory only per message, and never returned or logged. If you rotate
+`SESSION_SECRET`, connected bots must disconnect and reconnect. Usage is
+unlimited (simple anti-abuse rate limits remain); replies spend each
+user's own provider key/points. This is separate from the operator
+`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` "send result" connector.

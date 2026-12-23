@@ -1,5 +1,5 @@
 {
-  "description": "Nexus AI \u2014 open-source, phone-first AI agent dashboard with Research, Chat, Automation and Coding agents, accounts, connectors and 77 languages. Self-hosted; everyone gets every feature.",
+  "description": "Nexus AI — open-source, phone-first AI agent dashboard with Research, Chat, Automation and Coding agents, accounts, connectors and 77 languages. Self-hosted; everyone gets every feature.",
   "engines": {
     "node": ">=18"
   },
@@ -20,7 +20,7 @@
   "scripts": {
     "check": "node --check server.js && node --check public/app.js",
     "start": "node server.js",
-    "test": "node tests/app.test.js && node tests/railway.test.js && node tests/security.test.js && node tests/connectors.test.js && node tests/phone-tools.test.js && node tests/memory.test.js"
+    "test": "node tests/app.test.js && node tests/railway.test.js && node tests/security.test.js && node tests/connectors.test.js && node tests/phone-tools.test.js && node tests/memory.test.js && node tests/telegram-bot.test.js"
   },
   "version": "0.3.0"
 }

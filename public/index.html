@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss6" />
+  <link rel="stylesheet" href="/styles.css?v=oss7" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -326,6 +326,49 @@
       </div>
     </details>
 
+    <details class="panel fold telegram-bot-fold" id="telegram-bot-panel">
+      <summary><span class="fold-icon" aria-hidden="true">✈</span>Telegram bot</summary>
+      <div class="fold-body">
+        <p class="memory-note">Your own Telegram bot, powered by your own provider API key. Unlimited messages — replies spend your key, in your language, with your memory notes if memory is on.</p>
+        <p id="telegram-bot-login-note" class="connector-hint">Log in first (Account above), then connect your bot here.</p>
+        <div id="telegram-bot-main" hidden>
+          <ol class="telegram-bot-steps">
+            <li>Open <strong>@BotFather</strong> in Telegram and send <strong>/newbot</strong>.</li>
+            <li>Choose a name and a username ending in <strong>bot</strong>.</li>
+            <li>Copy the bot token BotFather gives you and paste it below.</li>
+            <li>Choose your provider, paste your own provider API key, then tap Connect.</li>
+            <li>Open your new bot in Telegram and send it the 6-digit link code shown here.</li>
+          </ol>
+          <p id="telegram-bot-public-hint" class="connector-hint" hidden></p>
+          <label class="field-label" for="telegram-bot-token">Bot token</label>
+          <input type="password" id="telegram-bot-token" placeholder="123456789:AA…" autocomplete="off" aria-label="Your Telegram bot token from BotFather" />
+          <label class="field-label" for="telegram-bot-provider">Provider</label>
+          <select id="telegram-bot-provider" aria-label="AI provider for your Telegram bot">
+            <option value="poe">Poe</option>
+            <option value="openai">OpenAI</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+            <option value="deepseek">DeepSeek</option>
+          </select>
+          <label class="field-label" for="telegram-bot-provider-key">Provider API key</label>
+          <input type="password" id="telegram-bot-provider-key" placeholder="Your provider API key" autocomplete="off" aria-label="Your own provider API key for the bot" />
+          <label class="field-label" for="telegram-bot-model">Model (optional)</label>
+          <input type="text" id="telegram-bot-model" placeholder="Default model" autocomplete="off" aria-label="Model id for the bot (leave blank for the provider default)" />
+          <div class="tool-row">
+            <button type="button" class="solid-btn" id="telegram-bot-connect">Connect</button>
+            <button type="button" class="ghost-btn" id="telegram-bot-new-code" hidden>New link code</button>
+            <button type="button" class="ghost-btn" id="telegram-bot-disconnect" hidden>Disconnect</button>
+          </div>
+          <div id="telegram-bot-link" class="telegram-bot-link" hidden>
+            <p>Link code: <strong id="telegram-bot-link-code"></strong></p>
+            <p id="telegram-bot-link-instruction" class="connector-hint"></p>
+          </div>
+          <p id="telegram-bot-status" class="run-status" role="status" aria-live="polite"></p>
+          <p class="connector-hint">Bot token + provider key are encrypted on the server (AES-256-GCM) and never shown again. Only the one chat you link can use the bot. Disconnect deletes the webhook and wipes both secrets.</p>
+        </div>
+      </div>
+    </details>
+
     <details class="panel fold history">
       <summary><span class="fold-icon" aria-hidden="true">↺</span>History</summary>
       <div class="fold-body">
@@ -353,6 +396,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss6"></script>
+  <script src="/app.js?v=oss7"></script>
 </body>
 </html>

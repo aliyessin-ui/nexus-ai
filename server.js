@@ -13,7 +13,10 @@
  *                  and any custom OpenAI-compatible endpoint (AI_* vars).
  *   Web search   : Tavily, Brave Search (for the Research Agent).
  *   GitHub       : read-only repository / issues / pull requests lookup.
- *   Telegram     : send a result to your chat, only after UI confirmation.
+ *   Telegram     : send a result to your chat, only after UI confirmation;
+ *                  plus a per-user Telegram bot (own BotFather bot + own
+ *                  provider key, AES-256-GCM-encrypted at rest, linked chat
+ *                  only, unlimited usage) in the drawer.
  *   Webhook      : POST a saved result as JSON, only after UI confirmation.
  *   RSS / Atom   : fetch and parse a public feed (SSRF-guarded).
  *   Images       : OpenAI-compatible image generation (IMAGE_MODEL).
@@ -479,6 +482,16 @@ function getConnectorStatus() {
         configured: Boolean(env("TELEGRAM_BOT_TOKEN") && env("TELEGRAM_CHAT_ID")),
         envVars: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"],
         hint: "Create a bot with @BotFather, set both variables, then use “Send to Telegram” on a result (asks first).",
+      },
+      {
+        id: "telegram-bot",
+        label: "Telegram bot",
+        // Per-user: each logged-in user connects their own BotFather bot
+        // and provider key in the drawer (encrypted at rest). Needs the
+        // operator to set PUBLIC_BASE_URL + SESSION_SECRET.
+        configured: publicBaseUrl().configured && !telegramSecretProblem(),
+        byokOnly: true,
+        hint: "Your own bot: drawer → Telegram bot. Log in, paste your BotFather token + your provider API key, then send the link code to your bot. Unlimited; replies spend your own key.",
       },
       {
         id: "webhook",
@@ -2081,6 +2094,555 @@ async function handleMetricool(req, res) {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Per-user Telegram bot (drawer → Telegram bot, logged in only)
+// Each user connects their OWN BotFather bot + their OWN provider API key.
+// Bot token and provider key are stored AES-256-GCM-encrypted (key derived
+// from SESSION_SECRET) and decrypted in memory only per webhook/disconnect;
+// they are never returned to the browser or logged. Usage is unlimited
+// (anti-abuse rate limits only); replies spend the user's own provider key.
+// The Telegram API host is fixed to api.telegram.org; the only override is
+// an env-only http loopback URL for local mock tests, ignored otherwise.
+// ---------------------------------------------------------------------------
+
+const TELEGRAM_BOT_PROVIDERS = ["poe", "openai", "openrouter", "groq", "deepseek"];
+const TELEGRAM_LINK_CODE_TTL_MS = 15 * 60 * 1000;
+const TELEGRAM_MAX_MESSAGE_CHARS = 4000;
+const telegramProcessedUpdates = new Set();
+
+function telegramSecretProblem() {
+  const secret = env("SESSION_SECRET");
+  if (!secret) {
+    return "Set SESSION_SECRET (at least 32 characters) on the server and restart before connecting a Telegram bot — it encrypts your bot token and provider key.";
+  }
+  if (env("NODE_ENV") === "production" && secret.length < 32) {
+    return "SESSION_SECRET must be at least 32 characters in production to encrypt Telegram bot secrets. Set a long random SESSION_SECRET and restart.";
+  }
+  return null;
+}
+
+function telegramEncryptionKey() {
+  const problem = telegramSecretProblem();
+  if (problem) throw httpError(503, problem);
+  return Buffer.from(crypto.hkdfSync(
+    "sha256",
+    env("SESSION_SECRET"),
+    "nexus-telegram-bot-v1",
+    "aes-256-gcm per-user telegram bot secrets",
+    32
+  ));
+}
+
+function encryptTelegramSecret(plaintext, aad) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", telegramEncryptionKey(), iv);
+  cipher.setAAD(Buffer.from(String(aad), "utf8"));
+  const ciphertext = Buffer.concat([cipher.update(String(plaintext), "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return ["v1", iv.toString("base64url"), tag.toString("base64url"), ciphertext.toString("base64url")].join(".");
+}
+
+function decryptTelegramSecret(encoded, aad) {
+  const parts = String(encoded || "").split(".");
+  if (parts.length !== 4 || parts[0] !== "v1") throw httpError(500, "Stored Telegram secret is unreadable.");
+  const decipher = crypto.createDecipheriv(
+    "aes-256-gcm",
+    telegramEncryptionKey(),
+    Buffer.from(parts[1], "base64url")
+  );
+  decipher.setAAD(Buffer.from(String(aad), "utf8"));
+  decipher.setAuthTag(Buffer.from(parts[2], "base64url"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(parts[3], "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
+}
+
+function publicBaseUrl() {
+  const raw = env("PUBLIC_BASE_URL");
+  const hint = "Operator: set PUBLIC_BASE_URL=https://your-domain (the public https URL of this Nexus deployment) and restart, then connect your bot. Telegram must be able to reach it.";
+  if (!raw) return { configured: false, base: "", hint };
+  try {
+    const url = new URL(raw);
+    const loopbackHttp = url.protocol === "http:" && isLoopbackHost(url.hostname);
+    if ((url.protocol !== "https:" && !loopbackHttp) || url.username || url.password || url.search || url.hash) {
+      return { configured: false, base: "", hint };
+    }
+    return { configured: true, base: cleanBaseUrl(url.toString()), hint: null };
+  } catch {
+    return { configured: false, base: "", hint };
+  }
+}
+
+function telegramBotApiBase() {
+  // Fixed host. Env-only loopback override exists for local mock tests;
+  // any non-loopback value is ignored, and browser input can never set it.
+  return loopbackOverride(env("TELEGRAM_BOT_API_BASE_URL")) || "https://api.telegram.org";
+}
+
+async function telegramBotApi(botToken, method, payload) {
+  // The token is part of the upstream URL: never log this URL, and never
+  // follow redirects (a redirect could forward it to another host).
+  const { status, ok, json } = await fetchUpstream(
+    `${telegramBotApiBase()}/bot${botToken}/${method}`,
+    {
+      method: "POST",
+      timeoutMs: SEARCH_TIMEOUT_MS,
+      maxBytes: 512 * 1024,
+      redirect: "manual",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    }
+  );
+  if (!ok || !json || json.ok !== true) {
+    throw httpError(502, `Telegram ${method} failed (HTTP ${status}).`);
+  }
+  return json.result;
+}
+
+async function telegramSendText(botToken, chatId, text) {
+  const full = String(text || "").trim() || "…";
+  for (let i = 0; i < full.length; i += TELEGRAM_MAX_MESSAGE_CHARS) {
+    await telegramBotApi(botToken, "sendMessage", {
+      chat_id: /^-?\d+$/.test(String(chatId)) && Number.isSafeInteger(Number(chatId)) ? Number(chatId) : chatId,
+      text: full.slice(i, i + TELEGRAM_MAX_MESSAGE_CHARS),
+      disable_web_page_preview: true,
+    });
+  }
+}
+
+function telegramLinkCode(botId) {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  return {
+    code,
+    hash: sha256(`telegram-link:${botId}:${code}`),
+    expiresAt: Date.now() + TELEGRAM_LINK_CODE_TTL_MS,
+  };
+}
+
+function telegramBotStatus(user) {
+  const cfg = user && user.telegramBot && typeof user.telegramBot === "object" ? user.telegramBot : null;
+  const base = publicBaseUrl();
+  const secretProblem = telegramSecretProblem();
+  return {
+    connected: Boolean(cfg),
+    botUsername: cfg ? cfg.botUsername || null : null,
+    provider: cfg ? cfg.provider || null : null,
+    model: cfg ? cfg.model || null : null,
+    linked: Boolean(cfg && cfg.linkedChatId),
+    linkedAt: cfg ? cfg.linkedAt || null : null,
+    linkCodeExpiresAt: cfg && cfg.linkCodeHash ? cfg.linkCodeExpiresAt || null : null,
+    publicBaseUrlConfigured: base.configured,
+    publicBaseUrlHint: base.hint,
+    encryptionReady: !secretProblem,
+    encryptionHint: secretProblem,
+    unlimited: true,
+  };
+}
+
+async function handleTelegramBot(req, res) {
+  if (!requireCsrf(req, res)) return;
+  const user = currentUser(req);
+  if (!user) {
+    sendJson(res, 401, { error: "Log in first to connect your own Telegram bot." });
+    return;
+  }
+  if (!checkRate(req, res, `telegram-bot:${user.id}`, 30, 60 * 1000)) return;
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  const action = typeof body.action === "string" ? body.action : "status";
+
+  if (action === "status") {
+    sendJson(res, 200, telegramBotStatus(user));
+    return;
+  }
+
+  if (action === "new-link-code") {
+    const cfg = user.telegramBot;
+    if (!cfg) {
+      sendJson(res, 400, { error: "Connect your Telegram bot first." });
+      return;
+    }
+    const link = telegramLinkCode(cfg.botId);
+    cfg.linkCodeHash = link.hash;
+    cfg.linkCodeExpiresAt = link.expiresAt;
+    cfg.updatedAt = new Date().toISOString();
+    saveStore();
+    sendJson(res, 200, {
+      ...telegramBotStatus(user),
+      linkCode: link.code,
+      linkInstruction: `Open @${cfg.botUsername} in Telegram and send: /link ${link.code} (expires in 15 minutes)`,
+    });
+    return;
+  }
+
+  if (action === "disconnect") {
+    const cfg = user.telegramBot;
+    if (!cfg) {
+      sendJson(res, 200, { ok: true, webhookDeleted: false, ...telegramBotStatus(user) });
+      return;
+    }
+    let webhookDeleted = false;
+    try {
+      const botToken = decryptTelegramSecret(cfg.botTokenEnc, `${user.id}:telegram-bot-token`);
+      await telegramBotApi(botToken, "deleteWebhook", { drop_pending_updates: true });
+      webhookDeleted = true;
+    } catch {
+      // Still wipe locally: the user's secrets must not stay stored just
+      // because Telegram (or a rotated SESSION_SECRET) is unreachable.
+      webhookDeleted = false;
+    }
+    delete user.telegramBot;
+    saveStore();
+    sendJson(res, 200, {
+      ok: true,
+      webhookDeleted,
+      ...(webhookDeleted ? {} : {
+        warning: "Disconnected and wiped locally, but the Telegram webhook could not be deleted. Revoke the bot token in @BotFather (/revoke) to be safe.",
+      }),
+      ...telegramBotStatus(user),
+    });
+    return;
+  }
+
+  if (action !== "connect") {
+    sendJson(res, 400, { error: "Invalid Telegram bot action. Choose status, connect, disconnect, or new-link-code." });
+    return;
+  }
+
+  // --- connect ---
+  if (user.telegramBot) {
+    sendJson(res, 409, { error: "A Telegram bot is already connected. Disconnect it first, then connect another." });
+    return;
+  }
+  const botToken = typeof body.botToken === "string" ? body.botToken.trim() : "";
+  const providerId = typeof body.provider === "string" ? body.provider.trim() : "";
+  const providerApiKey = typeof body.providerApiKey === "string" ? body.providerApiKey.trim() : "";
+  const modelInput = typeof body.model === "string" ? body.model.trim() : "";
+  if (!/^\d{5,20}:[A-Za-z0-9_-]{20,}$/.test(botToken) || botToken.length > 200) {
+    sendJson(res, 400, { error: "Bot token looks invalid. Copy the full token @BotFather gave you (it looks like 123456789:AA…). Nothing was stored." });
+    return;
+  }
+  const def = PROVIDER_DEFS.find((p) => p.id === providerId);
+  if (!def || !TELEGRAM_BOT_PROVIDERS.includes(providerId)) {
+    sendJson(res, 400, { error: `Choose a provider for your bot: ${TELEGRAM_BOT_PROVIDERS.join(", ")}.` });
+    return;
+  }
+  if (providerApiKey.length < 8 || providerApiKey.length > 500 || /\s/.test(providerApiKey)) {
+    sendJson(res, 400, { error: "Provider API key looks invalid. Nothing was stored." });
+    return;
+  }
+  const model = modelInput || def.defaultModel;
+  if (!validateModel(model)) {
+    sendJson(res, 400, { error: "Invalid model id. Leave it blank for the provider default." });
+    return;
+  }
+  const base = publicBaseUrl();
+  if (!base.configured) {
+    sendJson(res, 503, { error: `PUBLIC_BASE_URL is not set. ${base.hint} Nothing was stored.` });
+    return;
+  }
+  const secretProblem = telegramSecretProblem();
+  if (secretProblem) {
+    sendJson(res, 503, { error: `${secretProblem} Nothing was stored.` });
+    return;
+  }
+
+  const botId = randomToken(18);
+  const webhookSecret = randomToken(32);
+  const link = telegramLinkCode(botId);
+  // Encrypt before any upstream call so a key problem fails fast; the
+  // plaintext values below live only in this request's memory.
+  const botTokenEnc = encryptTelegramSecret(botToken, `${user.id}:telegram-bot-token`);
+  const providerKeyEnc = encryptTelegramSecret(providerApiKey, `${user.id}:telegram-provider-key`);
+
+  let me;
+  try {
+    me = await telegramBotApi(botToken, "getMe", {});
+  } catch (err) {
+    sendJson(res, 400, {
+      error: "Telegram rejected that bot token (getMe failed). Check the token from @BotFather and try again. Nothing was stored.",
+    });
+    return;
+  }
+  const botUsername = me && typeof me.username === "string" ? me.username : "";
+  if (!me || me.is_bot !== true || !/^[A-Za-z0-9_]{5,64}$/.test(botUsername)) {
+    sendJson(res, 400, { error: "That token does not belong to a Telegram bot. Nothing was stored." });
+    return;
+  }
+  const store = loadStore();
+  if (store.users.some((u) => u.id !== user.id && u.telegramBot && String(u.telegramBot.telegramBotUserId) === String(me.id))) {
+    sendJson(res, 409, { error: "That bot is already connected to another Nexus account. Disconnect it there first. Nothing was stored." });
+    return;
+  }
+
+  try {
+    await telegramBotApi(botToken, "setWebhook", {
+      url: `${base.base}/api/telegram/webhook/${botId}`,
+      secret_token: webhookSecret,
+      allowed_updates: ["message"],
+      drop_pending_updates: true,
+    });
+  } catch {
+    sendJson(res, 502, {
+      error: "Telegram could not set the webhook. Check that PUBLIC_BASE_URL is a public https URL Telegram can reach. Nothing was stored.",
+    });
+    return;
+  }
+
+  user.telegramBot = {
+    botId,
+    telegramBotUserId: String(me.id),
+    botUsername,
+    provider: providerId,
+    model,
+    botTokenEnc,
+    providerKeyEnc,
+    webhookSecretHash: sha256(webhookSecret),
+    linkCodeHash: link.hash,
+    linkCodeExpiresAt: link.expiresAt,
+    linkedChatId: null,
+    linkedAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    saveStore();
+  } catch {
+    delete user.telegramBot;
+    await telegramBotApi(botToken, "deleteWebhook", { drop_pending_updates: true }).catch(() => {});
+    sendJson(res, 500, { error: "Could not save the bot connection. Nothing was stored." });
+    return;
+  }
+  sendJson(res, 201, {
+    ...telegramBotStatus(user),
+    linkCode: link.code,
+    linkInstruction: `Open @${botUsername} in Telegram and send: /link ${link.code} (expires in 15 minutes)`,
+  });
+}
+
+function telegramBotHelp(linked) {
+  return [
+    "🤖 Nexus AI — your own Telegram bot.",
+    linked
+      ? "Send me any message and I will answer with your provider key, in your language."
+      : "This chat is not linked yet. In Nexus, open the drawer → Telegram bot, then send me: /link CODE (the 6-digit code shown there, valid 15 minutes).",
+    "",
+    "Commands:",
+    "/start — this help",
+    "/link CODE — link this chat to your Nexus account",
+    "/memory on — use your Nexus memory notes in replies",
+    "/memory off — stop using memory notes",
+    "/memory — show memory status",
+  ].join("\n");
+}
+
+async function handleTelegramWebhook(req, res, botId) {
+  const store = loadStore();
+  const owner = store.users.find(
+    (u) => u.telegramBot && typeof u.telegramBot.botId === "string" &&
+      timingSafeEqualText(u.telegramBot.botId, botId)
+  );
+  const cfg = owner ? owner.telegramBot : null;
+  // Secret check first, timing-safe, before reading/processing the body.
+  // Unknown bot and wrong secret get the same generic rejection.
+  const presented = String(req.headers["x-telegram-bot-api-secret-token"] || "");
+  const presentedHash = crypto.createHash("sha256").update(presented).digest();
+  const expectedHash = cfg && /^[0-9a-f]{64}$/.test(cfg.webhookSecretHash || "")
+    ? Buffer.from(cfg.webhookSecretHash, "hex")
+    : crypto.createHash("sha256").update("no-such-bot").digest();
+  if (!cfg || !presented || !crypto.timingSafeEqual(presentedHash, expectedHash)) {
+    sendJson(res, 403, { ok: false });
+    return;
+  }
+  if (rateLimit(req, `tg-webhook:${botId}`, 120, 60 * 1000)) {
+    res.setHeader("Retry-After", "60");
+    sendJson(res, 429, { ok: false });
+    return;
+  }
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { ok: false });
+    return;
+  }
+  // Ignore everything that is not a plain private text message.
+  const message = body.message;
+  if (!message || typeof message.text !== "string" || !message.chat || message.chat.id == null ||
+      (message.chat.type && message.chat.type !== "private") ||
+      (message.from && message.from.is_bot)) {
+    sendJson(res, 200, { ok: true, ignored: true });
+    return;
+  }
+  if (body.update_id != null) {
+    const dedupeKey = `${botId}:${body.update_id}`;
+    if (telegramProcessedUpdates.has(dedupeKey)) {
+      sendJson(res, 200, { ok: true, ignored: true });
+      return;
+    }
+    telegramProcessedUpdates.add(dedupeKey);
+    while (telegramProcessedUpdates.size > 5000) {
+      telegramProcessedUpdates.delete(telegramProcessedUpdates.values().next().value);
+    }
+  }
+
+  const chatId = String(message.chat.id);
+  const text = message.text.trim();
+  const linked = Boolean(cfg.linkedChatId) && cfg.linkedChatId === chatId;
+
+  let botToken;
+  try {
+    botToken = decryptTelegramSecret(cfg.botTokenEnc, `${owner.id}:telegram-bot-token`);
+  } catch {
+    // e.g. SESSION_SECRET was rotated: cannot reply, do not retry-loop.
+    console.error("Telegram webhook: stored bot secret could not be decrypted (check SESSION_SECRET).");
+    sendJson(res, 200, { ok: true, ignored: true });
+    return;
+  }
+  const reply = async (replyText) => {
+    try { await telegramSendText(botToken, chatId, replyText); } catch {}
+  };
+
+  const commandMatch = text.match(/^\/([a-z]+)(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]*))?$/i);
+  if (commandMatch) {
+    const command = commandMatch[1].toLowerCase();
+    const mention = commandMatch[2] || "";
+    const arg = (commandMatch[3] || "").trim();
+    if (mention && mention.toLowerCase() !== String(cfg.botUsername || "").toLowerCase()) {
+      sendJson(res, 200, { ok: true, ignored: true });
+      return;
+    }
+    if (command === "start" || command === "help") {
+      await reply(telegramBotHelp(linked));
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (command === "link") {
+      if (linked) {
+        await reply("✅ This chat is already linked to your Nexus account.\n\n" + telegramBotHelp(true));
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      if (rateLimit(req, `tg-link:${botId}:${chatId}`, 5, TELEGRAM_LINK_CODE_TTL_MS)) {
+        await reply("Too many link attempts. Wait a few minutes, get a fresh code in Nexus (drawer → Telegram bot), and try again.");
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      const codeOk = /^\d{6}$/.test(arg) && cfg.linkCodeHash &&
+        cfg.linkCodeExpiresAt > Date.now() &&
+        timingSafeEqualText(sha256(`telegram-link:${botId}:${arg}`), cfg.linkCodeHash);
+      if (!codeOk) {
+        await reply("That link code is invalid or expired. In Nexus, open the drawer → Telegram bot for a fresh 6-digit code, then send: /link CODE");
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      cfg.linkedChatId = chatId;
+      cfg.linkedAt = new Date().toISOString();
+      cfg.linkCodeHash = null;
+      cfg.linkCodeExpiresAt = null;
+      cfg.updatedAt = new Date().toISOString();
+      saveStore();
+      await reply("✅ Linked! This chat now talks to your Nexus account.\n\n" + telegramBotHelp(true));
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (command === "memory") {
+      if (!linked) {
+        await reply(telegramBotHelp(false));
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      const memory = normalizeMemory(owner);
+      if (arg.toLowerCase() === "on" || arg.toLowerCase() === "off") {
+        memory.enabled = arg.toLowerCase() === "on";
+        saveStore();
+        await reply(memory.enabled
+          ? "🧠 Memory is ON — your Nexus memory notes will be used in replies."
+          : "🧠 Memory is OFF — replies will not use your memory notes.");
+      } else if (!arg) {
+        await reply(`🧠 Memory is currently ${memory.enabled ? "ON" : "OFF"}. Send /memory on or /memory off to change it.`);
+      } else {
+        await reply("Use /memory on, /memory off, or /memory to see the status.");
+      }
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    await reply("Unknown command.\n\n" + telegramBotHelp(linked));
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // Plain message: only the linked chat may spend the owner's provider key.
+  if (!linked) {
+    await reply(telegramBotHelp(false));
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+  if (!text) {
+    sendJson(res, 200, { ok: true, ignored: true });
+    return;
+  }
+  if (text.length > TELEGRAM_MAX_MESSAGE_CHARS) {
+    await reply(`That message is too long (max ${TELEGRAM_MAX_MESSAGE_CHARS} characters). Please shorten it.`);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+  if (rateLimit(req, `tg-ai:${botId}:${chatId}`, 30, 60 * 1000)) {
+    await reply("Slow down a little — too many messages in one minute. Try again shortly.");
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  const def = PROVIDER_DEFS.find((p) => p.id === cfg.provider);
+  if (!def || !TELEGRAM_BOT_PROVIDERS.includes(cfg.provider)) {
+    await reply("⚠️ Your bot's provider is no longer available. Disconnect and reconnect it in Nexus (drawer → Telegram bot).");
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+  let providerApiKey;
+  try {
+    providerApiKey = decryptTelegramSecret(cfg.providerKeyEnc, `${owner.id}:telegram-provider-key`);
+  } catch {
+    await reply("⚠️ Your stored provider key could not be decrypted (SESSION_SECRET may have changed). Disconnect and reconnect your bot in Nexus.");
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+  const provider = {
+    ...def,
+    apiKey: providerApiKey,
+    baseUrl: cleanBaseUrl(env(def.baseEnv) || def.defaultBase),
+    configured: true,
+    byok: true,
+  };
+  const model = cfg.model && validateModel(cfg.model) ? cfg.model : def.defaultModel;
+  const memory = normalizeMemory(owner);
+  const memoryNotes = memory.enabled ? selectMemoryNotes(memory.notes, text) : [];
+  const systemPrompt =
+    AGENT_PROMPTS.chat +
+    "\nYou are replying inside Telegram. Keep the answer clear and readable as plain text." +
+    memoryContextBlock(memoryNotes);
+
+  const actor = { kind: "user", user: owner, quota: usageSnapshot(0, 0) };
+  reserveTask(actor); // unlimited usage; this only counts, never blocks
+  try {
+    const { content } = await callAiProvider(provider, model, systemPrompt, text, MAX_TOKENS);
+    await telegramSendText(botToken, chatId, content);
+  } catch (err) {
+    refundTask(actor);
+    console.error("Telegram bot reply failed:", err && (err.code || err.name || err.status));
+    await reply("⚠️ I could not get a reply from your provider. Check your provider API key, model and balance/points, then try again.");
+  }
+  // Always 200 after handling so Telegram does not retry (and re-spend).
+  sendJson(res, 200, { ok: true });
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -2119,6 +2681,7 @@ async function routeRequest(req, res) {
     "/api/image": handleImage,
     "/api/jellykit": handleJellykit,
     "/api/metricool": handleMetricool,
+    "/api/telegram-bot": handleTelegramBot,
   };
 
   if (urlPath === "/api/health" && req.method === "GET") {
@@ -2133,6 +2696,16 @@ async function routeRequest(req, res) {
       model: active ? active.defaultModel : null,
       store: storeStatus(),
     });
+    return;
+  }
+
+  const telegramWebhookMatch = urlPath.match(/^\/api\/telegram\/webhook\/([A-Za-z0-9_-]{16,64})$/);
+  if (telegramWebhookMatch) {
+    if (req.method !== "POST") {
+      sendJson(res, 405, { error: "Use POST for the Telegram webhook." });
+      return;
+    }
+    await handleTelegramWebhook(req, res, telegramWebhookMatch[1]);
     return;
   }
 

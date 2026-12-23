@@ -4,7 +4,9 @@
  * Nexus AI frontend (v0.3.0).
  * History lives in this browser's localStorage only (never keys/tokens).
  * BYOK secrets the user types (provider key, OpenClaw gateway token + URL,
- * Metricool token/ids) are sent per request only and never stored. Telegram/webhook/image actions
+ * Metricool token/ids) are sent per request only and never stored. The
+ * per-user Telegram bot token + provider key are sent once on Connect and
+ * encrypted server-side. Telegram/webhook/image actions
  * always ask for explicit confirmation first.
  */
 
@@ -171,6 +173,20 @@ const els = {
   headerAccount: document.getElementById("header-account"),
   headerAvatar: document.getElementById("header-avatar"),
   headerAccountLabel: document.getElementById("header-account-label"),
+  telegramBotLoginNote: document.getElementById("telegram-bot-login-note"),
+  telegramBotMain: document.getElementById("telegram-bot-main"),
+  telegramBotPublicHint: document.getElementById("telegram-bot-public-hint"),
+  telegramBotToken: document.getElementById("telegram-bot-token"),
+  telegramBotProvider: document.getElementById("telegram-bot-provider"),
+  telegramBotProviderKey: document.getElementById("telegram-bot-provider-key"),
+  telegramBotModel: document.getElementById("telegram-bot-model"),
+  telegramBotConnect: document.getElementById("telegram-bot-connect"),
+  telegramBotDisconnect: document.getElementById("telegram-bot-disconnect"),
+  telegramBotNewCode: document.getElementById("telegram-bot-new-code"),
+  telegramBotLink: document.getElementById("telegram-bot-link"),
+  telegramBotLinkCode: document.getElementById("telegram-bot-link-code"),
+  telegramBotLinkInstruction: document.getElementById("telegram-bot-link-instruction"),
+  telegramBotStatus: document.getElementById("telegram-bot-status"),
 };
 
 let selectedAgent = "chat";
@@ -289,6 +305,111 @@ async function toggleMemory() {
   } catch (err) { els.memoryStatus.textContent = err.message; }
 }
 
+
+// Per-user Telegram bot (drawer): own BotFather token + own provider key,
+// sent once on Connect and encrypted server-side; never stored in browser.
+function renderTelegramBot(data) {
+  if (!els.telegramBotMain) return;
+  const loggedIn = Boolean(accountData && accountData.authenticated);
+  els.telegramBotLoginNote.hidden = loggedIn;
+  els.telegramBotMain.hidden = !loggedIn;
+  if (!loggedIn || !data) return;
+  const hint = data.publicBaseUrlHint || data.encryptionHint || "";
+  els.telegramBotPublicHint.hidden = !hint;
+  els.telegramBotPublicHint.textContent = hint;
+  const connected = Boolean(data.connected);
+  els.telegramBotConnect.hidden = connected;
+  els.telegramBotDisconnect.hidden = !connected;
+  els.telegramBotNewCode.hidden = !connected;
+  [els.telegramBotToken, els.telegramBotProvider, els.telegramBotProviderKey, els.telegramBotModel]
+    .forEach((field) => { if (field) field.disabled = connected; });
+  if (connected && data.provider) els.telegramBotProvider.value = data.provider;
+  if (connected) {
+    els.telegramBotStatus.textContent =
+      `Connected: @${data.botUsername || "bot"} · ${data.provider || ""}${data.model ? "/" + data.model : ""} · ` +
+      (data.linked ? "chat linked ✓ — message your bot in Telegram." : "not linked yet — send the link code to your bot.");
+  } else if (!els.telegramBotStatus.textContent) {
+    els.telegramBotStatus.textContent = "Not connected yet.";
+  }
+  if (data.linkCode) {
+    els.telegramBotLink.hidden = false;
+    els.telegramBotLinkCode.textContent = data.linkCode;
+    els.telegramBotLinkInstruction.textContent = data.linkInstruction || "";
+  } else if (data.linked) {
+    els.telegramBotLink.hidden = true;
+  }
+}
+async function telegramBotApi(payload) {
+  const response = await apiFetch("/api/telegram-bot", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Telegram bot request failed.");
+  return data;
+}
+async function loadTelegramBot() {
+  if (!(accountData && accountData.authenticated)) { renderTelegramBot(null); return; }
+  try { renderTelegramBot(await telegramBotApi({ action: "status" })); }
+  catch (err) { if (els.telegramBotStatus) els.telegramBotStatus.textContent = err.message; }
+}
+async function connectTelegramBot() {
+  const botToken = els.telegramBotToken.value.trim();
+  const providerApiKey = els.telegramBotProviderKey.value.trim();
+  if (!botToken || !providerApiKey) {
+    els.telegramBotStatus.textContent = "Paste your BotFather bot token and your provider API key first.";
+    (!botToken ? els.telegramBotToken : els.telegramBotProviderKey).focus();
+    return;
+  }
+  els.telegramBotConnect.disabled = true;
+  els.telegramBotStatus.textContent = "Verifying your bot with Telegram…";
+  try {
+    const data = await telegramBotApi({
+      action: "connect",
+      botToken,
+      provider: els.telegramBotProvider.value,
+      providerApiKey,
+      model: els.telegramBotModel.value.trim() || undefined,
+    });
+    // Secrets are encrypted server-side now; clear them from the page.
+    els.telegramBotToken.value = "";
+    els.telegramBotProviderKey.value = "";
+    renderTelegramBot(data);
+  } catch (err) {
+    els.telegramBotStatus.textContent = err.message;
+  } finally {
+    els.telegramBotConnect.disabled = false;
+  }
+}
+async function disconnectTelegramBot() {
+  if (!window.confirm("Disconnect your Telegram bot? The webhook is deleted and your stored bot token + provider key are wiped.")) return;
+  els.telegramBotDisconnect.disabled = true;
+  try {
+    const data = await telegramBotApi({ action: "disconnect" });
+    els.telegramBotToken.value = "";
+    els.telegramBotProviderKey.value = "";
+    els.telegramBotLink.hidden = true;
+    els.telegramBotStatus.textContent = data.warning || "Disconnected ✓ Webhook deleted, secrets wiped.";
+    renderTelegramBot(data);
+    els.telegramBotStatus.textContent = data.warning || "Disconnected ✓ Webhook deleted, secrets wiped.";
+  } catch (err) {
+    els.telegramBotStatus.textContent = err.message;
+  } finally {
+    els.telegramBotDisconnect.disabled = false;
+  }
+}
+async function newTelegramLinkCode() {
+  els.telegramBotNewCode.disabled = true;
+  try {
+    renderTelegramBot(await telegramBotApi({ action: "new-link-code" }));
+  } catch (err) {
+    els.telegramBotStatus.textContent = err.message;
+  } finally {
+    els.telegramBotNewCode.disabled = false;
+  }
+}
+
 async function loadAccount() {
   try {
     const meRes = await apiFetch("/api/me");
@@ -298,8 +419,8 @@ async function loadAccount() {
     els.accountStatus.textContent = accountData.authenticated
       ? accountData.user.email : "";
     els.authBox.hidden = accountData.authenticated; els.authLogout.hidden = !accountData.authenticated;
-    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory();
-  } catch { accountData = null; renderHeaderAccount(); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
+    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadTelegramBot();
+  } catch { accountData = null; renderHeaderAccount(); renderTelegramBot(null); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
 }
 async function authAction(path) {
   els.authStatus.textContent = "Working…";
@@ -1088,6 +1209,9 @@ els.authLogin.addEventListener("click", () => authAction("/api/auth/login"));
 els.authLogout.addEventListener("click", async () => { await apiFetch("/api/auth/logout", { method: "POST" }); await loadAccount(); });
 if (els.memoryAdd) els.memoryAdd.addEventListener("click", addMemoryNote);
 if (els.memoryEnabled) els.memoryEnabled.addEventListener("change", toggleMemory);
+if (els.telegramBotConnect) els.telegramBotConnect.addEventListener("click", connectTelegramBot);
+if (els.telegramBotDisconnect) els.telegramBotDisconnect.addEventListener("click", disconnectTelegramBot);
+if (els.telegramBotNewCode) els.telegramBotNewCode.addEventListener("click", newTelegramLinkCode);
 loadLocalMemory(); renderMemory();
 selectAgent("chat");
 initLanguages();

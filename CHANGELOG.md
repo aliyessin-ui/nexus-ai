@@ -1,5 +1,7 @@
 # Changelog
 
+- Phone tools (Phase 1, local only): client-side text/document (.txt/.md download, print/PDF, count, case, dedupe/sort lines), data (JSON/CSV/Base64/URL), image resize/compress, file info + SHA-256 in drawer Tools. Files never uploaded; zero dependencies; cache-bust `?v=oss5`.
+
 - Added OpenClaw, Metricool and JellyKit connectors: JellyKit free MCP
   tool search (fixed host, no key), Metricool brands/scheduled
   posts/schedule (login + CSRF + rate limit, draft by default, confirm

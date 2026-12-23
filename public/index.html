@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss4" />
+  <link rel="stylesheet" href="/styles.css?v=oss5" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -259,6 +259,54 @@
           <p class="connector-hint">BYOK: use your own Metricool token + userId/blogId (Advanced/Custom plan). Sent per request only, never stored. Log in first.</p>
         </div>
 
+        
+        <div class="tool phone-tools">
+          <h3><span class="tool-icon" aria-hidden="true">▤</span>Phone tools · أدوات الهاتف</h3>
+          <p class="connector-hint">Files stay on your phone — nothing is uploaded. الملفات تبقى في هاتفك.</p>
+          <details class="phone-sub"><summary>Text / Document · نص</summary>
+            <textarea id="phone-text" dir="auto" rows="5" placeholder="اكتب ولا الصق النص هنا…"></textarea>
+            <p id="phone-count" class="connector-hint">0 words · 0 chars</p>
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" data-phone-act="txt">Download .txt</button>
+              <button type="button" class="ghost-btn" data-phone-act="md">Download .md</button>
+              <button type="button" class="ghost-btn" data-phone-act="pdf">Print / PDF</button>
+              <button type="button" class="ghost-btn" data-phone-act="upper">UPPER</button>
+              <button type="button" class="ghost-btn" data-phone-act="lower">lower</button>
+              <button type="button" class="ghost-btn" data-phone-act="title">Title Case</button>
+              <button type="button" class="ghost-btn" data-phone-act="dedupe">Remove duplicate lines</button>
+              <button type="button" class="ghost-btn" data-phone-act="sort">Sort lines</button>
+            </div>
+          </details>
+          <details class="phone-sub"><summary>Data · JSON / CSV / Base64</summary>
+            <textarea id="phone-data" dir="ltr" rows="4" placeholder='{"a":1} or CSV…'></textarea>
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" data-phone-data="json-format">JSON format</button>
+              <button type="button" class="ghost-btn" data-phone-data="json-minify">JSON minify</button>
+              <button type="button" class="ghost-btn" data-phone-data="csv-json">CSV → JSON</button>
+              <button type="button" class="ghost-btn" data-phone-data="json-csv">JSON → CSV</button>
+              <button type="button" class="ghost-btn" data-phone-data="b64-enc">Base64 encode</button>
+              <button type="button" class="ghost-btn" data-phone-data="b64-dec">Base64 decode</button>
+              <button type="button" class="ghost-btn" data-phone-data="url-enc">URL encode</button>
+              <button type="button" class="ghost-btn" data-phone-data="url-dec">URL decode</button>
+              <button type="button" class="ghost-btn" data-phone-data="copy">Copy result</button>
+            </div>
+          </details>
+          <details class="phone-sub"><summary>Image resize / compress · صورة</summary>
+            <input type="file" id="phone-image" accept="image/*" aria-label="Choose image" />
+            <div class="tool-row">
+              <input type="number" id="phone-image-width" value="1080" min="16" max="8000" aria-label="Max width pixels" />
+              <select id="phone-image-type" aria-label="Output format"><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select>
+              <button type="button" id="phone-image-go" class="ghost-btn">Compress</button>
+            </div>
+            <div id="phone-image-output" class="tool-output" dir="auto"></div>
+          </details>
+          <details class="phone-sub"><summary>File info / SHA-256 · ملف</summary>
+            <input type="file" id="phone-file" aria-label="Choose any file" />
+            <div id="phone-file-output" class="tool-output" dir="auto"></div>
+          </details>
+          <p id="phone-status" class="run-status" role="status" aria-live="polite"></p>
+        </div>
+
         <p id="tool-status" class="run-status" role="status" aria-live="polite"></p>
       </div>
     </details>
@@ -291,6 +339,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss4"></script>
+  <script src="/app.js?v=oss5"></script>
 </body>
 </html>

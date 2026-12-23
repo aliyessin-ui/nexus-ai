@@ -696,3 +696,10 @@ body.drawer-open .composer{animation-play-state:paused !important}
 #openclaw-base-row{margin-top:12px}
 .tool>#metricool-token{margin-bottom:8px}
 .tool .tool-row{margin-bottom:8px}
+
+/* Phone tools (flat) */
+.phone-sub{border:1px solid rgba(139,92,246,.35);border-radius:12px;padding:8px 10px;margin:8px 0;background:rgba(18,19,54,.55)}
+.phone-sub summary{cursor:pointer;font-weight:600;padding:4px 0}
+.phone-sub textarea,.phone-sub input[type=file]{width:100%;margin:6px 0}
+.phone-btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.phone-btns .ghost-btn{flex:1 1 30%}

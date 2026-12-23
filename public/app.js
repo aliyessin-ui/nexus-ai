@@ -1129,3 +1129,101 @@ document.querySelectorAll("[data-hero-agent]").forEach((btn) => {
     if (prompt) setTimeout(() => prompt.focus({ preventScroll: true }), 450);
   });
 });
+
+// ---- Phone tools: client-side only, files never uploaded ----
+// PHONE_TOOLS_PURE_START
+const NexusPhoneTools = {
+  dedupeLines: (t) => [...new Set(String(t).split(/\r?\n/))].join("\n"),
+  sortLines: (t) => String(t).split(/\r?\n/).sort((a,b)=>a.localeCompare(b)).join("\n"),
+  titleCase: (t) => String(t).toLowerCase().replace(/(^|\s)(\S)/g, (m,p,c)=>p+c.toUpperCase()),
+  count: (t) => ({ words: (String(t).trim().match(/\S+/g)||[]).length, chars: String(t).length }),
+  csvToJson: (t) => {
+    const rows = String(t).trim().split(/\r?\n/).filter(Boolean).map(r=>r.split(",").map(c=>c.trim().replace(/^"|"$/g,"")));
+    if (rows.length < 2) throw new Error("CSV needs a header row and at least one data row.");
+    const [head, ...data] = rows;
+    return JSON.stringify(data.map(r=>Object.fromEntries(head.map((h,i)=>[h, r[i] ?? ""]))), null, 2);
+  },
+  jsonToCsv: (t) => {
+    const arr = JSON.parse(t);
+    if (!Array.isArray(arr) || !arr.length || typeof arr[0] !== "object") throw new Error("JSON must be a non-empty array of objects.");
+    const head = [...new Set(arr.flatMap(o=>Object.keys(o)))];
+    const esc = (v) => { const s = v==null?"":String(v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+    return [head.join(","), ...arr.map(o=>head.map(h=>esc(o[h])).join(","))].join("\n");
+  },
+  b64Encode: (t) => btoa(unescape(encodeURIComponent(String(t)))),
+  b64Decode: (t) => decodeURIComponent(escape(atob(String(t).trim()))),
+  fmtSize: (n) => n < 1024 ? n+" B" : n < 1048576 ? (n/1024).toFixed(1)+" KB" : (n/1048576).toFixed(2)+" MB",
+};
+// PHONE_TOOLS_PURE_END
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const textEl = $("phone-text"); if (!textEl) return;
+  const status = (m) => { $("phone-status").textContent = m; };
+  const TEXT_CAP = 1048576, IMAGE_CAP = 15*1048576;
+  const guard = (v) => { if (new Blob([v]).size > TEXT_CAP) throw new Error("Text too large (max 1 MB)."); return v; };
+  const download = (blob, name) => { const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); };
+  const updateCount = () => { const c=NexusPhoneTools.count(textEl.value); $("phone-count").textContent = c.words+" words · "+c.chars+" chars"; };
+  textEl.addEventListener("input", updateCount); updateCount();
+  document.querySelectorAll("[data-phone-act]").forEach((b)=>b.addEventListener("click",()=>{
+    try {
+      const v = guard(textEl.value), act = b.getAttribute("data-phone-act");
+      if (act==="txt"||act==="md") { download(new Blob([v],{type:"text/plain;charset=utf-8"}), "nexus-note."+act); status("Downloaded."); }
+      else if (act==="pdf") {
+        const w = window.open("", "_blank"); if (!w) throw new Error("Popup blocked — allow popups to print/PDF.");
+        const pre = w.document.createElement("pre"); pre.textContent = v;
+        pre.style.cssText = "font:16px/1.6 sans-serif;white-space:pre-wrap;direction:auto;padding:24px";
+        w.document.title = "Nexus document"; w.document.body.appendChild(pre); w.focus(); w.print();
+      }
+      else { textEl.value = act==="upper"?v.toUpperCase():act==="lower"?v.toLowerCase():act==="title"?NexusPhoneTools.titleCase(v):act==="dedupe"?NexusPhoneTools.dedupeLines(v):NexusPhoneTools.sortLines(v); updateCount(); status("Done."); }
+    } catch(e){ status(e.message); }
+  }));
+  const dataEl = $("phone-data");
+  document.querySelectorAll("[data-phone-data]").forEach((b)=>b.addEventListener("click",async()=>{
+    try {
+      const v = guard(dataEl.value), act = b.getAttribute("data-phone-data");
+      if (act==="copy") { await navigator.clipboard.writeText(v); status("Copied."); return; }
+      dataEl.value =
+        act==="json-format" ? JSON.stringify(JSON.parse(v),null,2) :
+        act==="json-minify" ? JSON.stringify(JSON.parse(v)) :
+        act==="csv-json" ? NexusPhoneTools.csvToJson(v) :
+        act==="json-csv" ? NexusPhoneTools.jsonToCsv(v) :
+        act==="b64-enc" ? NexusPhoneTools.b64Encode(v) :
+        act==="b64-dec" ? NexusPhoneTools.b64Decode(v) :
+        act==="url-enc" ? encodeURIComponent(v) : decodeURIComponent(v);
+      status("Done ✓");
+    } catch(e){ status("Error: "+e.message); }
+  }));
+  $("phone-image-go").addEventListener("click", async () => {
+    const out = $("phone-image-output"); out.textContent = "";
+    try {
+      const f = $("phone-image").files[0]; if (!f) throw new Error("Choose an image first.");
+      if (f.size > IMAGE_CAP) throw new Error("Image too large (max 15 MB).");
+      const bmp = await createImageBitmap(f);
+      const maxW = Math.min(8000, Math.max(16, Number($("phone-image-width").value)||1080));
+      const scale = Math.min(1, maxW / bmp.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width*scale); canvas.height = Math.round(bmp.height*scale);
+      canvas.getContext("2d").drawImage(bmp,0,0,canvas.width,canvas.height);
+      const type = $("phone-image-type").value;
+      const blob = await new Promise(r=>canvas.toBlob(r,type,0.82));
+      if (!blob) throw new Error("This browser cannot create that format.");
+      const p=document.createElement("p");
+      p.textContent = NexusPhoneTools.fmtSize(f.size)+" → "+NexusPhoneTools.fmtSize(blob.size)+" · "+canvas.width+"×"+canvas.height;
+      const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+      a.download="nexus-image."+(type==="image/webp"?"webp":"jpg"); a.textContent="Download compressed image"; a.className="ghost-btn";
+      out.append(p,a); status("Done — image stayed on your phone.");
+    } catch(e){ status("Error: "+e.message); }
+  });
+  $("phone-file").addEventListener("change", async () => {
+    const out = $("phone-file-output"); out.textContent = "";
+    try {
+      const f = $("phone-file").files[0]; if (!f) return;
+      if (f.size > 100*1048576) throw new Error("File too large for hashing (max 100 MB).");
+      const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()))]
+        .map(x=>x.toString(16).padStart(2,"0")).join("");
+      const p=document.createElement("p");
+      p.textContent = f.name+" · "+NexusPhoneTools.fmtSize(f.size)+" · "+(f.type||"unknown type")+"\nSHA-256: "+hash;
+      out.appendChild(p); status("Done — file stayed on your phone.");
+    } catch(e){ status("Error: "+e.message); }
+  });
+})();

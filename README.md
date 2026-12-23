@@ -93,6 +93,8 @@ MIT — see `LICENSE`.
 
 ## JellyKit, Metricool and OpenClaw connectors
 
+- **Phone tools** (no upload): text/document download + print/PDF, JSON/CSV/Base64/URL converters, image resize/compress, and file SHA-256 — all run locally in the phone browser.
+
 - **JellyKit** (no key): search free browser tools from the Tools section.
   Nexus talks server-side to the fixed JellyKit MCP endpoint
   (`https://jellykit.net/api/mcp`); only the search words are sent.

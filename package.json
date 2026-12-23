@@ -1,1 +1,26 @@
-{"description":"Nexus AI — Your AI. Your Digital Workforce. A small open-source multi-agent dashboard (Research, AI Chat, Automation, Coding) with connectors for Poe, OpenAI, OpenRouter, Groq, DeepSeek, Ollama, web search, GitHub, Telegram, webhooks, RSS and image generation.","engines":{"node":">=18"},"keywords":["ai","agents","dashboard","openai-compatible","poe","openrouter","groq","ollama","arabic"],"license":"MIT","name":"nexus-ai","private":true,"scripts":{"check":"node --check server.js && node --check public/app.js","start":"node server.js"},"version":"0.2.0"}
+{
+  "description": "Nexus AI \u2014 open-source, phone-first AI agent dashboard with Research, Chat, Automation and Coding agents, accounts, connectors and 77 languages. Self-hosted; everyone gets every feature.",
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "dashboard",
+    "openai-compatible",
+    "poe",
+    "openrouter",
+    "groq",
+    "ollama",
+    "arabic"
+  ],
+  "license": "MIT",
+  "name": "nexus-ai",
+  "private": false,
+  "scripts": {
+    "check": "node --check server.js && node --check public/app.js",
+    "start": "node server.js",
+    "test": "node tests/app.test.js && node tests/railway.test.js"
+  },
+  "version": "0.3.0"
+}

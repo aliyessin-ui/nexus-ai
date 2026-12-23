@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Nexus AI — standalone open-source server (v0.2.0).
+ * Nexus AI — open-source self-hosted edition (v0.3.0).
  *
  * Zero dependencies: only Node.js 18+ built-ins.
  *
@@ -27,8 +27,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const dns = require("node:dns").promises;
 const net = require("node:net");
+const crypto = require("node:crypto");
+const os = require("node:os");
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
 
@@ -60,6 +62,148 @@ function isValidHttpUrl(value) {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Accounts + persistent store (self-hosted, everyone gets every feature)
+// ---------------------------------------------------------------------------
+const DATA_FILE = env("DATA_FILE") || (env("RAILWAY_VOLUME_MOUNT_PATH") ? path.join(env("RAILWAY_VOLUME_MOUNT_PATH"), "nexus-hosted.json") : path.join(__dirname, "data", "nexus-hosted.json"));
+const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "nexus-hosted.json");
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_TOKENS = 2000;
+let storeCache=null;
+let storeUsingFallback=false;
+function parseStore(raw){
+  const parsed=JSON.parse(raw);
+  return {users:Array.isArray(parsed.users)?parsed.users:[],sessions:Array.isArray(parsed.sessions)?parsed.sessions:[],demoUsage:parsed.demoUsage&&typeof parsed.demoUsage==="object"?parsed.demoUsage:{}};
+}
+function loadStore(){
+  if(storeCache) return storeCache;
+  // Prefer whichever file was written most recently: if the primary volume
+  // became unwritable, newer accounts live in the fallback file.
+  let primary=null,fallback=null,primaryMtime=0,fallbackMtime=0;
+  try{ primary=parseStore(fs.readFileSync(DATA_FILE,"utf8")); primaryMtime=fs.statSync(DATA_FILE).mtimeMs; }catch{}
+  try{ fallback=parseStore(fs.readFileSync(FALLBACK_DATA_FILE,"utf8")); fallbackMtime=fs.statSync(FALLBACK_DATA_FILE).mtimeMs; }catch{}
+  if(fallback&&(!primary||fallbackMtime>primaryMtime)){ storeCache=fallback; storeUsingFallback=true; console.error(`Store: loaded fallback ${FALLBACK_DATA_FILE}`); }
+  else storeCache=primary||{users:[],sessions:[],demoUsage:{}};
+  return storeCache;
+}
+function writeStoreFile(file,store){
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const tmp=`${file}.tmp-${process.pid}`; fs.writeFileSync(tmp,JSON.stringify(store,null,2),{mode:0o600}); fs.renameSync(tmp,file);
+}
+function saveStore(){
+  const store=loadStore();
+  try{ writeStoreFile(DATA_FILE,store); storeUsingFallback=false; }
+  catch(err){
+    console.error(`Store: primary save failed (${err.code||err.message}), falling back to ${FALLBACK_DATA_FILE}`);
+    writeStoreFile(FALLBACK_DATA_FILE,store); storeUsingFallback=true;
+  }
+}
+function storeStatus(){
+  let writable=false;
+  try{ fs.mkdirSync(path.dirname(DATA_FILE),{recursive:true}); fs.accessSync(path.dirname(DATA_FILE),fs.constants.W_OK); writable=true; }catch{}
+  return {writable,fallback:storeUsingFallback};
+}
+function sha256(value){return crypto.createHash("sha256").update(String(value)).digest("hex");}
+function randomToken(bytes=32){return crypto.randomBytes(bytes).toString("base64url");}
+function timingSafeEqualText(a,b){const x=Buffer.from(String(a));const y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y);}
+function hashPassword(password){
+  const salt=crypto.randomBytes(16); const hash=crypto.scryptSync(password,salt,64,{N:16384,r:8,p:1});
+  return `scrypt$16384$8$1$${salt.toString("base64")}$${hash.toString("base64")}`;
+}
+function verifyPassword(password,stored){
+  try{const parts=String(stored).split("$"); if(parts.length!==6||parts[0]!=="scrypt")return false;
+  const expected=Buffer.from(parts[5],"base64"); const actual=crypto.scryptSync(password,Buffer.from(parts[4],"base64"),expected.length,{N:Number(parts[1]),r:Number(parts[2]),p:Number(parts[3])});
+  return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected);}catch{return false;}
+}
+function parseCookies(req){const out={};String(req.headers.cookie||"").split(";").forEach(part=>{const i=part.indexOf("=");if(i>0){try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim());}catch{}}});return out;}
+function cookieFlags(){return `Path=/; HttpOnly; SameSite=Lax${env("COOKIE_SECURE")==="true"||env("NODE_ENV")==="production"?"; Secure":""}`;}
+function setCookie(res,name,value,httpOnly=true){const line=`${name}=${encodeURIComponent(value)}; Path=/; SameSite=Lax${httpOnly?"; HttpOnly":""}${env("COOKIE_SECURE")==="true"||env("NODE_ENV")==="production"?"; Secure":""}; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
+function clearCookie(res,name){const line=`${name}=; Path=/; SameSite=Lax; HttpOnly; Max-Age=0`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
+function clientIp(req){const trust=env("TRUST_PROXY")==="true";const forwarded=trust?String(req.headers["x-forwarded-for"]||"").split(",")[0].trim():"";const valid=forwarded&&forwarded.length<=64&&/^[0-9a-fA-F:.]+$/.test(forwarded)?forwarded:"";return valid||req.socket.remoteAddress||"unknown";}
+const rateBuckets=new Map();
+function rateLimit(req,key,limit,windowMs){
+  const now=Date.now();const id=`${key}:${sha256(clientIp(req))}`;let bucket=rateBuckets.get(id);
+  if(!bucket||now>=bucket.resetAt){bucket={count:0,resetAt:now+windowMs};rateBuckets.set(id,bucket);}
+  bucket.count+=1; return bucket.count<=limit;
+}
+function ensureCsrf(req,res){
+  const cookies=parseCookies(req);let token=cookies.nexus_csrf;
+  if(!token||token.length<20){token=randomToken(24);setCookie(res,"nexus_csrf",token,false);}
+  return token;
+}
+function requireCsrf(req,res){
+  const cookies=parseCookies(req);const header=req.headers["x-csrf-token"];
+  if(!cookies.nexus_csrf||!header||!timingSafeEqualText(header,cookies.nexus_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
+  return true;
+}
+function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt}:null;}
+function currentUser(req){
+  const token=parseCookies(req).nexus_session;if(!token)return null;const store=loadStore();const now=Date.now();
+  const session=store.sessions.find(x=>x.tokenHash===sha256(token)&&x.expiresAt>now);if(!session)return null;
+  return store.users.find(u=>u.id===session.userId)||null;
+}
+function createSession(res,user){const token=randomToken(32);const store=loadStore();store.sessions=store.sessions.filter(x=>x.expiresAt>Date.now());store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:new Date().toISOString(),expiresAt:Date.now()+SESSION_TTL_MS});saveStore();setCookie(res,"nexus_session",token,true);}
+function dayKey(date=new Date()){return date.toISOString().slice(0,10);}
+function monthKey(date=new Date()){return date.toISOString().slice(0,7);}
+function usageFor(user){user.usage=user.usage||{};const d=dayKey(),m=monthKey();if(user.usage.day!==d){user.usage.day=d;user.usage.dayCount=0;}if(user.usage.month!==m){user.usage.month=m;user.usage.monthCount=0;}return user.usage;}
+function usageSnapshot(usedToday,usedThisMonth){return{unlimited:true,usedToday,usedThisMonth};}
+function demoIdentity(req,res){
+  const cookies=parseCookies(req);let sid=cookies.nexus_demo;
+  if(!sid||sid.length<20){sid=randomToken(24);setCookie(res,"nexus_demo",sid,true);}
+  return sha256(`${sid}:${clientIp(req)}:${env("SESSION_SECRET")||"nexus-demo"}`);
+}
+function demoUsage(req,res){const store=loadStore();const id=demoIdentity(req,res);const d=dayKey();store.demoUsage[d]=store.demoUsage[d]||{};if(typeof store.demoUsage[d][id]!=="number")store.demoUsage[d][id]=0;return{store,id,day:d,count:store.demoUsage[d][id]};}
+function actorFor(req,res){
+  const user=currentUser(req);
+  if(user){const usage=usageFor(user);return{kind:"user",user,quota:usageSnapshot(usage.dayCount,usage.monthCount)};}
+  const demo=demoUsage(req,res);return{kind:"demo",user:null,demo,quota:usageSnapshot(demo.count,demo.count)};
+}
+function reserveTask(actor){
+  if(actor.kind==="user"){const u=usageFor(actor.user);u.dayCount+=1;u.monthCount+=1;saveStore();actor.quota=usageSnapshot(u.dayCount,u.monthCount);}
+  else{actor.demo.store.demoUsage[actor.demo.day][actor.demo.id]+=1;actor.demo.count+=1;saveStore();actor.quota=usageSnapshot(actor.demo.count,actor.demo.count);}
+  return true;
+}
+function refundTask(actor){
+  if(actor.kind==="user"){const u=usageFor(actor.user);u.dayCount=Math.max(0,u.dayCount-1);u.monthCount=Math.max(0,u.monthCount-1);saveStore();actor.quota=usageSnapshot(u.dayCount,u.monthCount);}
+  else{actor.demo.store.demoUsage[actor.demo.day][actor.demo.id]=Math.max(0,actor.demo.count-1);actor.demo.count-=1;saveStore();actor.quota=usageSnapshot(actor.demo.count,actor.demo.count);}
+}
+function requireFeature(req,res,feature){
+  // Self-hosted open-source edition: every feature is available to everyone.
+  return actorFor(req,res);
+}
+async function handleRegister(req,res){
+  if(!rateLimit(req,"auth",10,15*60*1000)){sendJson(res,429,{error:"Too many attempts. Try again later."});return;}
+  let body;try{body=await readJsonBody(req);}catch(err){sendJson(res,err.status||400,{error:err.message});return;}
+  const email=String(body.email||"").trim().toLowerCase();const password=String(body.password||"");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254){sendJson(res,400,{error:"Enter a valid email address."});return;}
+  if(password.length<10||password.length>200){sendJson(res,400,{error:"Password must be at least 10 characters."});return;}
+  const store=loadStore();if(store.users.some(u=>u.email===email)){sendJson(res,409,{error:"An account with this email already exists."});return;}
+  const user={id:crypto.randomUUID(),email,passwordHash:hashPassword(password),createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0}};
+  store.users.push(user);
+  try{ saveStore();createSession(res,user); }catch(err){ console.error("Register failed:",err); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
+  const csrf=ensureCsrf(req,res);
+  sendJson(res,201,{user:publicUser(user),csrfToken:csrf,quota:usageSnapshot(0,0)});
+}
+async function handleLogin(req,res){
+  if(!rateLimit(req,"auth",10,15*60*1000)){sendJson(res,429,{error:"Too many attempts. Try again later."});return;}
+  let body;try{body=await readJsonBody(req);}catch(err){sendJson(res,err.status||400,{error:err.message});return;}
+  const email=String(body.email||"").trim().toLowerCase();const password=String(body.password||"");
+  const user=loadStore().users.find(u=>u.email===email);
+  if(!user||!verifyPassword(password,user.passwordHash)){sendJson(res,401,{error:"Invalid email or password."});return;}
+  try{ createSession(res,user); }catch(err){ console.error("Login failed:",err); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
+  const csrf=ensureCsrf(req,res);const actor=actorFor(req,res);
+  sendJson(res,200,{user:publicUser(user),csrfToken:csrf,quota:actor.quota});
+}
+function handleLogout(req,res){
+  if(!requireCsrf(req,res))return;const token=parseCookies(req).nexus_session;const store=loadStore();
+  if(token){store.sessions=store.sessions.filter(x=>x.tokenHash!==sha256(token));saveStore();}
+  clearCookie(res,"nexus_session");sendJson(res,200,{ok:true});
+}
+function handleMe(req,res){
+  const csrf=ensureCsrf(req,res);const actor=actorFor(req,res);
+  sendJson(res,200,{authenticated:Boolean(actor.user),user:publicUser(actor.user),quota:actor.quota,csrfToken:csrf,demoOperatorFunded:env("DEMO_OPERATOR_FUNDED")==="true",byokSupported:true});
+}
 // ---------------------------------------------------------------------------
 // AI providers
 // ---------------------------------------------------------------------------
@@ -277,9 +421,15 @@ function getConnectorStatus() {
 // ---------------------------------------------------------------------------
 
 const LANGUAGE_RULE =
-  "Reply in the same language the user wrote in. The user may write in " +
-  "Algerian Arabic dialect, Modern Standard Arabic, French, or English. " +
-  "If they mix languages, mirror their mix naturally.";
+  "LANGUAGE RULE: Detect the language, dialect and script of the user's " +
+  "message and reply in that same language, dialect and script. The user " +
+  "may write in any language — for example Algerian Darija (keep it Darija, " +
+  "do not switch to Modern Standard Arabic), Arabic, Tamazight, French, " +
+  "English, Spanish, Chinese, Hindi, or any other language. If they mix " +
+  "languages, mirror their mix naturally. Only reply in a different " +
+  "language if the user explicitly asks for that language or asks for a " +
+  "translation into it. Keep code, commands, URLs and proper names as-is, " +
+  "with explanations in the user's language.";
 
 const AGENT_PROMPTS = {
   research: [
@@ -333,6 +483,7 @@ const AGENT_PROMPTS = {
       "(deleting files, dropping databases, force-pushing) and never include real API keys, " +
       "passwords, or personal data in code — use placeholders like YOUR_API_KEY.",
   ].join("\n"),
+
 };
 
 function researchPromptWithSources(sources) {
@@ -365,6 +516,7 @@ const MIME_TYPES = {
 };
 
 function sendJson(res, status, payload) {
+  if (res.headersSent || res.writableEnded) return;
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -403,6 +555,8 @@ function serveStatic(req, res, urlPath) {
       "Content-Type": type,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
+      // Always revalidate UI assets so design fixes reach phones immediately.
+      "Cache-Control": "no-cache",
     });
     res.end(req.method === "HEAD" ? undefined : data);
   });
@@ -497,7 +651,7 @@ function providerErrorHint(status, providerLabel) {
 // AI chat + web search
 // ---------------------------------------------------------------------------
 
-async function callAiProvider(provider, model, systemPrompt, userPrompt) {
+async function callAiProvider(provider, model, systemPrompt, userPrompt, maxTokens = 1500) {
   const headers = { "Content-Type": "application/json" };
   if (provider.apiKey) {
     headers.Authorization = `Bearer ${provider.apiKey}`;
@@ -518,7 +672,7 @@ async function callAiProvider(provider, model, systemPrompt, userPrompt) {
         { role: "user", content: userPrompt },
       ],
       temperature: 0.7,
-      max_tokens: 1500,
+      max_tokens: maxTokens,
     }),
   });
 
@@ -627,6 +781,9 @@ async function handleChat(req, res) {
     return;
   }
 
+  if (!requireCsrf(req, res)) return;
+  if (!rateLimit(req, "chat", 30, 60 * 1000)) { sendJson(res, 429, { error: "Too many requests. Try again in a minute." }); return; }
+  const actor = actorFor(req, res);
   const agent = body.agent;
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   const searchChoice =
@@ -642,8 +799,9 @@ async function handleChat(req, res) {
     sendJson(res, 400, { error: "Prompt is required." });
     return;
   }
-  if (prompt.length > MAX_PROMPT_CHARS) {
-    sendJson(res, 400, { error: `Prompt is too long (max ${MAX_PROMPT_CHARS} characters).` });
+  const promptLimit = MAX_PROMPT_CHARS;
+  if (prompt.length > promptLimit) {
+    sendJson(res, 400, { error: `Prompt is too long (max ${promptLimit} characters).`, code: "prompt_too_long", quota: actor.quota });
     return;
   }
   if (!["auto", "none", "tavily", "brave"].includes(searchChoice)) {
@@ -653,7 +811,26 @@ async function handleChat(req, res) {
 
   const providers = getProviders();
   let provider;
-  if (typeof body.provider === "string" && body.provider) {
+  const byok = body.byok && typeof body.byok === "object" ? body.byok : null;
+  const byokKey = byok && typeof byok.apiKey === "string" ? byok.apiKey.trim() : "";
+  if (byokKey) {
+    const requestedId = typeof body.provider === "string" && body.provider ? body.provider : "";
+    const def = PROVIDER_DEFS.find((p) => p.id === requestedId);
+    if (!def || def.id === "ollama" || def.id === "custom") {
+      sendJson(res, 400, { error: "BYOK is supported for Poe, OpenAI, OpenRouter, Groq, and DeepSeek. Choose one of those providers." });
+      return;
+    }
+    if (byokKey.length > 500) { sendJson(res, 400, { error: "BYOK API key is too long." }); return; }
+    // Request-only: never persisted, logged, or returned.
+    provider = { ...def, apiKey: byokKey, baseUrl: cleanBaseUrl(env(def.baseEnv) || def.defaultBase), defaultModel: def.defaultModel, configured: true, byok: true };
+  } else if (actor.kind === "demo" && env("DEMO_OPERATOR_FUNDED") !== "true") {
+    sendJson(res, 402, {
+      error: "Demo AI is not operator-funded on this deployment. Add your own provider API key (BYOK, request-only) or create an account if the operator has configured a provider.",
+      code: "demo_setup_required", quota: actor.quota,
+      samplePreview: "SAMPLE PREVIEW ONLY — not a real AI answer: Nexus would place the agent result here after a provider is configured."
+    });
+    return;
+  } else if (typeof body.provider === "string" && body.provider) {
     provider = providers.find((p) => p.id === body.provider) || null;
     if (!provider) {
       sendJson(res, 400, {
@@ -692,6 +869,7 @@ async function handleChat(req, res) {
     return;
   }
 
+  reserveTask(actor);
   try {
     let systemPrompt = AGENT_PROMPTS[agent];
     let userPrompt = prompt;
@@ -721,7 +899,8 @@ async function handleChat(req, res) {
       provider,
       model,
       systemPrompt,
-      userPrompt
+      userPrompt,
+      MAX_TOKENS
     );
 
     let result = content;
@@ -737,9 +916,12 @@ async function handleChat(req, res) {
       searchProvider,
       sources,
       result,
+      quota: actor.quota,
+      byok: Boolean(provider.byok),
     });
   } catch (err) {
-    sendJson(res, err.status || 502, { error: err.message || "AI request failed." });
+    refundTask(actor);
+    sendJson(res, err.status || 502, { error: err.message || "AI request failed.", quota: actor.quota });
   }
 }
 
@@ -765,6 +947,7 @@ async function githubGet(baseUrl, pathName) {
 }
 
 async function handleGithub(req, res, url) {
+  if (!requireFeature(req, res, "github")) return;
   const owner = url.searchParams.get("owner") || "";
   const repo = url.searchParams.get("repo") || "";
   if (!GITHUB_OWNER_PATTERN.test(owner) || !GITHUB_REPO_PATTERN.test(repo) || repo === "." || repo === "..") {
@@ -843,6 +1026,8 @@ async function handleGithub(req, res, url) {
 // ---------------------------------------------------------------------------
 
 async function handleTelegram(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!requireFeature(req, res, "telegram")) return;
   let body;
   try {
     body = await readJsonBody(req);
@@ -905,6 +1090,8 @@ async function handleTelegram(req, res) {
 }
 
 async function handleWebhook(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!requireFeature(req, res, "webhook")) return;
   let body;
   try {
     body = await readJsonBody(req);
@@ -1098,6 +1285,8 @@ function parseFeed(xml) {
 }
 
 async function handleRss(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!requireFeature(req, res, "rss")) return;
   let body;
   try {
     body = await readJsonBody(req);
@@ -1154,6 +1343,8 @@ async function handleRss(req, res) {
 // ---------------------------------------------------------------------------
 
 async function handleImage(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!requireFeature(req, res, "images")) return;
   let body;
   try {
     body = await readJsonBody(req);
@@ -1246,7 +1437,16 @@ async function handleImage(req, res) {
 // Router
 // ---------------------------------------------------------------------------
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
+  try { await routeRequest(req, res); }
+  catch (err) {
+    console.error("Request failed:", req.method, req.url, err);
+    if (!res.headersSent && !res.writableEnded) sendJson(res, 500, { error: "Something went wrong. Try again." });
+    else if (!res.writableEnded) res.end();
+  }
+});
+
+async function routeRequest(req, res) {
   let url;
   try {
     url = new URL(req.url, "http://localhost");
@@ -1258,6 +1458,9 @@ const server = http.createServer((req, res) => {
   const urlPath = url.pathname;
 
   const postRoutes = {
+    "/api/auth/register": handleRegister,
+    "/api/auth/login": handleLogin,
+    "/api/auth/logout": handleLogout,
     "/api/chat": handleChat,
     "/api/telegram": handleTelegram,
     "/api/webhook": handleWebhook,
@@ -1275,10 +1478,12 @@ const server = http.createServer((req, res) => {
       aiConfigured: Boolean(active),
       provider: active ? active.id : null,
       model: active ? active.defaultModel : null,
+      store: storeStatus(),
     });
     return;
   }
 
+  if (urlPath === "/api/me" && req.method === "GET") { handleMe(req, res); return; }
   if (urlPath === "/api/connectors" && req.method === "GET") {
     sendJson(res, 200, getConnectorStatus());
     return;
@@ -1289,7 +1494,7 @@ const server = http.createServer((req, res) => {
       sendJson(res, 405, { error: "Use GET /api/github?owner=…&repo=…" });
       return;
     }
-    handleGithub(req, res, url);
+    await handleGithub(req, res, url);
     return;
   }
 
@@ -1298,7 +1503,7 @@ const server = http.createServer((req, res) => {
       sendJson(res, 405, { error: `Use POST ${urlPath}.` });
       return;
     }
-    postRoutes[urlPath](req, res);
+    await postRoutes[urlPath](req, res);
     return;
   }
 
@@ -1314,10 +1519,13 @@ const server = http.createServer((req, res) => {
   }
 
   serveStatic(req, res, urlPath);
-});
+}
 
-server.listen(PORT, () => {
-  console.log(`Nexus AI v${VERSION} running at http://localhost:${PORT}`);
+process.on("unhandledRejection", (err) => { console.error("Unhandled rejection (kept alive):", err); });
+process.on("uncaughtException", (err) => { console.error("Uncaught exception (kept alive):", err); });
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Nexus AI v${VERSION} running on 0.0.0.0:${PORT}`);
   const active = defaultProvider(getProviders());
   if (!active) {
     console.log(

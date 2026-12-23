@@ -1,21 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+- Synced the open-source edition with the hosted site interface: flat
+  fennec/zellige design, Settings drawer, 77 languages (18 + "+59 more"),
+  automatic same-language replies, header avatar, accounts with persistent
+  storage and the Railway Volume permission fix.
+- Everyone gets every feature: all agents, live search, GitHub, RSS,
+  Telegram, webhook, and image tools, with unlimited task usage
+  (simple anti-abuse rate limits remain).
+- Removed the hosted edition's paid-tier code, pages, and setup docs.
+
 ## 0.2.0
 
-- Multi-provider AI connectors: Poe, OpenAI, OpenRouter, Groq, DeepSeek,
-  Ollama (local) and custom OpenAI-compatible endpoints, with a provider/model
-  picker in the UI. The v0.1 `AI_*` variables keep working.
-- Web search connectors (Tavily, Brave) for the Research Agent with inline
-  citations and a source list; honest no-search fallback without a key.
-- GitHub read-only connector (repository, open issues, pull requests).
-- Telegram and webhook send connectors, only after explicit confirmation.
-- RSS/Atom reader with SSRF protections.
-- Image generation via OpenAI/custom provider (`IMAGE_MODEL`), confirmation
-  required because it may cost money.
-- Connectors dashboard showing configured status and setup hints.
-- `GET /api/connectors`; `/api/health` now reports version and provider.
+- Multi-provider AI, Tavily/Brave web search with sources, GitHub read-only
+  connector, confirmed Telegram/webhook sends, RSS/Atom reader with SSRF
+  guard, and optional image generation.
+- Connectors dashboard, history search/filter, Arabic subtitles and RTL.
 
 ## 0.1.0
 
 - Initial open-source release: four agents, phone-first dashboard,
-  localStorage history, single OpenAI-compatible provider (Poe by default).
+  OpenAI-compatible provider proxy, local history.

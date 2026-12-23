@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Nexus AI frontend (v0.2.0).
+ * Nexus AI frontend (v0.3.0).
  * History lives in this browser's localStorage only. API keys never reach
  * the browser: agent runs, search, GitHub, Telegram, webhook, RSS and image
  * requests all go through the server proxy. Telegram/webhook/image actions
@@ -17,6 +17,87 @@ const AGENT_NAMES = {
 
 const STORAGE_KEY = "nexus-ai-history-v1";
 
+const LANGUAGES = [
+  { code: "darija", english: "Algerian Darija", native: "الدارجة" },
+  { code: "ar", english: "Arabic", native: "العربية" },
+  { code: "zgh", english: "Tamazight", native: "ⵜⴰⵎⴰⵣⵉⵖⵜ" },
+  { code: "fr", english: "French", native: "Français" },
+  { code: "en", english: "English", native: "English" },
+  { code: "es", english: "Spanish", native: "Español" },
+  { code: "pt", english: "Portuguese", native: "Português" },
+  { code: "de", english: "German", native: "Deutsch" },
+  { code: "it", english: "Italian", native: "Italiano" },
+  { code: "nl", english: "Dutch", native: "Nederlands" },
+  { code: "ru", english: "Russian", native: "Русский" },
+  { code: "uk", english: "Ukrainian", native: "Українська" },
+  { code: "pl", english: "Polish", native: "Polski" },
+  { code: "tr", english: "Turkish", native: "Türkçe" },
+  { code: "fa", english: "Persian", native: "فارسی" },
+  { code: "ur", english: "Urdu", native: "اردو" },
+  { code: "hi", english: "Hindi", native: "हिन्दी" },
+  { code: "bn", english: "Bengali", native: "বাংলা" },
+  { code: "ta", english: "Tamil", native: "தமிழ்" },
+  { code: "te", english: "Telugu", native: "తెలుగు" },
+  { code: "ml", english: "Malayalam", native: "മലയാളം" },
+  { code: "kn", english: "Kannada", native: "ಕನ್ನಡ" },
+  { code: "mr", english: "Marathi", native: "मराठी" },
+  { code: "pa", english: "Punjabi", native: "ਪੰਜਾਬੀ" },
+  { code: "gu", english: "Gujarati", native: "ગુજરાતી" },
+  { code: "zh-Hans", english: "Chinese Simplified", native: "简体中文" },
+  { code: "zh-Hant", english: "Chinese Traditional", native: "繁體中文" },
+  { code: "ja", english: "Japanese", native: "日本語" },
+  { code: "ko", english: "Korean", native: "한국어" },
+  { code: "vi", english: "Vietnamese", native: "Tiếng Việt" },
+  { code: "th", english: "Thai", native: "ไทย" },
+  { code: "id", english: "Indonesian", native: "Bahasa Indonesia" },
+  { code: "ms", english: "Malay", native: "Bahasa Melayu" },
+  { code: "fil", english: "Filipino", native: "Filipino" },
+  { code: "sw", english: "Swahili", native: "Kiswahili" },
+  { code: "ha", english: "Hausa", native: "Hausa" },
+  { code: "yo", english: "Yoruba", native: "Yorùbá" },
+  { code: "ig", english: "Igbo", native: "Igbo" },
+  { code: "am", english: "Amharic", native: "አማርኛ" },
+  { code: "so", english: "Somali", native: "Soomaali" },
+  { code: "he", english: "Hebrew", native: "עברית" },
+  { code: "el", english: "Greek", native: "Ελληνικά" },
+  { code: "cs", english: "Czech", native: "Čeština" },
+  { code: "sk", english: "Slovak", native: "Slovenčina" },
+  { code: "hu", english: "Hungarian", native: "Magyar" },
+  { code: "ro", english: "Romanian", native: "Română" },
+  { code: "bg", english: "Bulgarian", native: "Български" },
+  { code: "sr", english: "Serbian", native: "Српски" },
+  { code: "hr", english: "Croatian", native: "Hrvatski" },
+  { code: "sl", english: "Slovenian", native: "Slovenščina" },
+  { code: "da", english: "Danish", native: "Dansk" },
+  { code: "sv", english: "Swedish", native: "Svenska" },
+  { code: "no", english: "Norwegian", native: "Norsk" },
+  { code: "fi", english: "Finnish", native: "Suomi" },
+  { code: "is", english: "Icelandic", native: "Íslenska" },
+  { code: "ga", english: "Irish", native: "Gaeilge" },
+  { code: "cy", english: "Welsh", native: "Cymraeg" },
+  { code: "ca", english: "Catalan", native: "Català" },
+  { code: "eu", english: "Basque", native: "Euskara" },
+  { code: "gl", english: "Galician", native: "Galego" },
+  { code: "sq", english: "Albanian", native: "Shqip" },
+  { code: "mk", english: "Macedonian", native: "Македонски" },
+  { code: "ka", english: "Georgian", native: "ქართული" },
+  { code: "hy", english: "Armenian", native: "Հայերեն" },
+  { code: "az", english: "Azerbaijani", native: "Azərbaycanca" },
+  { code: "kk", english: "Kazakh", native: "Қазақша" },
+  { code: "uz", english: "Uzbek", native: "Oʻzbekcha" },
+  { code: "ky", english: "Kyrgyz", native: "Кыргызча" },
+  { code: "tg", english: "Tajik", native: "Тоҷикӣ" },
+  { code: "ps", english: "Pashto", native: "پښتو" },
+  { code: "ku", english: "Kurdish", native: "Kurdî" },
+  { code: "ne", english: "Nepali", native: "नेपाली" },
+  { code: "si", english: "Sinhala", native: "සිංහල" },
+  { code: "km", english: "Khmer", native: "ខ្មែរ" },
+  { code: "lo", english: "Lao", native: "ລາວ" },
+  { code: "my", english: "Burmese", native: "မြန်မာ" },
+  { code: "mn", english: "Mongolian", native: "Монгол" },
+];
+
+
 const els = {
   cards: Array.from(document.querySelectorAll(".agent-card")),
   pills: Array.from(document.querySelectorAll(".pill")),
@@ -24,13 +105,9 @@ const els = {
   provider: document.getElementById("provider"),
   model: document.getElementById("model"),
   searchProvider: document.getElementById("search-provider"),
-  providerHint: document.getElementById("provider-hint"),
   prompt: document.getElementById("prompt"),
   run: document.getElementById("run"),
   runStatus: document.getElementById("run-status"),
-  configNotice: document.getElementById("config-notice"),
-  statCompleted: document.getElementById("stat-completed"),
-  statSaved: document.getElementById("stat-saved"),
   resultPanel: document.getElementById("result-panel"),
   resultTitle: document.getElementById("result-title"),
   resultPrompt: document.getElementById("result-prompt"),
@@ -39,7 +116,6 @@ const els = {
   sendTelegram: document.getElementById("send-telegram"),
   sendWebhook: document.getElementById("send-webhook"),
   closeResult: document.getElementById("close-result"),
-  connectorsList: document.getElementById("connectors-list"),
   githubOwner: document.getElementById("github-owner"),
   githubRepo: document.getElementById("github-repo"),
   githubFetch: document.getElementById("github-fetch"),
@@ -56,11 +132,81 @@ const els = {
   historyStatus: document.getElementById("history-status"),
   historyEmpty: document.getElementById("history-empty"),
   historyList: document.getElementById("history-list"),
+  accountStatus: document.getElementById("account-status"),
+  quotaStatus: document.getElementById("quota-status"),
+  authBox: document.getElementById("auth-box"),
+  authEmail: document.getElementById("auth-email"),
+  authPassword: document.getElementById("auth-password"),
+  authRegister: document.getElementById("auth-register"),
+  authLogin: document.getElementById("auth-login"),
+  authLogout: document.getElementById("auth-logout"),
+  authStatus: document.getElementById("auth-status"),
+  connectorsList: document.getElementById("connectors-list"),
+  languagesList: document.getElementById("languages-list"),
+  byokKey: document.getElementById("byok-key"),
+  headerAccount: document.getElementById("header-account"),
+  headerAvatar: document.getElementById("header-avatar"),
+  headerAccountLabel: document.getElementById("header-account-label"),
 };
 
 let selectedAgent = "chat";
 let currentTask = null;
 let connectorsData = null;
+let csrfToken = "";
+let accountData = null;
+async function apiFetch(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if ((options.method || "GET").toUpperCase() !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  return fetch(url, { ...options, headers, credentials: "same-origin" });
+}
+function renderQuota(quota) {
+  els.quotaStatus.textContent = "Unlimited";
+}
+function renderHeaderAccount() {
+  if (!els.headerAccount || !els.headerAvatar || !els.headerAccountLabel) return;
+  const email = accountData && accountData.authenticated && accountData.user ? String(accountData.user.email || "") : "";
+  if (!email) {
+    els.headerAvatar.hidden = true;
+    els.headerAvatar.textContent = "";
+    els.headerAccountLabel.textContent = "Sign in";
+    els.headerAccount.setAttribute("aria-label", "Sign in");
+    els.headerAccount.classList.remove("signed-in");
+    const dn=document.getElementById("drawer-account-name"); if(dn) dn.textContent="Guest";
+    return;
+  }
+  const prefix = email.split("@")[0] || email;
+  const short = prefix.length > 10 ? prefix.slice(0, 10) + "\u2026" : prefix;
+  const initial = (prefix.match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
+  els.headerAvatar.textContent = initial;
+  els.headerAvatar.hidden = false;
+  els.headerAccountLabel.textContent = short;
+  els.headerAccount.setAttribute("aria-label", "Signed in as " + email);
+  els.headerAccount.classList.add("signed-in");
+  const dn=document.getElementById("drawer-account-name"); if(dn) dn.textContent=short;
+}
+async function loadAccount() {
+  try {
+    const meRes = await apiFetch("/api/me");
+    accountData = await meRes.json();
+    csrfToken = accountData.csrfToken || csrfToken;
+    els.accountStatus.hidden = !accountData.authenticated;
+    els.accountStatus.textContent = accountData.authenticated
+      ? accountData.user.email : "";
+    els.authBox.hidden = accountData.authenticated; els.authLogout.hidden = !accountData.authenticated;
+    renderHeaderAccount(); renderQuota(accountData.quota);
+  } catch { accountData = null; renderHeaderAccount(); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
+}
+async function authAction(path) {
+  els.authStatus.textContent = "Working…";
+  try {
+    const response = await apiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: els.authEmail.value.trim(), password: els.authPassword.value }) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Could not create account. Try again.");
+    csrfToken = data.csrfToken || csrfToken; els.authPassword.value = ""; els.authStatus.textContent = "Done ✓";
+    await loadAccount();
+  } catch (err) { els.authStatus.textContent = err.message; }
+}
+
 
 function loadHistory() {
   try {
@@ -85,8 +231,16 @@ let history = loadHistory();
 function selectAgent(agent) {
   if (!AGENT_NAMES[agent]) return;
   selectedAgent = agent;
-  els.cards.forEach((card) => card.classList.toggle("selected", card.dataset.agent === agent));
-  els.pills.forEach((pill) => pill.classList.toggle("selected", pill.dataset.agent === agent));
+  els.cards.forEach((card) => {
+    const active = card.dataset.agent === agent;
+    card.classList.toggle("selected", active);
+    card.setAttribute("aria-pressed", String(active));
+  });
+  els.pills.forEach((pill) => {
+    const active = pill.dataset.agent === agent;
+    pill.classList.toggle("selected", active);
+    pill.setAttribute("aria-pressed", String(active));
+  });
 }
 
 function setStatus(message, isError) {
@@ -124,6 +278,42 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (typeof text === "string") node.textContent = text;
   return node;
+}
+
+// ---------------------------------------------------------------------------
+// Languages: informational list only — no language choice. The server
+// instructs the model to answer in the language/dialect the user wrote in.
+// ---------------------------------------------------------------------------
+
+function initLanguages() {
+  if (!els.languagesList) return;
+  // Informational only. Render 18 chips first (like the preview) so the
+  // drawer scrolls smoothly on mid-range phones; expand on demand.
+  const VISIBLE = 18;
+  let expanded = false;
+  function chipFor(language) {
+    const chip = el("span", "language-chip");
+    chip.title = language.english;
+    const native = el("span", "language-native", language.native);
+    native.setAttribute("dir", "auto");
+    native.setAttribute("lang", language.code === "darija" ? "ar-DZ" : language.code);
+    chip.appendChild(native);
+    return chip;
+  }
+  function render() {
+    els.languagesList.textContent = "";
+    const shown = expanded ? LANGUAGES : LANGUAGES.slice(0, VISIBLE);
+    shown.forEach((language) => els.languagesList.appendChild(chipFor(language)));
+    if (LANGUAGES.length > VISIBLE) {
+      const more = el("button", "language-chip language-more",
+        expanded ? "Show less" : "+" + (LANGUAGES.length - VISIBLE) + " more");
+      more.type = "button";
+      more.setAttribute("aria-expanded", expanded ? "true" : "false");
+      more.addEventListener("click", () => { expanded = !expanded; render(); });
+      els.languagesList.appendChild(more);
+    }
+  }
+  render();
 }
 
 function safeLink(url, text) {
@@ -200,13 +390,6 @@ function newTask(agent, prompt) {
   };
 }
 
-function renderStats() {
-  els.statSaved.textContent = String(history.length);
-  els.statCompleted.textContent = String(
-    history.filter((task) => task.status === "completed").length
-  );
-}
-
 function renderHistory() {
   const query = els.historySearch.value.trim().toLowerCase();
   const agentFilter = els.historyAgent.value;
@@ -226,10 +409,7 @@ function renderHistory() {
 
   els.historyList.textContent = "";
   els.historyEmpty.hidden = visible.length > 0;
-  els.historyEmpty.textContent =
-    history.length === 0
-      ? "No tasks yet. Pick an agent, write a task, and tap Run."
-      : "No tasks match your search/filter.";
+  els.historyEmpty.textContent = history.length === 0 ? "No tasks." : "No matches.";
 
   visible.forEach((task) => {
     const item = el("li", "history-item");
@@ -264,44 +444,35 @@ function renderHistory() {
     els.historyList.appendChild(item);
   });
 
-  renderStats();
 }
 
 // ---------------------------------------------------------------------------
-// Connectors dashboard + provider picker
+// Provider picker
 // ---------------------------------------------------------------------------
-
-function connectorCard(title, configured, envVars, hint) {
-  const card = el("div", "connector-card");
-  const head = el("div", "connector-head");
-  head.appendChild(el("strong", "", title));
-  const chip = el(
-    "span",
-    `status-chip ${configured ? "status-completed" : "status-failed"}`,
-    configured ? "configured" : "not configured"
-  );
-  head.appendChild(chip);
-  card.appendChild(head);
-  if (envVars && envVars.length) {
-    card.appendChild(el("p", "connector-env", envVars.join(" · ")));
-  }
-  if (hint) card.appendChild(el("p", "connector-hint", hint));
-  return card;
-}
 
 function updateProviderHint() {
   if (!connectorsData) return;
   const provider = connectorsData.providers.find((p) => p.id === els.provider.value);
-  if (!provider) {
-    els.providerHint.textContent = "";
-    return;
-  }
-  els.model.placeholder = provider.defaultModel
-    ? `Default: ${provider.defaultModel}`
-    : "Model id";
-  els.providerHint.textContent = provider.configured
-    ? `${provider.label} is configured. Leave the model blank to use ${provider.defaultModel || "the server default"}.`
-    : `${provider.label} is not configured. ${provider.hint}`;
+  if (!provider) return;
+  els.model.placeholder = provider.defaultModel ? `Default: ${provider.defaultModel}` : "Model";
+}
+
+function renderConnectors() {
+  if (!els.connectorsList || !connectorsData) return;
+  const short = { "GitHub (read-only)": "GitHub", "RSS / Atom reader": "RSS / Atom", "Image generation": "Image", "Custom (AI_*)": "Custom", "Ollama (local)": "Ollama" };
+  const items = [
+    ...(connectorsData.providers || []),
+    ...(connectorsData.search || []),
+    ...(connectorsData.connectors || []),
+  ];
+  els.connectorsList.textContent = "";
+  items.forEach((item) => {
+    const chip = el("div", `connector-chip${item.configured ? " is-on" : ""}`);
+    chip.setAttribute("aria-label", `${short[item.label] || item.label}: ${item.configured ? "configured" : "not configured"}`);
+    chip.appendChild(el("span", "connector-dot", ""));
+    chip.appendChild(el("span", "connector-name", short[item.label] || item.label));
+    els.connectorsList.appendChild(chip);
+  });
 }
 
 async function loadConnectors() {
@@ -309,9 +480,8 @@ async function loadConnectors() {
     const response = await fetch("/api/connectors");
     if (!response.ok) throw new Error("connectors unavailable");
     connectorsData = await response.json();
+    renderConnectors();
   } catch {
-    els.configNotice.hidden = false;
-    els.configNotice.textContent = "⚠ Could not load connector status from the server.";
     return;
   }
 
@@ -321,14 +491,11 @@ async function loadConnectors() {
   connectorsData.providers.forEach((provider) => {
     const option = document.createElement("option");
     option.value = provider.id;
-    option.textContent = provider.configured
-      ? provider.label
-      : `${provider.label} (not configured)`;
-    option.disabled = !provider.configured;
+    option.textContent = provider.label;
     els.provider.appendChild(option);
     if (provider.configured && !firstConfigured) firstConfigured = provider.id;
   });
-  if (firstConfigured) els.provider.value = firstConfigured;
+  els.provider.value = firstConfigured || "poe";
   updateProviderHint();
 
   // Search picker: disable unconfigured search providers.
@@ -336,36 +503,10 @@ async function loadConnectors() {
     const option = els.searchProvider.querySelector(`option[value="${search.id}"]`);
     if (option && !search.configured) {
       option.disabled = true;
-      option.textContent = `${search.label} (not configured)`;
+      option.textContent = search.label;
     }
   });
 
-  if (!firstConfigured) {
-    els.configNotice.hidden = false;
-    els.configNotice.textContent =
-      "⚠ No AI provider is configured on the server yet, so agent runs will fail with a clear error. " +
-      "Set POE_API_KEY, OPENAI_API_KEY, AI_API_KEY or OLLAMA_MODEL (see README.md) and restart. " +
-      "Browsing the UI costs nothing.";
-  }
-
-  // Dashboard cards: AI providers, search, then the rest.
-  els.connectorsList.textContent = "";
-  connectorsData.providers.forEach((provider) => {
-    const vars = [provider.keyEnv, provider.modelEnv, provider.baseEnv].filter(Boolean);
-    els.connectorsList.appendChild(
-      connectorCard(`AI · ${provider.label}`, provider.configured, vars, provider.hint)
-    );
-  });
-  connectorsData.search.forEach((search) => {
-    els.connectorsList.appendChild(
-      connectorCard(`Search · ${search.label}`, search.configured, [search.keyEnv], search.hint)
-    );
-  });
-  connectorsData.connectors.forEach((connector) => {
-    els.connectorsList.appendChild(
-      connectorCard(connector.label, connector.configured, connector.envVars, connector.hint)
-    );
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -382,11 +523,11 @@ async function runAgent() {
 
   els.run.disabled = true;
   els.run.textContent = "Running…";
-  setStatus(`${AGENT_NAMES[selectedAgent]} is working…`, false);
+  setStatus("Working…", false);
 
   const task = newTask(selectedAgent, prompt);
   try {
-    const response = await fetch("/api/chat", {
+    const response = await apiFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -395,9 +536,11 @@ async function runAgent() {
         provider: els.provider.value || undefined,
         model: els.model.value.trim() || undefined,
         searchProvider: els.searchProvider.value,
+        byok: els.byokKey.value.trim() ? { apiKey: els.byokKey.value.trim() } : undefined,
       }),
     });
     const data = await response.json().catch(() => ({}));
+    if (data.quota) renderQuota(data.quota);
     if (!response.ok) {
       throw new Error(data.error || `Request failed (HTTP ${response.status}).`);
     }
@@ -405,12 +548,7 @@ async function runAgent() {
     task.result = data.result || "";
     task.provider = data.provider || null;
     task.model = data.model || null;
-    setStatus(
-      data.searchProvider
-        ? `Done with live ${data.searchProvider} search. Result saved to history.`
-        : "Done. Result saved to history.",
-      false
-    );
+setStatus("Done ✓", false);
   } catch (err) {
     task.status = "failed";
     task.error = err.message || "Something went wrong.";
@@ -435,7 +573,7 @@ async function sendToTelegram() {
   const text = currentTask.result.slice(0, 4000);
   if (!window.confirm("Send this result to your Telegram chat now?")) return;
   try {
-    const response = await fetch("/api/telegram", {
+    const response = await apiFetch("/api/telegram", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirm: true, text }),
@@ -455,7 +593,7 @@ async function sendToWebhook() {
   }
   if (!window.confirm("Send this result as JSON to your configured webhook now?")) return;
   try {
-    const response = await fetch("/api/webhook", {
+    const response = await apiFetch("/api/webhook", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -498,8 +636,9 @@ function fillComposer(agent, text) {
   els.prompt.value = text.slice(0, 8000);
   els.prompt.focus();
   els.prompt.scrollIntoView({ behavior: "smooth", block: "center" });
-  setStatus("Added to the composer. Edit it if you like, then tap Run agent.", false);
+  setStatus("Ready.", false);
 }
+
 
 async function fetchGithub() {
   const owner = els.githubOwner.value.trim();
@@ -569,7 +708,7 @@ async function fetchRss() {
   els.rssFetch.disabled = true;
   setToolStatus("Fetching feed…", false);
   try {
-    const response = await fetch("/api/rss", {
+    const response = await apiFetch("/api/rss", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url }),
@@ -635,7 +774,7 @@ async function generateImage() {
   els.imageGenerate.disabled = true;
   setToolStatus("Generating image…", false);
   try {
-    const response = await fetch("/api/image", {
+    const response = await apiFetch("/api/image", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirm: true, prompt }),
@@ -681,7 +820,7 @@ els.starters.forEach((starter) => {
     selectAgent(starter.dataset.agent);
     els.prompt.value = starter.dataset.prompt;
     els.prompt.focus();
-    setStatus("Starter added. Edit it if you like, then tap Run agent.", false);
+    setStatus("Ready.", false);
   });
 });
 
@@ -709,6 +848,137 @@ els.imageGenerate.addEventListener("click", generateImage);
   control.addEventListener("change", renderHistory);
 });
 
+els.authRegister.addEventListener("click", () => authAction("/api/auth/register"));
+els.authLogin.addEventListener("click", () => authAction("/api/auth/login"));
+els.authLogout.addEventListener("click", async () => { await apiFetch("/api/auth/logout", { method: "POST" }); await loadAccount(); });
 selectAgent("chat");
+initLanguages();
 renderHistory();
+loadAccount();
 loadConnectors();
+
+// Slide-out drawer (Account / Languages / Connectors / Tools / History)
+(function initDrawer() {
+  const toggle = document.getElementById("drawer-toggle");
+  const drawer = document.getElementById("side-drawer");
+  const backdrop = document.getElementById("drawer-backdrop");
+  const closeBtn = document.getElementById("drawer-close");
+  const head = document.getElementById("drawer-head");
+  const body = document.getElementById("drawer-body");
+  if (!toggle || !drawer || !backdrop || !closeBtn) return;
+  let lastOpener = toggle;
+
+  function openDrawer(targetId, opener) {
+    lastOpener = opener || toggle;
+    backdrop.hidden = false;
+    requestAnimationFrame(() => backdrop.classList.add("show"));
+    drawer.style.removeProperty("transform");
+    drawer.classList.add("open");
+    drawer.removeAttribute("inert");
+    drawer.setAttribute("aria-hidden", "false");
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.setAttribute("aria-label", "Close menu");
+    document.body.classList.add("drawer-open");
+    if (targetId) {
+      const target = document.getElementById(targetId);
+      if (target && body) {
+        setTimeout(() => {
+          body.scrollTo({ top: Math.max(0, target.offsetTop - 10), behavior: "smooth" });
+        }, 60);
+      }
+    }
+    setTimeout(() => closeBtn.focus({ preventScroll: true }), 80);
+  }
+  function closeDrawer() {
+    drawer.classList.remove("open");
+    drawer.style.removeProperty("transform");
+    backdrop.classList.remove("show");
+    setTimeout(() => { backdrop.hidden = true; }, 320);
+    drawer.setAttribute("aria-hidden", "true");
+    drawer.setAttribute("inert", "");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", "Open menu");
+    document.body.classList.remove("drawer-open");
+    if (lastOpener) lastOpener.focus({ preventScroll: true });
+  }
+  const isOpen = () => drawer.classList.contains("open");
+
+  toggle.addEventListener("click", () => (isOpen() ? closeDrawer() : openDrawer(null, toggle)));
+  closeBtn.addEventListener("click", closeDrawer);
+  backdrop.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isOpen()) closeDrawer();
+  });
+  document.querySelectorAll("[data-drawer-target]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      openDrawer(link.getAttribute("data-drawer-target"), link);
+    });
+  });
+  if (location.hash === "#account") {
+    openDrawer(location.hash.slice(1), toggle);
+  }
+
+  // Drag the drawer head (or its left edge) to pull it closed, following the finger.
+  let drag = null;
+  function dragStart(event) {
+    if (!isOpen() || event.target.closest("button")) return;
+    drag = { x: event.clientX, t: Date.now(), dx: 0 };
+    drawer.classList.add("dragging");
+    if (event.pointerId !== undefined && event.currentTarget.setPointerCapture) {
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+    }
+  }
+  function dragMove(event) {
+    if (!drag) return;
+    drag.dx = Math.max(0, event.clientX - drag.x);
+    drawer.style.setProperty("transform", `translateX(${drag.dx}px)`, "important");
+  }
+  function dragEnd() {
+    if (!drag) return;
+    const fast = drag.dx > 40 && Date.now() - drag.t < 260;
+    const shouldClose = drag.dx > 90 || fast;
+    drag = null;
+    drawer.classList.remove("dragging");
+    if (shouldClose) closeDrawer();
+    else drawer.style.removeProperty("transform");
+  }
+  if (head) {
+    head.addEventListener("pointerdown", dragStart);
+    head.addEventListener("pointermove", dragMove);
+    head.addEventListener("pointerup", dragEnd);
+    head.addEventListener("pointercancel", dragEnd);
+    head.addEventListener("lostpointercapture", dragEnd);
+    window.addEventListener("pointerup", dragEnd);
+    window.addEventListener("blur", dragEnd);
+  }
+  // Swipe in from the right screen edge to pull the drawer out.
+  let edge = null;
+  document.addEventListener("touchstart", (event) => {
+    const touch = event.touches[0];
+    if (!isOpen() && touch.clientX > window.innerWidth - 24) {
+      edge = { x: touch.clientX, y: touch.clientY };
+    }
+  }, { passive: true });
+  document.addEventListener("touchmove", (event) => {
+    if (!edge) return;
+    const touch = event.touches[0];
+    if (edge.x - touch.clientX > 56 && Math.abs(touch.clientY - edge.y) < 60) {
+      edge = null;
+      openDrawer(null, toggle);
+    }
+  }, { passive: true });
+  document.addEventListener("touchend", () => { edge = null; }, { passive: true });
+})();
+
+// Hero quick bar: select agent + go to composer
+document.querySelectorAll("[data-hero-agent]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const card = document.querySelector(`.agent-card[data-agent="${btn.getAttribute("data-hero-agent")}"]`);
+    if (card) card.click();
+    const composer = document.getElementById("composer");
+    if (composer) composer.scrollIntoView({ behavior: "smooth", block: "start" });
+    const prompt = document.getElementById("prompt");
+    if (prompt) setTimeout(() => prompt.focus({ preventScroll: true }), 450);
+  });
+});

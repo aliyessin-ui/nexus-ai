@@ -48,3 +48,14 @@ Please do not include real API keys or personal data in a report.
 - Request bodies are size-limited, prompts are length-limited, and upstream
   calls time out with response-size caps, but this is not a substitute for
   a proper reverse-proxy/WAF setup on a public deployment.
+
+## Accounts & storage
+
+- Passwords are hashed with scrypt; session tokens are hashed at rest and sent
+  only in HttpOnly cookies. Enable `COOKIE_SECURE=true` behind HTTPS.
+- BYOK keys are request-only and must never be logged or persisted.
+- Operator-funded anonymous use is off unless `DEMO_OPERATOR_FUNDED=true`;
+  monitor provider spend/abuse if you enable it.
+- Protect `DATA_FILE` with a persistent volume, restrictive permissions, and
+  backups. JSON storage is single-instance only.
+- Rotate `SESSION_SECRET` if exposed.

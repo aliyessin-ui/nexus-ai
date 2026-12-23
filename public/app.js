@@ -1797,7 +1797,7 @@ const NexusPhoneTools = {
   var EXAMPLES = {
     hello: { mode: "js", code: "console.log('Hello from Nexus!');\nconsole.log('2 + 3 =', 2 + 3);" },
     loop: { mode: "js", code: "for (let i = 1; i <= 5; i++) console.log(i, i * i);" },
-    page: { mode: "html", code: "<h1 style='color:#7c3aed'>Hello!</h1>\n<p>Edit me, then tap Run.</p>\n<button onclick=\"this.textContent='Clicked!'\">Tap me</button>" }
+    page: { mode: "html", code: "<h1 style='color:#007a3d'>Hello!</h1>\n<p>Edit me, then tap Run.</p>\n<button onclick=\"this.textContent='Clicked!'\">Tap me</button>" }
   };
   function appendOut(text) {
     if (outLen >= OUT_CAP) return;
@@ -1878,9 +1878,9 @@ const NexusPhoneTools = {
 /* DS-LOGIC-START */
 var NexusDS = (function () {
   var PRESETS = {
-    "nexus-dark": { primary: "#7c3aed", bg: "#05051a", surface: "#121336", text: "#f8fafc", muted: "#a7abc4" },
+    "nexus-dark": { primary: "#007a3d", bg: "#04150c", surface: "#072416", text: "#e0efe8", muted: "#85bfa2" },
     "light-clean": { primary: "#2563eb", bg: "#ffffff", surface: "#f3f4f6", text: "#111827", muted: "#4b5563" },
-    "algerian-green": { primary: "#007a3d", bg: "#06231a", surface: "#0b3527", text: "#ecfdf5", muted: "#a7c4b5" },
+    "algerian-green": { primary: "#007a3d", bg: "#04150c", surface: "#072416", text: "#e0efe8", muted: "#85bfa2" },
     "warm-sand": { primary: "#b45309", bg: "#fff7ed", surface: "#ffedd5", text: "#431407", muted: "#7c4a2d" },
     "ocean": { primary: "#0891b2", bg: "#062a3a", surface: "#0b3d54", text: "#ecfeff", muted: "#a5c8d4" }
   };
@@ -1953,7 +1953,7 @@ var NexusDS = (function () {
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
   function render() {
-    if (!NexusDS.isHex(hexEl.value)) { $("ds-contrast").textContent = "Enter a hex color like #7c3aed"; return; }
+    if (!NexusDS.isHex(hexEl.value)) { $("ds-contrast").textContent = "Enter a hex color like #007a3d"; return; }
     var t = NexusDS.buildTokens(presetEl.value, hexEl.value);
     colorEl.value = t.color.primary;
     var pal = $("ds-palette"); pal.textContent = "";

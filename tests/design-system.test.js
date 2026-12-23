@@ -17,6 +17,14 @@ const dsBlock = css.slice(css.indexOf("Design system: token-based"));
 ok(!/box-shadow:(?!none)/.test(dsBlock) && !dsBlock.includes("animation:") || dsBlock.includes("animation:none"), "ds components flat");
 ok(fs.existsSync(path.join(root, "DESIGN.md")), "DESIGN.md exists");
 
+// Algerian green retheme tokens
+ok(css.includes("--ds-color-primary:#007a3d") && css.includes("--ds-color-bg:#04150c") && css.includes("--ds-color-bg-2:#072416"), "green primary/bg tokens");
+ok(css.includes("--ds-color-text:#e0efe8") && css.includes("--ds-color-muted:#85bfa2") && css.includes("--ds-color-accent:#85bfa2"), "green text/muted/accent tokens");
+["#e0efe8","#b8dac9","#85bfa2","#4da277","#007a3d","#006432","#004e27","#00381c","#002512"].forEach(c =>
+  ok(css.includes(c), "palette " + c));
+ok(!/#7c3aed|#22d3ee|#e879f9|#05051a/i.test(css), "no purple/cyan/fuchsia/navy left in CSS");
+ok(html.includes('value="algerian-green" selected') && html.includes('id="ds-color" value="#007a3d"'), "ds tool defaults Algerian green");
+
 // B) User tool UI
 ok(html.includes("Design System · نظام التصميم") && html.includes('id="ds-preset"') && html.includes('id="ds-color"'), "ds tool UI");
 ["nexus-dark","light-clean","algerian-green","warm-sand","ocean"].forEach(p =>
@@ -34,7 +42,7 @@ ok(NexusDS.contrast("#000000", "#ffffff") === 21, "black/white contrast 21");
 ok(NexusDS.contrast("#ffffff", "#ffffff") === 1, "same color contrast 1");
 const t = NexusDS.buildTokens("algerian-green", "#007a3d");
 ok(t.preset === "algerian-green" && t.color.palette[500] === "#007a3d" && t.space[4] === "16px", "buildTokens preset+palette+spacing");
-ok(NexusDS.buildTokens("nope", "bad").color.primary === "#7c3aed", "invalid preset/color falls back");
+ok(NexusDS.buildTokens("nope", "bad").color.primary === "#007a3d", "invalid preset/color falls back");
 const cssOut = NexusDS.toCss(t);
 ok(cssOut.startsWith(":root {") && cssOut.includes("--ds-color-primary: #007a3d;") && cssOut.includes("--ds-font-md:"), "CSS export format");
 ok(app.includes("nexus-design-tokens.css") && app.includes("nexus-design-tokens.json"), "download css/json");

@@ -1,6 +1,13 @@
 # Nexus Design System
 
-Flat, phone-first, fennec/zellige identity. No 3D, shadows, blur, or
+Flat, phone-first, fennec/zellige identity in the Algerian green
+palette (base `#007a3d`; 100 `#e0efe8`, 200 `#b8dac9`, 300 `#85bfa2`,
+400 `#4da277`, 500 `#007a3d`, 600 `#006432`, 700 `#004e27`,
+800 `#00381c`, 900 `#002512`). Backgrounds are very dark green
+(`#04150c` / `#072416` surfaces), text `#e0efe8`, muted/accent
+`#85bfa2`, green-tinted borders; gradients use green shades only
+(Instagram brand gradient in its own chip excepted). White on primary
+is 5.45:1 and muted on background 8.92:1 (WCAG AA). No 3D, shadows, blur, or
 decorative animation in components.
 
 ## Tokens (public/styles.css `:root`)

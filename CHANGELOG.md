@@ -1,5 +1,12 @@
 # Changelog
 
+- Algerian green retheme (local only): Nexus UI tokens/gradients/
+  zellige moved from purple/cyan/fuchsia on navy to the Algerian
+  green palette (primary `#007a3d`, bg `#04150c`, surface `#072416`,
+  text `#e0efe8`, muted/accent `#85bfa2`, palette 100-900 tokens);
+  flat, AA contrast; Design System tool defaults to Algerian green.
+  Cache-bust `?v=green1` hosted / `?v=oss12` sync.
+
 - Automation workflows (Phase 6, local only): per-account saved agent chains (max 10 workflows, name 80 chars, 1–5 steps, agents research/chat/automation/coding, step template 2000 chars with `{{input}}` / `{{previous}}` placeholders) in the JSON store; `POST /api/workflows` list/create/update/delete/run (login + CSRF + rate limits, ownership isolation with 404 across accounts); drawer "Workflows · الأتمتة" with list, step editor, one-tap templates (Content post research→chat→automation, Business idea, Study summary), run input, and per-step results; steps execute sequentially server-side reusing the chat agent prompts, same-language rule, Research search, and memory injection, stopping on the first error with earlier results kept; provider/BYOK key from the Advanced fields per run only, never stored; substitution caps (input/previous 4000 chars, finished prompt 8000). Unlimited use, anti-abuse rate limits only. Mock tests `tests/workflows.test.js`; cache-bust `?v=oss10`.
 
 - Design System (Phase 5, local only): `--ds-*` design tokens in styles.css (color/spacing/radius/type, legacy vars aliased), buttons/inputs/cards/chips/drawer/plans refactored to tokens (flat, no shadow/blur/animation), DESIGN.md; drawer Tools "Design System · نظام التصميم" generator (5 presets, base color, palette shades, typography/spacing/radius tokens, live component preview, WCAG contrast, copy/download CSS+JSON, client-side only). Cache-bust `?v=oss9`.

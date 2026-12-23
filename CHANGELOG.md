@@ -1,5 +1,22 @@
 # Changelog
 
+- Homepage exactly like preview (local only, exact1): flat emerald
+  Dark `#0A2A1F` / Light `#EAF7EF`; geometric logo + Nexus AI (AI
+  green), bell, circular zellige avatar (`drawer-toggle`, signed-in
+  initial) opening the drawer; full-width Dark/Light/System pill
+  (icons, selected filled); "✦ MADE FOR ALGERIA" badge, "Your AI. /
+  Your workforce." (green), Arabic "ذكاؤك الاصطناعي... قوة عملك." +
+  "Tasks, docs & ideas — done with you, in Arabic and English.";
+  sitting fennec (new embedded crop) right with zellige arch/
+  sparkles/pattern; "Try the demo" pill + play circle scroll to the
+  composer; New task card (⌘K, "Ask Nexus anything...", wired
+  +/attach/image/mic, green send circle = Run agent) with
+  Advanced/BYOK and result below; Summarize/Write/Code/Translate
+  chips; fixed bottom nav Home (active)/Tasks/Library/Settings
+  opening drawer targets. All existing IDs/functionality kept; no
+  subscriptions/Polar/plans and no Instagram agent in this copy.
+  Cache-bust `?v=exact1`.
+
 - Voice Studio tool (local only): drawer "Voice Studio · الصوت" with
   languages filtered to the 77 Nexus languages only (default Darija) —
   browser text-to-speech (rate/pitch, voice matched to the selected
@@ -104,3 +121,5 @@
   count against plan quota in hosted editions. Cache-bust bumped.
 
 - Green-only purge: all UI colors remapped to Algerian green palette; fennec hue-tinted green; design presets are green variations only.
+
+- Dark/Light/System theme switcher (Emerald family, fennec + zellige kept, persisted, no-flash init) `?v=theme1`.

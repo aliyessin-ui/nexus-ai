@@ -243,7 +243,6 @@ function renderHeaderAccount() {
     els.headerAvatar.hidden = true;
     els.headerAvatar.textContent = "";
     els.headerAccountLabel.textContent = "Sign in";
-    els.headerAccount.setAttribute("aria-label", "Sign in");
     els.headerAccount.classList.remove("signed-in");
     const dn=document.getElementById("drawer-account-name"); if(dn) dn.textContent="Guest";
     return;
@@ -253,8 +252,7 @@ function renderHeaderAccount() {
   const initial = (prefix.match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
   els.headerAvatar.textContent = initial;
   els.headerAvatar.hidden = false;
-  els.headerAccountLabel.textContent = short;
-  els.headerAccount.setAttribute("aria-label", "Signed in as " + email);
+  els.headerAccountLabel.textContent = "Signed in as " + email;
   els.headerAccount.classList.add("signed-in");
   const dn=document.getElementById("drawer-account-name"); if(dn) dn.textContent=short;
 }
@@ -1116,7 +1114,8 @@ async function runAgent() {
   }
 
   els.run.disabled = true;
-  els.run.textContent = "Running…";
+  els.run.classList.add("running");
+  els.run.setAttribute("aria-label", "Running…");
   setStatus("Working…", false);
 
   const task = newTask(selectedAgent, prompt);
@@ -1158,7 +1157,8 @@ setStatus("Done ✓", false);
     addToHistory(task);
     showTask(task);
     els.run.disabled = false;
-    els.run.textContent = "Run agent";
+    els.run.classList.remove("running");
+    els.run.setAttribute("aria-label", "Run agent");
   }
 }
 
@@ -1806,6 +1806,7 @@ loadConnectors();
     document.body.classList.add("drawer-open");
     if (targetId) {
       const target = document.getElementById(targetId);
+      if (target && target.tagName === "DETAILS") target.open = true;
       if (target && body) {
         setTimeout(() => {
           body.scrollTo({ top: Math.max(0, target.offsetTop - 10), behavior: "smooth" });
@@ -2348,4 +2349,119 @@ async function loadSchedules() {
     } catch (e) { scheduleStatus(e.message); }
     renderSchedules();
   });
+})();
+
+/* exact1 homepage composer: Try the demo scroll, Cmd/Ctrl+K, +, attach,
+   image and mic are all wired; the green send circle is Run agent (#run). */
+(function initExactComposer() {
+  var prompt = document.getElementById("prompt");
+  var composer = document.getElementById("composer");
+  if (!prompt || !composer) return;
+  function goComposer() {
+    composer.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(function () { prompt.focus({ preventScroll: true }); }, 420);
+  }
+  document.querySelectorAll("[data-scroll-composer]").forEach(function (link) {
+    link.addEventListener("click", function (event) { event.preventDefault(); goComposer(); });
+  });
+  document.addEventListener("keydown", function (event) {
+    if ((event.metaKey || event.ctrlKey) && String(event.key).toLowerCase() === "k") {
+      event.preventDefault(); goComposer();
+    }
+  });
+  function newTask() {
+    prompt.value = "";
+    var preview = document.getElementById("composer-image-preview");
+    if (preview) { preview.hidden = true; preview.removeAttribute("src"); }
+    setStatus("", false);
+    goComposer();
+  }
+  ["composer-new", "composer-plus"].forEach(function (id) {
+    var btn = document.getElementById(id);
+    if (btn) btn.addEventListener("click", newTask);
+  });
+  var fileInput = document.getElementById("composer-file");
+  var attachBtn = document.getElementById("composer-attach");
+  if (attachBtn && fileInput) {
+    attachBtn.addEventListener("click", function () { fileInput.click(); });
+    fileInput.addEventListener("change", function () {
+      var file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      if (file.size > 200000) { setStatus("That file is too big (max 200 KB of text).", true); return; }
+      file.text().then(function (text) {
+        var addition = "\n\n--- " + file.name + " ---\n" + text.slice(0, 6000);
+        prompt.value = (prompt.value + addition).slice(0, 8000);
+        setStatus("Attached " + file.name + " to your task.", false);
+        prompt.focus();
+      }).catch(function () { setStatus("Could not read that file.", true); });
+    });
+  }
+  var imageInput = document.getElementById("composer-image");
+  var imageBtn = document.getElementById("composer-image-btn");
+  var imagePreview = document.getElementById("composer-image-preview");
+  if (imageBtn && imageInput) {
+    imageBtn.addEventListener("click", function () { imageInput.click(); });
+    imageInput.addEventListener("change", function () {
+      var file = imageInput.files && imageInput.files[0];
+      imageInput.value = "";
+      if (!file) return;
+      if (imagePreview) {
+        imagePreview.src = URL.createObjectURL(file);
+        imagePreview.hidden = false;
+      }
+      if (!prompt.value.trim()) prompt.value = "Describe this image (" + file.name + ") and tell me what you see: ";
+      setStatus("Image attached here on your phone — describe what to do with it; the image itself is not sent.", false);
+      prompt.focus();
+    });
+  }
+  var micBtn = document.getElementById("composer-mic");
+  if (micBtn) {
+    micBtn.addEventListener("click", function () {
+      var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Recognition) {
+        setStatus("Dictation is not supported in this browser — try Voice Studio in the menu.", true);
+        return;
+      }
+      var recognition = new Recognition();
+      recognition.lang = "ar-DZ";
+      recognition.interimResults = false;
+      micBtn.classList.add("recording");
+      micBtn.setAttribute("aria-label", "Listening… tap again to stop");
+      setStatus("Listening… speak now.", false);
+      recognition.onresult = function (event) {
+        var text = "";
+        for (var i = 0; i < event.results.length; i++) text += event.results[i][0].transcript;
+        prompt.value = (prompt.value ? prompt.value.replace(/\s+$/, "") + " " : "") + text.trim();
+        setStatus("", false);
+        prompt.focus();
+      };
+      recognition.onerror = function () { setStatus("Dictation stopped — check microphone permission.", true); };
+      recognition.onend = function () {
+        micBtn.classList.remove("recording");
+        micBtn.setAttribute("aria-label", "Dictate with microphone");
+      };
+      try { recognition.start(); } catch (e) { recognition.onend(); }
+    });
+  }
+})();
+
+/* Theme switcher: Dark / Light / System (persisted, system follows OS live) */
+(function initTheme(){
+  var KEY="nexus-ai-theme";
+  var mq=window.matchMedia("(prefers-color-scheme: dark)");
+  function pref(){var p=document.documentElement.dataset.themePref;return (p==="dark"||p==="light"||p==="system")?p:"system";}
+  function apply(p){
+    document.documentElement.dataset.themePref=p;
+    document.documentElement.dataset.theme=p==="system"?(mq.matches?"dark":"light"):p;
+    document.querySelectorAll("[data-theme-pref]").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.themePref===p));});
+  }
+  document.querySelectorAll("[data-theme-pref]").forEach(function(b){
+    b.addEventListener("click",function(){
+      try{localStorage.setItem(KEY,b.dataset.themePref);}catch(e){}
+      apply(b.dataset.themePref);
+    });
+  });
+  if(mq.addEventListener)mq.addEventListener("change",function(){if(pref()==="system")apply("system");});
+  apply(pref());
 })();

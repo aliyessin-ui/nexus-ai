@@ -1,17 +1,16 @@
 # Nexus Design System
 
-Flat, phone-first, fennec/zellige identity in the Emerald night
-palette (base `#4da277`; 100 `#eaf4ef`, 200 `#cde5d9`, 300 `#aad2be`,
-400 `#82bea0`, 500 `#4da277`, 600 `#3f8562`, 700 `#31684c`,
-800 `#234b37`, 900 `#173124`). Background `#0d1f16`, drawer/surface
-`#173124` / `#1a3a2a`, text `#eaf4ef`, muted/accent `#aad2be`,
-accent-2 `#82bea0`, borders `rgba(170,210,190,.28)`; gradients run
-400 → 600 on decorative borders and 400 → 500 on primary buttons.
-White on primary is only 3.11:1, so on-primary text is dark
-`#0d1f16` (5.51:1 on `#4da277`, WCAG AA); text on background is
-15.26:1 and muted on background 10.35:1. Green-only: no color
-outside this palette (plus white/black neutrals). No 3D, shadows,
-blur, or decorative animation in components.
+Flat, phone-first, fennec/zellige identity exactly like the preview
+(exact1): Dark deep emerald background `#0A2A1F`, Light mint
+`#EAF7EF`, flat emerald buttons `#14965e` (dark) / `#128a58`
+(light) with white text, green accent text `#2fbf82` (dark) /
+`#0f7a4c` (light). The Design System tool still generates the
+Emerald night palette (base `#4da277`; 100 `#eaf4ef`, 200 `#cde5d9`,
+300 `#aad2be`, 400 `#82bea0`, 500 `#4da277`, 600 `#3f8562`,
+700 `#31684c`, 800 `#234b37`, 900 `#173124`). Green-only: no color
+outside the emerald family (plus white/black neutrals and the
+fennec artwork). No 3D, shadows, blur, gradients, or decorative
+animation on the homepage.
 
 ## Tokens (public/styles.css `:root`)
 
@@ -31,7 +30,7 @@ tokens, so older rules stay consistent.
 
 Buttons (`.solid-btn`, `.run-btn`, `.ghost-btn`), inputs/selects/textareas,
 cards/panels/tools/folds, chips (`.connector-chip`, `.language-chip`),
-the side drawer, and plan cards use the tokens above.
+the side drawer, composer card, quick chips and bottom nav use the tokens above.
 
 ## User tool
 
@@ -41,4 +40,18 @@ color to generate a palette, typography/spacing/radius tokens, a live
 component preview, WCAG contrast ratios, and copy/download of CSS
 variables or JSON tokens. Client-side only; nothing is uploaded.
 
-- Emerald night is the default preset; its generated palette matches the exact 100-900 shades above. Fennec artwork is hue-tinted to the emerald family.
+- Emerald night is the default preset; its generated palette matches the exact 100-900 shades above. The sitting fennec crop is embedded as-is (no hue tint).
+
+## Themes
+
+Dark (`#0A2A1F` bg) / Light (`#EAF7EF` bg, `#0A2A1F` text) / System
+(follows OS, live), in a full-width pill under the header with
+moon/sun/monitor icons and the selected option filled (mint on
+dark, emerald on light). Sitting fennec + zellige arch/sparkles in
+both; choice persisted in localStorage `nexus-ai-theme`;
+`theme-init.js` prevents flash. Homepage: geometric logo, bell,
+circular zellige avatar opening the drawer, MADE FOR ALGERIA badge,
+"Your AI. / Your workforce.", Try-the-demo pill + play circle, New
+task composer card (⌘K, +/attach/image/mic, green send = Run
+agent), Summarize/Write/Code/Translate chips, fixed bottom nav
+Home/Tasks/Library/Settings.

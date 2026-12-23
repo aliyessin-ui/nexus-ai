@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=emerald1" />
+  <link rel="stylesheet" href="/styles.css?v=voice1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%234da277'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -258,6 +258,48 @@
           <div id="metricool-output" class="tool-output" dir="auto"></div>
           <p class="connector-hint">BYOK: use your own Metricool token + userId/blogId (Advanced/Custom plan). Sent per request only, never stored. Log in first.</p>
         </div>
+        <div class="tool voice-tool" id="voice-tool">
+          <h3><span class="tool-icon" aria-hidden="true">♪</span>Voice Studio · الصوت</h3>
+          <p class="connector-hint">Only the 77 languages Nexus already supports. غير اللغات المدعومة في Nexus.</p>
+          <div class="tool-row">
+            <select id="voice-language" aria-label="Voice language"></select>
+          </div>
+          <label class="sr-only" for="voice-text">Text to speak</label>
+          <textarea id="voice-text" dir="auto" rows="3" maxlength="2000" placeholder="اكتب النص هنا… Write text to speak or dictate…"></textarea>
+          <div class="voice-sliders">
+            <label>Speed <input type="range" id="voice-rate" min="0.5" max="2" step="0.1" value="1" aria-label="Speech speed" /></label>
+            <label>Pitch <input type="range" id="voice-pitch" min="0" max="2" step="0.1" value="1" aria-label="Speech pitch" /></label>
+          </div>
+          <div class="phone-btns">
+            <button type="button" class="ghost-btn" id="voice-speak">Speak · انطق</button>
+            <button type="button" class="ghost-btn" id="voice-stop">Stop · وقّف</button>
+            <button type="button" class="ghost-btn" id="voice-dictate">Dictate · إملاء</button>
+            <button type="button" class="ghost-btn" id="voice-to-composer">Send to task box</button>
+          </div>
+          <div class="phone-btns">
+            <button type="button" class="ghost-btn" id="voice-record">Record · سجّل</button>
+            <button type="button" class="ghost-btn" id="voice-record-stop" disabled>Stop recording</button>
+            <a class="ghost-btn voice-download" id="voice-record-download" hidden download="nexus-recording.webm">Download recording</a>
+          </div>
+          <audio id="voice-audio" controls hidden></audio>
+          <details class="phone-sub"><summary>VoiceStudio server (your own) · سيرفرك</summary>
+            <input type="url" id="voice-server-url" dir="ltr" placeholder="https://your-voicestudio.example.com" autocomplete="off" aria-label="Your VoiceStudio server base URL" />
+            <input type="password" id="voice-server-token" placeholder="Token (optional, request-only)" autocomplete="off" aria-label="Your VoiceStudio token, optional" />
+            <div class="tool-row">
+              <input type="text" id="voice-server-model" dir="ltr" placeholder="Model (default)" autocomplete="off" aria-label="VoiceStudio model" />
+              <input type="text" id="voice-server-voice" dir="ltr" placeholder="Voice (default)" autocomplete="off" aria-label="VoiceStudio voice" />
+            </div>
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" id="voice-server-health">Check server</button>
+              <button type="button" class="ghost-btn" id="voice-server-speak">Generate voice</button>
+              <a class="ghost-btn voice-download" id="voice-server-download" hidden download="nexus-voice.mp3">Download audio</a>
+            </div>
+            <p class="connector-hint">Your own VoiceStudio server (BYOK): URL + token are sent for this request only — never stored. Clone only your own voice, or a voice whose owner gave permission.</p>
+          </details>
+          <div id="voice-output" class="tool-output" dir="auto" role="status" aria-live="polite"></div>
+        </div>
+
+
 
         
         <div class="tool code-tool" id="code-tool">
@@ -514,6 +556,6 @@
   </aside>
 
 
-  <script src="/app.js?v=emerald1"></script>
+  <script src="/app.js?v=voice1"></script>
 </body>
 </html>

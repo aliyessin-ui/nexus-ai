@@ -199,3 +199,26 @@ connected and linked first; otherwise the run is skipped with status
 `needs-telegram` and nothing is charged. Results are sent to the linked
 Telegram chat and saved in the in-app inbox (last 20). Scheduled runs count
 against the plan quota like web runs (open-source edition: unlimited).
+
+## Voice Studio
+
+Drawer **Tools → Voice Studio · الصوت**, in only the **77 languages
+Nexus already supports** (not VoiceStudio's full catalogue), default
+Algerian Darija:
+
+- **Browser voice (phone, no key):** text-to-speech with speed/pitch
+  and a voice matched to the selected language, dictation where the
+  browser supports it (honest message where it does not), and
+  microphone recording with play/download. Microphone permission is
+  asked only when you tap Dictate/Record.
+- **Your own VoiceStudio server (BYOK):** enter your server base URL
+  and optional token to check its models and generate speech through
+  its OpenAI-compatible `/v1/audio/speech` endpoint. URL and token are
+  sent per request only — never stored, logged, or returned. The URL
+  must be public https (http loopback only if the operator sets
+  `VOICESTUDIO_ALLOW_LOCAL=true` for a local server).
+
+VoiceStudio itself is a separate heavy local app (AGPL-3.0; its default
+model weights are non-commercial) — Nexus copies none of its code and
+only talks to a server you run. Clone only your own voice, or a voice
+whose owner gave you permission.

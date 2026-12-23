@@ -525,6 +525,16 @@ function getConnectorStatus() {
         hint: "BYOK: enter your own Metricool token, userId and blogId in the Metricool tool. Request-only, never stored.",
       },
       {
+        id: "voicestudio",
+        label: "Voice Studio",
+        // BYOK-available: browser speech works on the phone; the server
+        // connector uses each user's own VoiceStudio URL/token per request.
+        configured: true,
+        available: true,
+        byok: true,
+        hint: "Browser voice on your phone, or bring your own VoiceStudio server URL + token (request-only, never stored). Only Nexus languages.",
+      },
+      {
         id: "image",
         label: "Image generation",
         configured: Boolean(imageModel && imageProvider),
@@ -786,7 +796,7 @@ function applySecurityHeaders(req, res) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=()");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("Cache-Control", "no-cache, must-revalidate");
     return;
@@ -795,7 +805,7 @@ function applySecurityHeaders(req, res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
   res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
@@ -954,7 +964,7 @@ async function fetchUpstream(url, options = {}) {
       const text = Buffer.concat(chunks).toString("utf8");
       let json = null;
       try { json = JSON.parse(text); } catch { json = null; }
-      return { status: response.status, ok: response.ok, headers: response.headers, text, json };
+      return { status: response.status, ok: response.ok, headers: response.headers, text, json, buffer: Buffer.concat(chunks) };
     } catch (err) {
       if (err && err.status) throw err;
       if (err && err.name === "AbortError") {
@@ -2334,6 +2344,144 @@ async function handleMetricool(req, res) {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// Voice Studio connector (per-user BYOK): proxies to the user's OWN
+// VoiceStudio server OpenAI-compatible audio API. Only the 77 languages
+// Nexus already supports are accepted — not VoiceStudio's full catalogue.
+// The server URL/token are per-request only: never stored, logged, or
+// returned. SSRF guard like OpenClaw: public https only; http loopback
+// only when the operator sets VOICESTUDIO_ALLOW_LOCAL=true (local server).
+// No VoiceStudio code is copied here; clone only your own/permitted voice.
+// ---------------------------------------------------------------------------
+
+const NEXUS_LANGUAGE_CODES = new Set(["darija", "ar", "zgh", "fr", "en", "es", "pt", "de", "it", "nl", "ru", "uk", "pl", "tr", "fa", "ur", "hi", "bn", "ta", "te", "ml", "kn", "mr", "pa", "gu", "zh-Hans", "zh-Hant", "ja", "ko", "vi", "th", "id", "ms", "fil", "sw", "ha", "yo", "ig", "am", "so", "he", "el", "cs", "sk", "hu", "ro", "bg", "sr", "hr", "sl", "da", "sv", "no", "fi", "is", "ga", "cy", "ca", "eu", "gl", "sq", "mk", "ka", "hy", "az", "kk", "uz", "ky", "tg", "ps", "ku", "ne", "si", "km", "lo", "my", "mn"]);
+const VOICESTUDIO_FORMATS = { mp3: "audio/mpeg", wav: "audio/wav", opus: "audio/opus", flac: "audio/flac" };
+
+async function assertPublicVoiceStudioUrl(rawUrl) {
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw httpError(400, "Enter a valid VoiceStudio server base URL, for example https://your-voicestudio.example.com.");
+  }
+  if (url.username || url.password) {
+    throw httpError(400, "VoiceStudio base URLs with embedded credentials are not allowed.");
+  }
+  if (url.search || url.hash) {
+    throw httpError(400, "VoiceStudio base URL must not contain a query string or fragment.");
+  }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (url.protocol === "http:") {
+    if (env("VOICESTUDIO_ALLOW_LOCAL") === "true" && isLoopbackHost(host)) return url;
+    throw httpError(400, "VoiceStudio base URL must start with https:// (http is only allowed to loopback when the server operator enables local VoiceStudio).");
+  }
+  if (url.protocol !== "https:") {
+    throw httpError(400, "VoiceStudio base URL must start with https://.");
+  }
+  if (isLoopbackHost(host) || host.endsWith(".local") || host.endsWith(".internal")) {
+    throw httpError(400, "Local/private VoiceStudio addresses are blocked. Use your server's public https URL.");
+  }
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) {
+      throw httpError(400, "Local/private VoiceStudio addresses are blocked. Use your server's public https URL.");
+    }
+    return url;
+  }
+  let addresses;
+  try {
+    addresses = await dns.lookup(host, { all: true });
+  } catch {
+    throw httpError(502, "Could not resolve the VoiceStudio server host.");
+  }
+  if (!addresses.length || addresses.some((entry) => isPrivateIp(entry.address))) {
+    throw httpError(400, "Local/private VoiceStudio addresses are blocked. Use your server's public https URL.");
+  }
+  return url;
+}
+
+async function handleVoiceStudio(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "voicestudio", 20, 60 * 1000)) return;
+  if (!requireFeature(req, res, "voicestudio")) return;
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  const action = body.action;
+  if (action !== "health" && action !== "speech") {
+    sendJson(res, 400, { error: "Invalid Voice Studio action. Choose health or speech." });
+    return;
+  }
+  const language = typeof body.language === "string" ? body.language.trim() : "";
+  if (!NEXUS_LANGUAGE_CODES.has(language)) {
+    sendJson(res, 400, { error: "Choose one of the languages Nexus supports." });
+    return;
+  }
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  if (token && !/^\S{1,500}$/.test(token)) {
+    sendJson(res, 400, { error: "Invalid VoiceStudio token." });
+    return;
+  }
+  try {
+    const base = await assertPublicVoiceStudioUrl(typeof body.baseUrl === "string" ? body.baseUrl.trim() : "");
+    // Accept the server root or its /v1 endpoint; always call /v1/...
+    const root = base.toString().replace(/\/+$/, "").replace(/\/v1$/, "");
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (action === "health") {
+      const { status, ok, json } = await fetchUpstream(`${root}/v1/models`, {
+        timeoutMs: SEARCH_TIMEOUT_MS,
+        maxBytes: 512 * 1024,
+        redirect: "manual",
+        headers,
+      });
+      if (!ok) throw httpError(502, `VoiceStudio server error (HTTP ${status}). Check the URL and token.`);
+      const list = json && Array.isArray(json.data) ? json.data : [];
+      const models = list.slice(0, 20)
+        .map((m) => String((m && (m.id || m.name)) || "").slice(0, 80))
+        .filter(Boolean);
+      sendJson(res, 200, { ok: true, models });
+      return;
+    }
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (!text || text.length > 2000) {
+      sendJson(res, 400, { error: "Enter text to speak (max 2000 characters)." });
+      return;
+    }
+    const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : "voicestudio";
+    const voice = typeof body.voice === "string" && body.voice.trim() ? body.voice.trim() : "default";
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/.test(model) || !/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/.test(voice)) {
+      sendJson(res, 400, { error: "Invalid model or voice name." });
+      return;
+    }
+    const format = Object.prototype.hasOwnProperty.call(VOICESTUDIO_FORMATS, body.format) ? body.format : "mp3";
+    const { status, ok, buffer, headers: upHeaders } = await fetchUpstream(`${root}/v1/audio/speech`, {
+      method: "POST",
+      timeoutMs: UPSTREAM_TIMEOUT_MS,
+      maxBytes: 10 * 1024 * 1024,
+      redirect: "manual",
+      headers,
+      body: JSON.stringify({ model, input: text, voice, response_format: format, language }),
+    });
+    if (!ok) {
+      const hint = status === 401 || status === 403 ? " Check your VoiceStudio token." : "";
+      throw httpError(502, `VoiceStudio server error (HTTP ${status}).${hint}`);
+    }
+    if (!buffer || buffer.length === 0) {
+      throw httpError(502, "VoiceStudio server returned no audio.");
+    }
+    const upstreamType = String((upHeaders && upHeaders.get && upHeaders.get("content-type")) || "").split(";")[0].trim();
+    const contentType = /^audio\/[a-z0-9.+-]+$/i.test(upstreamType) ? upstreamType : VOICESTUDIO_FORMATS[format];
+    sendJson(res, 200, { ok: true, format, contentType, audioBase64: buffer.toString("base64") });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "VoiceStudio request failed." });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Per-user Telegram bot (drawer → Telegram bot, logged in only)
 // Each user connects their OWN BotFather bot + their OWN provider API key.
@@ -3259,6 +3407,7 @@ async function routeRequest(req, res) {
     "/api/image": handleImage,
     "/api/jellykit": handleJellykit,
     "/api/metricool": handleMetricool,
+    "/api/voicestudio": handleVoiceStudio,
     "/api/telegram-bot": handleTelegramBot,
   };
 

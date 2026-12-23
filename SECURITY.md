@@ -241,3 +241,17 @@ never logged or returned. Without a linked bot, runs are skipped
 (`needs-telegram`) with no provider call and no quota charge. Caps: 10
 schedules/account, prompt/input 2000 chars, inbox last 20 results, run-now
 rate-limited. Missed schedules run once, then jump to the next future slot.
+
+- **Voice Studio:** browser speech/dictation/recording run on the
+  user's phone; `Permissions-Policy` allows the microphone for this
+  origin only, and the browser asks permission on tap. The optional
+  VoiceStudio server connector is per-user BYOK: the browser-supplied
+  base URL is SSRF-guarded like OpenClaw (public https only, private/
+  loopback/link-local/metadata blocked after DNS, no embedded
+  credentials/query/fragment; http loopback only with
+  `VOICESTUDIO_ALLOW_LOCAL=true`), redirects are not followed, audio
+  responses are size-capped (10 MB) and timed out, and the URL/token
+  are never stored, logged, or returned. Only the 77 Nexus language
+  codes are accepted server-side. VoiceStudio is AGPL-3.0 and its
+  default model weights are non-commercial; no VoiceStudio code is
+  included here. Clone only your own or a permitted voice.

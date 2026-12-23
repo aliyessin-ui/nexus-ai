@@ -144,6 +144,26 @@ const els = {
   metricoolConfirm: document.getElementById("metricool-confirm"),
   metricoolSchedule: document.getElementById("metricool-schedule"),
   metricoolOutput: document.getElementById("metricool-output"),
+  voiceLanguage: document.getElementById("voice-language"),
+  voiceText: document.getElementById("voice-text"),
+  voiceRate: document.getElementById("voice-rate"),
+  voicePitch: document.getElementById("voice-pitch"),
+  voiceSpeak: document.getElementById("voice-speak"),
+  voiceStop: document.getElementById("voice-stop"),
+  voiceDictate: document.getElementById("voice-dictate"),
+  voiceToComposer: document.getElementById("voice-to-composer"),
+  voiceRecord: document.getElementById("voice-record"),
+  voiceRecordStop: document.getElementById("voice-record-stop"),
+  voiceRecordDownload: document.getElementById("voice-record-download"),
+  voiceAudio: document.getElementById("voice-audio"),
+  voiceServerUrl: document.getElementById("voice-server-url"),
+  voiceServerToken: document.getElementById("voice-server-token"),
+  voiceServerModel: document.getElementById("voice-server-model"),
+  voiceServerVoice: document.getElementById("voice-server-voice"),
+  voiceServerHealth: document.getElementById("voice-server-health"),
+  voiceServerSpeak: document.getElementById("voice-server-speak"),
+  voiceServerDownload: document.getElementById("voice-server-download"),
+  voiceOutput: document.getElementById("voice-output"),
   toolStatus: document.getElementById("tool-status"),
   historySearch: document.getElementById("history-search"),
   historyAgent: document.getElementById("history-agent"),
@@ -1524,6 +1544,207 @@ els.rssFetch.addEventListener("click", fetchRss);
 els.imageGenerate.addEventListener("click", generateImage);
 els.jellykitSearch.addEventListener("click", searchJellykit);
 els.jellykitQuery.addEventListener("keydown", (event) => { if (event.key === "Enter") searchJellykit(); });
+
+// ---------------------------------------------------------------------------
+// Voice Studio: browser speech on the phone + optional per-user VoiceStudio
+// server (BYOK). Languages come ONLY from the Nexus LANGUAGES list above
+// (77) — no extra VoiceStudio languages are offered. Browser speech and
+// recording run on the phone; microphone permission is asked only on tap.
+// The server URL/token are sent per request only, never stored.
+// ---------------------------------------------------------------------------
+
+function voiceSpeechLang(code) {
+  if (code === "darija") return "ar-DZ";
+  return code;
+}
+
+function voiceStatus(message) {
+  if (els.voiceOutput) els.voiceOutput.textContent = message || "";
+}
+
+function initVoiceStudio() {
+  if (!els.voiceLanguage) return;
+  // Exactly the Nexus languages, nothing more.
+  LANGUAGES.forEach((language) => {
+    const option = document.createElement("option");
+    option.value = language.code;
+    option.textContent = `${language.native} · ${language.english}`;
+    els.voiceLanguage.appendChild(option);
+  });
+  els.voiceLanguage.value = "darija";
+
+  let recognition = null;
+  let recorder = null;
+  let recordChunks = [];
+  let recordStream = null;
+  let recordUrl = "";
+  let serverAudioUrl = "";
+
+  function selectedLang() {
+    return voiceSpeechLang(els.voiceLanguage.value || "darija");
+  }
+
+  function speak() {
+    const text = els.voiceText.value.trim();
+    if (!text) { voiceStatus("Write some text first. اكتب نص أولاً."); return; }
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      voiceStatus("Text-to-speech is not supported in this browser. النطق غير مدعوم في هذا المتصفح.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = selectedLang();
+    utterance.rate = Number(els.voiceRate.value) || 1;
+    utterance.pitch = Number(els.voicePitch.value) || 1;
+    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+    const wanted = utterance.lang.toLowerCase();
+    const match = voices.find((v) => v.lang && v.lang.toLowerCase() === wanted)
+      || voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(wanted.split("-")[0]));
+    if (match) utterance.voice = match;
+    utterance.onend = () => voiceStatus("Done ✓");
+    utterance.onerror = () => voiceStatus("Speech failed in this browser.");
+    window.speechSynthesis.speak(utterance);
+    voiceStatus(match ? `Speaking (${match.lang})…` : `Speaking (${utterance.lang}, default voice)…`);
+  }
+
+  function dictate() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      voiceStatus("Dictation is not supported in this browser. الإملاء غير مدعوم هنا — جرّب Chrome.");
+      return;
+    }
+    if (recognition) { recognition.stop(); return; }
+    recognition = new Recognition();
+    recognition.lang = selectedLang();
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    els.voiceDictate.textContent = "Stop dictation · وقّف";
+    voiceStatus("Listening… تكلّم درك");
+    recognition.onresult = (event) => {
+      const transcript = event.results && event.results[0] && event.results[0][0]
+        ? event.results[0][0].transcript : "";
+      if (transcript) {
+        els.voiceText.value = (els.voiceText.value ? els.voiceText.value + " " : "") + transcript;
+        voiceStatus("Dictated ✓ — send it to the task box if you want.");
+      }
+    };
+    recognition.onerror = (event) => {
+      voiceStatus(event && event.error === "not-allowed"
+        ? "Microphone permission was denied. اسمح بالميكروفون باه يخدم الإملاء."
+        : "Dictation failed in this browser.");
+    };
+    recognition.onend = () => {
+      recognition = null;
+      els.voiceDictate.textContent = "Dictate · إملاء";
+    };
+    try { recognition.start(); } catch { recognition = null; voiceStatus("Dictation could not start."); }
+  }
+
+  async function record() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      voiceStatus("Recording is not supported in this browser. التسجيل غير مدعوم هنا.");
+      return;
+    }
+    try {
+      recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      voiceStatus("Microphone permission was denied. اسمح بالميكروفون باه تسجّل.");
+      return;
+    }
+    recordChunks = [];
+    recorder = new MediaRecorder(recordStream);
+    recorder.ondataavailable = (event) => { if (event.data && event.data.size) recordChunks.push(event.data); };
+    recorder.onstop = () => {
+      if (recordStream) recordStream.getTracks().forEach((track) => track.stop());
+      recordStream = null;
+      const blob = new Blob(recordChunks, { type: recorder.mimeType || "audio/webm" });
+      if (recordUrl) URL.revokeObjectURL(recordUrl);
+      recordUrl = URL.createObjectURL(blob);
+      els.voiceAudio.src = recordUrl;
+      els.voiceAudio.hidden = false;
+      els.voiceRecordDownload.href = recordUrl;
+      els.voiceRecordDownload.hidden = false;
+      els.voiceRecord.disabled = false;
+      els.voiceRecordStop.disabled = true;
+      voiceStatus(`Recording ready (${Math.max(1, Math.round(blob.size / 1024))} KB) — play or download it.`);
+      recorder = null;
+    };
+    recorder.start();
+    els.voiceRecord.disabled = true;
+    els.voiceRecordStop.disabled = false;
+    voiceStatus("Recording… يسجّل درك");
+  }
+
+  async function voiceServer(action) {
+    const baseUrl = els.voiceServerUrl.value.trim();
+    if (!baseUrl) { voiceStatus("Enter your VoiceStudio server URL first."); return; }
+    const payload = {
+      action,
+      baseUrl,
+      token: els.voiceServerToken.value.trim() || undefined,
+      language: els.voiceLanguage.value,
+    };
+    if (action === "speech") {
+      payload.text = els.voiceText.value.trim();
+      if (!payload.text) { voiceStatus("Write some text first. اكتب نص أولاً."); return; }
+      payload.model = els.voiceServerModel.value.trim() || undefined;
+      payload.voice = els.voiceServerVoice.value.trim() || undefined;
+    }
+    els.voiceServerHealth.disabled = true;
+    els.voiceServerSpeak.disabled = true;
+    voiceStatus(action === "health" ? "Checking your server…" : "Generating voice on your server…");
+    try {
+      const response = await apiFetch("/api/voicestudio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "VoiceStudio request failed.");
+      if (action === "health") {
+        const models = Array.isArray(data.models) && data.models.length ? data.models.join(", ") : "reachable";
+        voiceStatus(`Server OK ✓ Models: ${models}`);
+        return;
+      }
+      const binary = atob(data.audioBase64 || "");
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: data.contentType || "audio/mpeg" });
+      if (serverAudioUrl) URL.revokeObjectURL(serverAudioUrl);
+      serverAudioUrl = URL.createObjectURL(blob);
+      els.voiceAudio.src = serverAudioUrl;
+      els.voiceAudio.hidden = false;
+      els.voiceServerDownload.href = serverAudioUrl;
+      els.voiceServerDownload.download = `nexus-voice.${data.format || "mp3"}`;
+      els.voiceServerDownload.hidden = false;
+      voiceStatus("Voice ready ✓ — play or download it.");
+    } catch (err) {
+      voiceStatus(err.message || "VoiceStudio request failed.");
+    } finally {
+      els.voiceServerHealth.disabled = false;
+      els.voiceServerSpeak.disabled = false;
+    }
+  }
+
+  els.voiceSpeak.addEventListener("click", speak);
+  els.voiceStop.addEventListener("click", () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    voiceStatus("Stopped.");
+  });
+  els.voiceDictate.addEventListener("click", dictate);
+  els.voiceToComposer.addEventListener("click", () => {
+    const text = els.voiceText.value.trim();
+    if (!text) { voiceStatus("Nothing to send yet."); return; }
+    els.prompt.value = text;
+    els.prompt.focus();
+    voiceStatus("Sent to the task box ✓");
+  });
+  els.voiceRecord.addEventListener("click", record);
+  els.voiceRecordStop.addEventListener("click", () => { if (recorder) recorder.stop(); });
+  els.voiceServerHealth.addEventListener("click", () => voiceServer("health"));
+  els.voiceServerSpeak.addEventListener("click", () => voiceServer("speech"));
+}
+
 els.metricoolBrands.addEventListener("click", () => metricoolAction("brands"));
 els.metricoolPosts.addEventListener("click", () => metricoolAction("posts"));
 els.metricoolSchedule.addEventListener("click", () => metricoolAction("schedule"));
@@ -1556,6 +1777,7 @@ setWorkflowEditor("", null);
 loadLocalMemory(); renderMemory();
 selectAgent("chat");
 initLanguages();
+initVoiceStudio();
 renderHistory();
 loadAccount();
 loadConnectors();

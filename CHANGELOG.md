@@ -1,5 +1,18 @@
 # Changelog
 
+- Voice Studio tool (local only): drawer "Voice Studio · الصوت" with
+  languages filtered to the 77 Nexus languages only (default Darija) —
+  browser text-to-speech (rate/pitch, voice matched to the selected
+  language), dictation where the browser supports it, and microphone
+  recording with play/download, all on the phone. Optional per-user
+  VoiceStudio server connector (BYOK URL + token, request-only, never
+  stored) proxying its OpenAI-compatible `/v1/models` and
+  `/v1/audio/speech` with SSRF guard (public https; http loopback only
+  with `VOICESTUDIO_ALLOW_LOCAL=true`), 10 MB audio cap, and the same
+  77-language filter enforced server-side. Microphone permission is
+  allowed for this origin only and asked only on tap. Cache-bust
+  `?v=voice1`.
+
 - Emerald night retheme (local only): Nexus UI moved to the exact
   Emerald night palette (base `#4da277`; 100 `#eaf4ef`, 200 `#cde5d9`,
   300 `#aad2be`, 400 `#82bea0`, 500 `#4da277`, 600 `#3f8562`,

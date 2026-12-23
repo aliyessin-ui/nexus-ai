@@ -20,6 +20,9 @@
  *   Webhook      : POST a saved result as JSON, only after UI confirmation.
  *   RSS / Atom   : fetch and parse a public feed (SSRF-guarded).
  *   Images       : OpenAI-compatible image generation (IMAGE_MODEL).
+ *   Workflows    : per-account saved agent chains (max 10, up to 5 steps,
+ *                  {{input}} / {{previous}} placeholders), run server-side
+ *                  one step at a time; BYOK keys stay request-only.
  *
  * See README.md and .env.example for every variable. The one
  * browser-supplied upstream URL is the OpenClaw BYOK gateway base URL,
@@ -210,7 +213,7 @@ async function handleRegister(req,res){
   const passwordHash=hashPassword(password);
   const store=loadStore();
   if(store.users.some(u=>u.email===email)){sendJson(res,400,{error:"Could not create an account with those details. If you already have an account, log in instead."});return;}
-  const user={id:crypto.randomUUID(),email,passwordHash,createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0},memory:{enabled:true,notes:[]}};
+  const user={id:crypto.randomUUID(),email,passwordHash,createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0},memory:{enabled:true,notes:[]},workflows:[]};
   store.users.push(user);
   try{ revokeCurrentSession(req);saveStore();createSession(req,res,user); }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
   const csrf=rotateCsrf(req,res);
@@ -1102,6 +1105,76 @@ async function runSearch(searchChoice, query) {
   return { provider: provider.id, sources };
 }
 
+// Shared provider + model resolution for chat and workflow runs.
+// BYOK keys/tokens are request-only: never stored, logged, or returned.
+// Throws httpError with the same status/messages chat always returned.
+async function resolveRunProvider(body, actor) {
+const providers = getProviders();
+let provider;
+const byok = body.byok && typeof body.byok === "object" ? body.byok : null;
+const byokKey = byok && typeof byok.apiKey === "string" ? byok.apiKey.trim() : "";
+const byokBaseUrl = byok && typeof byok.baseUrl === "string" ? byok.baseUrl.trim() : "";
+const requestedId = typeof body.provider === "string" && body.provider ? body.provider : "";
+if (requestedId === "openclaw" && !byokKey) {
+  // OpenClaw is BYOK-only: there is no operator gateway to fall back to,
+  // and operator env token/base URL are ignored on purpose.
+  throw httpError(400, "OpenClaw is BYOK: enter your own gateway token (API key field) and gateway base URL. Nothing was sent.");
+}
+if (byokKey) {
+  const def = PROVIDER_DEFS.find((p) => p.id === requestedId);
+  if (!def || def.id === "ollama" || def.id === "custom") {
+    throw httpError(400, "BYOK is supported for Poe, OpenAI, OpenRouter, Groq, DeepSeek, and OpenClaw. Choose one of those providers.");
+  }
+  if (byokKey.length < 8 || byokKey.length > 500 || /\s/.test(byokKey)) { throw httpError(400, "BYOK API key looks invalid."); }
+  // Request-only: never persisted, logged, or returned. A browser-supplied
+  // base URL is honoured for OpenClaw only (SSRF-guarded); for every other
+  // provider the operator-configured base URL is used and any supplied
+  // base URL is ignored.
+  let baseUrl = cleanBaseUrl(env(def.baseEnv) || def.defaultBase);
+  if (def.id === "openclaw") {
+    if (!byokBaseUrl || byokBaseUrl.length > 2048) {
+      throw httpError(400, "OpenClaw is BYOK: enter your gateway base URL (its /v1 endpoint) as well as your gateway token. Nothing was sent.");
+    }
+    baseUrl = await assertOpenClawBaseUrl(byokBaseUrl);
+  }
+  provider = { ...def, apiKey: byokKey, baseUrl, defaultModel: def.defaultModel, configured: true, byok: true };
+} else if (actor.kind === "demo" && env("DEMO_OPERATOR_FUNDED") !== "true") {
+  const err = httpError(402, "Demo AI is not operator-funded on this deployment. Add your own provider API key (BYOK, request-only) or create an account if the operator has configured a provider.");
+  err.code = "demo_setup_required";
+  err.samplePreview = "SAMPLE PREVIEW ONLY — not a real AI answer: Nexus would place the agent result here after a provider is configured.";
+  throw err;
+} else if (typeof body.provider === "string" && body.provider) {
+  provider = providers.find((p) => p.id === body.provider) || null;
+  if (!provider) {
+    throw httpError(400, `Invalid provider. Choose one of: ${providers.map((p) => p.id).join(", ")}.`);
+  }
+  if (!provider.configured) {
+    throw httpError(503,
+      `${provider.label} is not configured on the server. ${provider.hint} ` +
+      "No request was sent and no points/credits were spent.");
+  }
+} else {
+  provider = defaultProvider(providers);
+  if (!provider) {
+    throw httpError(503,
+      "No AI provider is configured on the server. Set one of POE_API_KEY, " +
+      "OPENAI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, " +
+      "AI_API_KEY, or OLLAMA_MODEL (see README.md) and restart, " +
+      "or add your own provider API key / OpenClaw gateway (BYOK). " +
+      "No request was sent and no points/credits were spent.");
+  }
+}
+
+const model =
+  typeof body.model === "string" && body.model.trim()
+    ? body.model.trim()
+    : provider.defaultModel;
+if (!validateModel(model)) {
+  throw httpError(400, "Invalid model id.");
+}
+return { provider, model };
+}
+
 async function handleChat(req, res) {
   if (!requireCsrf(req, res)) return;
   if (!checkRate(req, res, "chat", 30, 60 * 1000)) return;
@@ -1138,141 +1211,28 @@ async function handleChat(req, res) {
     return;
   }
 
-  const providers = getProviders();
-  let provider;
-  const byok = body.byok && typeof body.byok === "object" ? body.byok : null;
-  const byokKey = byok && typeof byok.apiKey === "string" ? byok.apiKey.trim() : "";
-  const byokBaseUrl = byok && typeof byok.baseUrl === "string" ? byok.baseUrl.trim() : "";
-  const requestedId = typeof body.provider === "string" && body.provider ? body.provider : "";
-  if (requestedId === "openclaw" && !byokKey) {
-    // OpenClaw is BYOK-only: there is no operator gateway to fall back to,
-    // and operator env token/base URL are ignored on purpose.
-    sendJson(res, 400, { error: "OpenClaw is BYOK: enter your own gateway token (API key field) and gateway base URL. Nothing was sent." });
-    return;
-  }
-  if (byokKey) {
-    const def = PROVIDER_DEFS.find((p) => p.id === requestedId);
-    if (!def || def.id === "ollama" || def.id === "custom") {
-      sendJson(res, 400, { error: "BYOK is supported for Poe, OpenAI, OpenRouter, Groq, DeepSeek, and OpenClaw. Choose one of those providers." });
-      return;
-    }
-    if (byokKey.length < 8 || byokKey.length > 500 || /\s/.test(byokKey)) { sendJson(res, 400, { error: "BYOK API key looks invalid." }); return; }
-    // Request-only: never persisted, logged, or returned. A browser-supplied
-    // base URL is honoured for OpenClaw only (SSRF-guarded); for every other
-    // provider the operator-configured base URL is used and any supplied
-    // base URL is ignored.
-    let baseUrl = cleanBaseUrl(env(def.baseEnv) || def.defaultBase);
-    if (def.id === "openclaw") {
-      if (!byokBaseUrl || byokBaseUrl.length > 2048) {
-        sendJson(res, 400, { error: "OpenClaw is BYOK: enter your gateway base URL (its /v1 endpoint) as well as your gateway token. Nothing was sent." });
-        return;
-      }
-      try {
-        baseUrl = await assertOpenClawBaseUrl(byokBaseUrl);
-      } catch (err) {
-        sendJson(res, err.status || 400, { error: err.message || "Invalid OpenClaw gateway base URL." });
-        return;
-      }
-    }
-    provider = { ...def, apiKey: byokKey, baseUrl, defaultModel: def.defaultModel, configured: true, byok: true };
-  } else if (actor.kind === "demo" && env("DEMO_OPERATOR_FUNDED") !== "true") {
-    sendJson(res, 402, {
-      error: "Demo AI is not operator-funded on this deployment. Add your own provider API key (BYOK, request-only) or create an account if the operator has configured a provider.",
-      code: "demo_setup_required", quota: actor.quota,
-      samplePreview: "SAMPLE PREVIEW ONLY — not a real AI answer: Nexus would place the agent result here after a provider is configured."
-    });
-    return;
-  } else if (typeof body.provider === "string" && body.provider) {
-    provider = providers.find((p) => p.id === body.provider) || null;
-    if (!provider) {
-      sendJson(res, 400, {
-        error: `Invalid provider. Choose one of: ${providers.map((p) => p.id).join(", ")}.`,
-      });
-      return;
-    }
-    if (!provider.configured) {
-      sendJson(res, 503, {
-        error:
-          `${provider.label} is not configured on the server. ${provider.hint} ` +
-          "No request was sent and no points/credits were spent.",
-      });
-      return;
-    }
-  } else {
-    provider = defaultProvider(providers);
-    if (!provider) {
-      sendJson(res, 503, {
-        error:
-          "No AI provider is configured on the server. Set one of POE_API_KEY, " +
-          "OPENAI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, " +
-          "AI_API_KEY, or OLLAMA_MODEL (see README.md) and restart, " +
-          "or add your own provider API key / OpenClaw gateway (BYOK). " +
-          "No request was sent and no points/credits were spent.",
-      });
-      return;
-    }
-  }
-
-  const model =
-    typeof body.model === "string" && body.model.trim()
-      ? body.model.trim()
-      : provider.defaultModel;
-  if (!validateModel(model)) {
-    sendJson(res, 400, { error: "Invalid model id." });
+  let provider, model;
+  try {
+    ({ provider, model } = await resolveRunProvider(body, actor));
+  } catch (err) {
+    const payload = { error: err.message || "AI request failed." };
+    if (err.code) { payload.code = err.code; payload.quota = actor.quota; }
+    if (err.samplePreview) payload.samplePreview = err.samplePreview;
+    sendJson(res, err.status || 502, payload);
     return;
   }
 
   reserveTask(actor);
   try {
-    let systemPrompt = AGENT_PROMPTS[agent];
-    let userPrompt = prompt;
-    let sources = [];
-    let searchProvider = null;
-
-    if (agent === "research" && searchChoice !== "none") {
-      const search = await runSearch(searchChoice, prompt);
-      if (search && search.sources.length > 0) {
-        sources = search.sources;
-        searchProvider = search.provider;
-        systemPrompt = researchPromptWithSources(sources);
-        const sourceBlock = sources
-          .map((s, i) => `[${i + 1}] ${s.title}\n${s.url}\n${s.snippet}`)
-          .join("\n\n");
-        userPrompt = `${prompt}\n\n--- Web search sources ---\n${sourceBlock}`;
-      } else if (search && search.sources.length === 0) {
-        searchProvider = search.provider;
-        systemPrompt = researchPromptWithSources([]);
-        userPrompt =
-          `${prompt}\n\n--- Web search sources ---\n` +
-          "(Search ran but returned no usable sources. Say so and do not invent citations.)";
-      }
-    }
-
-    const memoryNotesUsed = memoryForRun(actor, body, prompt);
-    systemPrompt += memoryContextBlock(memoryNotesUsed);
-
-    const { content, model: usedModel } = await callAiProvider(
-      provider,
-      model,
-      systemPrompt,
-      userPrompt,
-      MAX_TOKENS
-    );
-
-    let result = content;
-    if (sources.length > 0) {
-      const list = sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n");
-      result = `${content}\n\nSources:\n${list}`;
-    }
-
+    const run = await executeAgentRun({ actor, body, agent, prompt, provider, model, searchChoice });
     sendJson(res, 200, {
       agent,
       provider: provider.id,
-      model: usedModel,
-      searchProvider,
-      memoryUsed: memoryNotesUsed.length,
-      sources,
-      result,
+      model: run.model,
+      searchProvider: run.searchProvider,
+      memoryUsed: run.memoryUsed,
+      sources: run.sources,
+      result: run.result,
       quota: actor.quota,
       byok: Boolean(provider.byok),
     });
@@ -1280,6 +1240,269 @@ async function handleChat(req, res) {
     refundTask(actor);
     sendJson(res, err.status || 502, { error: err.message || "AI request failed.", quota: actor.quota });
   }
+}
+
+// One agent run, shared by chat and each workflow step: agent prompt
+// (including the same-language rule), optional live search for Research,
+// and memory injection exactly as in chat.
+async function executeAgentRun({ actor, body, agent, prompt, provider, model, searchChoice }) {
+  let systemPrompt = AGENT_PROMPTS[agent];
+  let userPrompt = prompt;
+  let sources = [];
+  let searchProvider = null;
+
+  if (agent === "research" && searchChoice !== "none") {
+    const search = await runSearch(searchChoice, prompt);
+    if (search && search.sources.length > 0) {
+      sources = search.sources;
+      searchProvider = search.provider;
+      systemPrompt = researchPromptWithSources(sources);
+      const sourceBlock = sources
+        .map((s, i) => `[${i + 1}] ${s.title}\n${s.url}\n${s.snippet}`)
+        .join("\n\n");
+      userPrompt = `${prompt}\n\n--- Web search sources ---\n${sourceBlock}`;
+    } else if (search && search.sources.length === 0) {
+      searchProvider = search.provider;
+      systemPrompt = researchPromptWithSources([]);
+      userPrompt =
+        `${prompt}\n\n--- Web search sources ---\n` +
+        "(Search ran but returned no usable sources. Say so and do not invent citations.)";
+    }
+  }
+
+  const memoryNotesUsed = memoryForRun(actor, body, prompt);
+  systemPrompt += memoryContextBlock(memoryNotesUsed);
+
+  const { content, model: usedModel } = await callAiProvider(
+    provider,
+    model,
+    systemPrompt,
+    userPrompt,
+    MAX_TOKENS
+  );
+
+  let result = content;
+  if (sources.length > 0) {
+    const list = sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n");
+    result = `${content}\n\nSources:\n${list}`;
+  }
+  return { result, model: usedModel, searchProvider, sources, memoryUsed: memoryNotesUsed.length };
+}
+
+// ---------------------------------------------------------------------------
+// Automation workflows (per-account saved agent chains, unlimited use)
+// ---------------------------------------------------------------------------
+// A workflow is a short chain of agent steps saved with the account.
+// Each step prompt is a template: {{input}} is the run input the user
+// types, {{previous}} is the previous step's result (empty on step 1).
+// Steps run sequentially on the server through executeAgentRun, so the
+// agent prompts, same-language rule, Research search, and memory
+// injection behave exactly as in chat. The provider/BYOK key comes from
+// the Advanced fields per run and is never stored. Only simple
+// anti-abuse rate limits apply; there is no usage cap to buy past.
+
+const WORKFLOW_MAX_PER_USER = 10;
+const WORKFLOW_MAX_NAME_CHARS = 80;
+const WORKFLOW_MAX_STEPS = 5;
+const WORKFLOW_MAX_PROMPT_CHARS = 2000;
+const WORKFLOW_MAX_INPUT_CHARS = 4000;
+const WORKFLOW_MAX_PREVIOUS_CHARS = 4000;
+const WORKFLOW_AGENTS = ["research", "chat", "automation", "coding"];
+
+function normalizeWorkflows(user) {
+  if (!Array.isArray(user.workflows)) user.workflows = [];
+  user.workflows = user.workflows
+    .filter((w) => w && typeof w === "object" && Array.isArray(w.steps))
+    .slice(0, WORKFLOW_MAX_PER_USER)
+    .map((w) => ({
+      id: typeof w.id === "string" && w.id ? w.id : crypto.randomUUID(),
+      name: String(w.name || "Workflow").slice(0, WORKFLOW_MAX_NAME_CHARS),
+      steps: w.steps
+        .filter((step) => step && typeof step === "object" &&
+          WORKFLOW_AGENTS.includes(step.agent) && typeof step.prompt === "string" && step.prompt.trim())
+        .slice(0, WORKFLOW_MAX_STEPS)
+        .map((step) => ({ agent: step.agent, prompt: step.prompt.slice(0, WORKFLOW_MAX_PROMPT_CHARS) })),
+      createdAt: typeof w.createdAt === "string" ? w.createdAt : new Date().toISOString(),
+      updatedAt: typeof w.updatedAt === "string" ? w.updatedAt : new Date().toISOString(),
+    }))
+    .filter((w) => w.steps.length > 0);
+  return user.workflows;
+}
+
+function publicWorkflows(user) {
+  return {
+    workflows: normalizeWorkflows(user),
+    limits: {
+      maxWorkflows: WORKFLOW_MAX_PER_USER,
+      maxNameChars: WORKFLOW_MAX_NAME_CHARS,
+      maxSteps: WORKFLOW_MAX_STEPS,
+      maxPromptChars: WORKFLOW_MAX_PROMPT_CHARS,
+      maxInputChars: WORKFLOW_MAX_INPUT_CHARS,
+    },
+  };
+}
+
+function validateWorkflow(body) {
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (!name) return { error: "Workflow name is required." };
+  if (name.length > WORKFLOW_MAX_NAME_CHARS) {
+    return { error: `Workflow name is too long (max ${WORKFLOW_MAX_NAME_CHARS} characters).` };
+  }
+  if (!Array.isArray(body.steps) || body.steps.length === 0) {
+    return { error: "Add at least one step." };
+  }
+  if (body.steps.length > WORKFLOW_MAX_STEPS) {
+    return { error: `Too many steps (max ${WORKFLOW_MAX_STEPS}).` };
+  }
+  const steps = [];
+  for (let i = 0; i < body.steps.length; i += 1) {
+    const raw = body.steps[i];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return { error: `Step ${i + 1} is invalid.` };
+    }
+    if (!WORKFLOW_AGENTS.includes(raw.agent)) {
+      return { error: `Step ${i + 1}: invalid agent. Choose one of: research, chat, automation, coding.` };
+    }
+    // "prompt" is canonical; "template" is accepted as an alias.
+    const prompt = typeof raw.prompt === "string" ? raw.prompt.trim()
+      : typeof raw.template === "string" ? raw.template.trim() : "";
+    if (!prompt) return { error: `Step ${i + 1}: prompt template is required.` };
+    if (prompt.length > WORKFLOW_MAX_PROMPT_CHARS) {
+      return { error: `Step ${i + 1}: prompt template is too long (max ${WORKFLOW_MAX_PROMPT_CHARS} characters).` };
+    }
+    steps.push({ agent: raw.agent, prompt });
+  }
+  return { name, steps };
+}
+
+// Placeholder substitution with hard caps: the run input and the previous
+// result are each capped before substitution, and the finished prompt is
+// capped at the normal prompt limit, so repeated placeholders in a
+// template cannot blow past it.
+function fillWorkflowTemplate(template, input, previous) {
+  const safeInput = String(input || "").slice(0, WORKFLOW_MAX_INPUT_CHARS);
+  const safePrevious = String(previous || "").slice(0, WORKFLOW_MAX_PREVIOUS_CHARS);
+  return String(template)
+    .replace(/\{\{\s*input\s*\}\}/g, () => safeInput)
+    .replace(/\{\{\s*previous\s*\}\}/g, () => safePrevious)
+    .slice(0, MAX_PROMPT_CHARS);
+}
+
+async function handleWorkflows(req, res) {
+  if (!requireCsrf(req, res)) return;
+  const user = currentUser(req);
+  if (!user) {
+    sendJson(res, 401, { error: "Log in to use workflows. Saved workflows belong to your account." });
+    return;
+  }
+  if (!checkRate(req, res, `workflows:${user.id}`, 120, 60 * 1000)) return;
+  let body;
+  try { body = await readJsonBody(req); }
+  catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const workflows = normalizeWorkflows(user);
+  const action = typeof body.action === "string" ? body.action : "list";
+
+  if (action === "list") { sendJson(res, 200, publicWorkflows(user)); return; }
+
+  if (action === "create") {
+    const v = validateWorkflow(body);
+    if (v.error) { sendJson(res, 400, { error: v.error }); return; }
+    if (workflows.length >= WORKFLOW_MAX_PER_USER) {
+      sendJson(res, 400, { error: `Workflow limit reached (max ${WORKFLOW_MAX_PER_USER}). Delete one first.` });
+      return;
+    }
+    const now = new Date().toISOString();
+    const workflow = { id: crypto.randomUUID(), name: v.name, steps: v.steps, createdAt: now, updatedAt: now };
+    workflows.push(workflow);
+    saveStore();
+    sendJson(res, 201, { workflow, ...publicWorkflows(user) });
+    return;
+  }
+
+  if (action === "update" || action === "delete" || action === "run") {
+    // Ownership isolation: only the owner's own list is searched, so
+    // another user's id is indistinguishable from a missing one (404).
+    const id = typeof body.id === "string" ? body.id : "";
+    const idx = workflows.findIndex((w) => w.id === id);
+    if (idx < 0) { sendJson(res, 404, { error: "Workflow not found." }); return; }
+
+    if (action === "delete") {
+      workflows.splice(idx, 1);
+      saveStore();
+      sendJson(res, 200, publicWorkflows(user));
+      return;
+    }
+    if (action === "update") {
+      const v = validateWorkflow(body);
+      if (v.error) { sendJson(res, 400, { error: v.error }); return; }
+      workflows[idx] = { ...workflows[idx], name: v.name, steps: v.steps, updatedAt: new Date().toISOString() };
+      saveStore();
+      sendJson(res, 200, { workflow: workflows[idx], ...publicWorkflows(user) });
+      return;
+    }
+    // action === "run": stricter anti-abuse brake (each run is up to
+    // 5 provider calls). This is a rate limit only, not a usage cap.
+    if (!checkRate(req, res, `workflow-run:${user.id}`, 10, 60 * 1000)) return;
+    const input = typeof body.input === "string" ? body.input.trim() : "";
+    if (!input) { sendJson(res, 400, { error: "Write the workflow input first." }); return; }
+    if (input.length > WORKFLOW_MAX_INPUT_CHARS) {
+      sendJson(res, 400, { error: `Workflow input is too long (max ${WORKFLOW_MAX_INPUT_CHARS} characters).` });
+      return;
+    }
+    const searchChoice =
+      typeof body.searchProvider === "string" && body.searchProvider ? body.searchProvider : "auto";
+    if (!["auto", "none", "tavily", "brave"].includes(searchChoice)) {
+      sendJson(res, 400, { error: "Invalid search provider. Choose auto, none, tavily, or brave." });
+      return;
+    }
+    const actor = actorFor(req, res);
+    let provider, model;
+    try {
+      ({ provider, model } = await resolveRunProvider(body, actor));
+    } catch (err) {
+      sendJson(res, err.status || 502, { error: err.message || "AI request failed." });
+      return;
+    }
+    const workflow = workflows[idx];
+    reserveTask(actor);
+    const results = [];
+    let previous = "";
+    let usedModel = model;
+    for (let i = 0; i < workflow.steps.length; i += 1) {
+      const step = workflow.steps[i];
+      const prompt = fillWorkflowTemplate(step.prompt, input, previous);
+      try {
+        const run = await executeAgentRun({ actor, body, agent: step.agent, prompt, provider, model, searchChoice });
+        usedModel = run.model;
+        results.push({
+          step: i + 1, agent: step.agent, status: "completed",
+          result: run.result, searchProvider: run.searchProvider,
+          sources: run.sources, memoryUsed: run.memoryUsed,
+        });
+        previous = run.result;
+      } catch (err) {
+        // Stop on the first error; earlier step results are still
+        // returned so the user keeps the work that succeeded.
+        const message = err.message || "AI request failed.";
+        results.push({ step: i + 1, agent: step.agent, status: "failed", error: message });
+        sendJson(res, 200, {
+          ok: false, workflowId: workflow.id, name: workflow.name,
+          provider: provider.id, model: usedModel, byok: Boolean(provider.byok),
+          results, error: `Step ${i + 1} (${step.agent}) failed: ${message}`,
+          quota: actor.quota,
+        });
+        return;
+      }
+    }
+    sendJson(res, 200, {
+      ok: true, workflowId: workflow.id, name: workflow.name,
+      provider: provider.id, model: usedModel, byok: Boolean(provider.byok),
+      results, result: previous, quota: actor.quota,
+    });
+    return;
+  }
+
+  sendJson(res, 400, { error: "Invalid workflow action. Choose list, create, update, delete, or run." });
 }
 
 // ---------------------------------------------------------------------------
@@ -2691,6 +2914,7 @@ async function routeRequest(req, res) {
     "/api/auth/logout": handleLogout,
     "/api/chat": handleChat,
     "/api/memory": handleMemory,
+    "/api/workflows": handleWorkflows,
     "/api/telegram": handleTelegram,
     "/api/webhook": handleWebhook,
     "/api/rss": handleRss,

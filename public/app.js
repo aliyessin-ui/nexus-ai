@@ -6,7 +6,8 @@
  * BYOK secrets the user types (provider key, OpenClaw gateway token + URL,
  * Metricool token/ids) are sent per request only and never stored. The
  * per-user Telegram bot token + provider key are sent once on Connect and
- * encrypted server-side. Telegram/webhook/image actions
+ * encrypted server-side. Workflow runs reuse the Advanced provider/BYOK
+ * fields per run only. Telegram/webhook/image actions
  * always ask for explicit confirmation first.
  */
 
@@ -187,6 +188,19 @@ const els = {
   telegramBotLinkCode: document.getElementById("telegram-bot-link-code"),
   telegramBotLinkInstruction: document.getElementById("telegram-bot-link-instruction"),
   telegramBotStatus: document.getElementById("telegram-bot-status"),
+  workflowLoginNote: document.getElementById("workflow-login-note"),
+  workflowMain: document.getElementById("workflow-main"),
+  workflowTemplates: document.getElementById("workflow-templates"),
+  workflowList: document.getElementById("workflow-list"),
+  workflowName: document.getElementById("workflow-name"),
+  workflowSteps: document.getElementById("workflow-steps"),
+  workflowAddStep: document.getElementById("workflow-add-step"),
+  workflowNew: document.getElementById("workflow-new"),
+  workflowSave: document.getElementById("workflow-save"),
+  workflowRunInput: document.getElementById("workflow-run-input"),
+  workflowRun: document.getElementById("workflow-run"),
+  workflowStatus: document.getElementById("workflow-status"),
+  workflowResults: document.getElementById("workflow-results"),
 };
 
 let selectedAgent = "chat";
@@ -410,6 +424,314 @@ async function newTelegramLinkCode() {
   }
 }
 
+
+// Automation workflows (drawer): saved agent chains on the account.
+// Provider + BYOK key are read from the Advanced fields per run only,
+// exactly like a normal agent run, and are never stored.
+const WORKFLOW_TEMPLATES = {
+  "content-post": {
+    name: "Content post",
+    steps: [
+      { agent: "research", prompt: "Research the key facts, angles and audience for a post about: {{input}}" },
+      { agent: "chat", prompt: "Write a clear, ready-to-post draft about {{input}} using this research:\n{{previous}}" },
+      { agent: "automation", prompt: "Turn this draft into a short posting checklist (do not post anything yourself):\n{{previous}}" },
+    ],
+  },
+  "business-idea": {
+    name: "Business idea",
+    steps: [
+      { agent: "research", prompt: "Research the market, competitors and risks for this business idea: {{input}}" },
+      { agent: "chat", prompt: "Shape this into a simple offer: who it is for, what they get, and a fair first price. Idea: {{input}}\nResearch:\n{{previous}}" },
+      { agent: "automation", prompt: "Give a step-by-step checklist to validate and sell the first version from a phone with little or no budget:\n{{previous}}" },
+    ],
+  },
+  "study-summary": {
+    name: "Study summary",
+    steps: [
+      { agent: "chat", prompt: "Summarise this study material clearly, keeping the key definitions:\n{{input}}" },
+      { agent: "chat", prompt: "Turn this summary into key points and simple flashcards (question / answer):\n{{previous}}" },
+      { agent: "automation", prompt: "Make a short revision checklist and self-test from these flashcards:\n{{previous}}" },
+    ],
+  },
+};
+const WORKFLOW_STEP_AGENTS = [
+  ["research", "Research"],
+  ["chat", "AI Chat"],
+  ["automation", "Automation"],
+  ["coding", "Coding"],
+];
+let workflows = [];
+let selectedWorkflowId = "";
+let editingWorkflowId = "";
+
+function workflowStatus(message) {
+  if (els.workflowStatus) els.workflowStatus.textContent = message || "";
+}
+
+async function workflowApi(payload) {
+  const response = await apiFetch("/api/workflows", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Workflow request failed.");
+  if (Array.isArray(data.workflows)) workflows = data.workflows;
+  return data;
+}
+
+function renderWorkflowList() {
+  if (!els.workflowList) return;
+  els.workflowList.textContent = "";
+  if (!workflows.length) {
+    els.workflowList.appendChild(el("li", "workflow-empty", "No workflows yet. Add a template above or save your own below."));
+  }
+  workflows.forEach((workflow) => {
+    const item = el("li", "workflow-item" + (workflow.id === selectedWorkflowId ? " selected" : ""));
+    const main = el("button", "workflow-item-main");
+    main.type = "button";
+    main.title = "Select this workflow to run";
+    main.appendChild(el("strong", "", workflow.name));
+    main.appendChild(el("p", "", workflow.steps.map((s) => AGENT_NAMES[s.agent] || s.agent).join(" → ")));
+    main.addEventListener("click", () => {
+      selectedWorkflowId = workflow.id;
+      renderWorkflowList();
+      workflowStatus(`Selected “${workflow.name}”. Write the run input, then tap Run workflow.`);
+      if (els.workflowRunInput) els.workflowRunInput.focus();
+    });
+    const edit = el("button", "ghost-btn", "Edit");
+    edit.type = "button";
+    edit.addEventListener("click", () => editWorkflow(workflow));
+    const del = el("button", "ghost-btn", "Delete");
+    del.type = "button";
+    del.addEventListener("click", () => deleteWorkflow(workflow));
+    const actions = el("div", "workflow-item-actions");
+    actions.appendChild(edit);
+    actions.appendChild(del);
+    item.appendChild(main);
+    item.appendChild(actions);
+    els.workflowList.appendChild(item);
+  });
+}
+
+function workflowStepRow(step) {
+  const row = el("div", "workflow-step");
+  const head = el("div", "workflow-step-head");
+  const select = document.createElement("select");
+  select.className = "workflow-step-agent";
+  select.setAttribute("aria-label", "Step agent");
+  WORKFLOW_STEP_AGENTS.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  });
+  select.value = step && step.agent ? step.agent : "chat";
+  const remove = el("button", "ghost-btn workflow-step-remove", "Remove");
+  remove.type = "button";
+  remove.addEventListener("click", () => {
+    if (els.workflowSteps.children.length <= 1) {
+      workflowStatus("A workflow needs at least one step.");
+      return;
+    }
+    row.remove();
+    renumberWorkflowSteps();
+  });
+  head.appendChild(el("span", "workflow-step-number", ""));
+  head.appendChild(select);
+  head.appendChild(remove);
+  const area = document.createElement("textarea");
+  area.className = "workflow-step-prompt";
+  area.rows = 3;
+  area.maxLength = 2000;
+  area.setAttribute("dir", "auto");
+  area.placeholder = "Step prompt… use {{input}} and {{previous}}";
+  area.setAttribute("aria-label", "Step prompt template");
+  area.value = step && step.prompt ? step.prompt : "";
+  row.appendChild(head);
+  row.appendChild(area);
+  return row;
+}
+
+function renumberWorkflowSteps() {
+  if (!els.workflowSteps) return;
+  Array.from(els.workflowSteps.children).forEach((row, i) => {
+    const label = row.querySelector(".workflow-step-number");
+    if (label) label.textContent = `Step ${i + 1}`;
+  });
+  if (els.workflowAddStep) els.workflowAddStep.disabled = els.workflowSteps.children.length >= 5;
+}
+
+function setWorkflowEditor(name, steps) {
+  if (els.workflowName) els.workflowName.value = name || "";
+  if (!els.workflowSteps) return;
+  els.workflowSteps.textContent = "";
+  (steps && steps.length ? steps : [{ agent: "chat", prompt: "" }])
+    .slice(0, 5)
+    .forEach((step) => els.workflowSteps.appendChild(workflowStepRow(step)));
+  renumberWorkflowSteps();
+}
+
+function readWorkflowEditor() {
+  const steps = Array.from(els.workflowSteps.children).map((row) => ({
+    agent: row.querySelector(".workflow-step-agent").value,
+    prompt: row.querySelector(".workflow-step-prompt").value.trim(),
+  }));
+  return { name: els.workflowName.value.trim(), steps };
+}
+
+function editWorkflow(workflow) {
+  editingWorkflowId = workflow.id;
+  selectedWorkflowId = workflow.id;
+  setWorkflowEditor(workflow.name, workflow.steps);
+  renderWorkflowList();
+  workflowStatus(`Editing “${workflow.name}” — change the steps, then Save workflow.`);
+  if (els.workflowName) els.workflowName.focus();
+}
+
+function newWorkflow() {
+  editingWorkflowId = "";
+  setWorkflowEditor("", [{ agent: "research", prompt: "Research: {{input}}" }]);
+  workflowStatus("New workflow — name it, add up to 5 steps, then Save workflow.");
+  if (els.workflowName) els.workflowName.focus();
+}
+
+async function saveWorkflow() {
+  const { name, steps } = readWorkflowEditor();
+  if (!name) { workflowStatus("Give the workflow a name first."); els.workflowName.focus(); return; }
+  if (steps.some((s) => !s.prompt)) { workflowStatus("Every step needs a prompt template."); return; }
+  els.workflowSave.disabled = true;
+  try {
+    const data = editingWorkflowId
+      ? await workflowApi({ action: "update", id: editingWorkflowId, name, steps })
+      : await workflowApi({ action: "create", name, steps });
+    if (data.workflow) {
+      editingWorkflowId = data.workflow.id;
+      selectedWorkflowId = data.workflow.id;
+    }
+    renderWorkflowList();
+    workflowStatus(`Saved “${name}” ✓ Write the run input, then tap Run workflow.`);
+  } catch (err) {
+    workflowStatus(err.message);
+  } finally {
+    els.workflowSave.disabled = false;
+  }
+}
+
+async function deleteWorkflow(workflow) {
+  if (!window.confirm(`Delete workflow “${workflow.name}”?`)) return;
+  try {
+    await workflowApi({ action: "delete", id: workflow.id });
+    if (selectedWorkflowId === workflow.id) selectedWorkflowId = "";
+    if (editingWorkflowId === workflow.id) { editingWorkflowId = ""; setWorkflowEditor("", null); }
+    renderWorkflowList();
+    workflowStatus(`Deleted “${workflow.name}”.`);
+  } catch (err) {
+    workflowStatus(err.message);
+  }
+}
+
+async function addWorkflowTemplate(key) {
+  const template = WORKFLOW_TEMPLATES[key];
+  if (!template) return;
+  try {
+    const data = await workflowApi({ action: "create", name: template.name, steps: template.steps });
+    if (data.workflow) {
+      selectedWorkflowId = data.workflow.id;
+      editingWorkflowId = data.workflow.id;
+      setWorkflowEditor(data.workflow.name, data.workflow.steps);
+    }
+    renderWorkflowList();
+    workflowStatus(`Added “${template.name}” ✓ Write the run input, then tap Run workflow.`);
+    if (els.workflowRunInput) els.workflowRunInput.focus();
+  } catch (err) {
+    workflowStatus(err.message);
+  }
+}
+
+function renderWorkflowResults(data) {
+  if (!els.workflowResults) return;
+  els.workflowResults.textContent = "";
+  (data.results || []).forEach((stepResult) => {
+    const box = el("div", "workflow-result" + (stepResult.status === "failed" ? " failed" : ""));
+    box.appendChild(el("h4", "",
+      `Step ${stepResult.step} · ${AGENT_NAMES[stepResult.agent] || stepResult.agent} · ${stepResult.status}`));
+    const body = el("p", "", stepResult.status === "failed" ? (stepResult.error || "Failed.") : (stepResult.result || ""));
+    body.setAttribute("dir", "auto");
+    box.appendChild(body);
+    if (stepResult.status === "completed" && stepResult.result) {
+      const copy = el("button", "ghost-btn", "Copy step result");
+      copy.type = "button";
+      copy.addEventListener("click", () => copyText(stepResult.result, copy));
+      box.appendChild(copy);
+    }
+    els.workflowResults.appendChild(box);
+  });
+}
+
+async function runWorkflow() {
+  const workflow = workflows.find((w) => w.id === selectedWorkflowId);
+  if (!workflow) {
+    workflowStatus("Select a saved workflow first (tap its name in the list), or add a template.");
+    return;
+  }
+  const input = els.workflowRunInput.value.trim();
+  if (!input) { workflowStatus("Write the run input first."); els.workflowRunInput.focus(); return; }
+  if (els.provider.value === "openclaw" && (!els.byokKey.value.trim() || !els.openclawBaseUrl.value.trim())) {
+    workflowStatus("OpenClaw is BYOK: enter your gateway token and gateway URL in Advanced first.");
+    return;
+  }
+  els.workflowRun.disabled = true;
+  workflowStatus(`Running “${workflow.name}” — ${workflow.steps.length} step(s), one by one…`);
+  if (els.workflowResults) els.workflowResults.textContent = "";
+  try {
+    const data = await workflowApi({
+      action: "run",
+      id: workflow.id,
+      input,
+      provider: els.provider.value || undefined,
+      model: els.model.value.trim() || undefined,
+      searchProvider: els.searchProvider.value,
+      byok: els.byokKey.value.trim()
+        ? {
+            apiKey: els.byokKey.value.trim(),
+            ...(els.provider.value === "openclaw" ? { baseUrl: els.openclawBaseUrl.value.trim() } : {}),
+          }
+        : undefined,
+    });
+    if (data.quota) renderQuota(data.quota);
+    renderWorkflowResults(data);
+    workflowStatus(data.ok ? "Workflow done ✓" : (data.error || "Workflow stopped."));
+  } catch (err) {
+    workflowStatus(err.message);
+  } finally {
+    els.workflowRun.disabled = false;
+  }
+}
+
+async function loadWorkflows() {
+  if (!els.workflowMain) return;
+  const loggedIn = Boolean(accountData && accountData.authenticated);
+  if (els.workflowLoginNote) els.workflowLoginNote.hidden = loggedIn;
+  els.workflowMain.hidden = !loggedIn;
+  if (!loggedIn) {
+    workflows = [];
+    selectedWorkflowId = "";
+    editingWorkflowId = "";
+    renderWorkflowList();
+    if (els.workflowResults) els.workflowResults.textContent = "";
+    return;
+  }
+  try {
+    await workflowApi({ action: "list" });
+    if (!workflows.some((w) => w.id === selectedWorkflowId)) selectedWorkflowId = "";
+    renderWorkflowList();
+    if (!els.workflowSteps.children.length) setWorkflowEditor("", null);
+  } catch (err) {
+    workflowStatus(err.message);
+  }
+}
+
 async function loadAccount() {
   try {
     const meRes = await apiFetch("/api/me");
@@ -419,8 +741,8 @@ async function loadAccount() {
     els.accountStatus.textContent = accountData.authenticated
       ? accountData.user.email : "";
     els.authBox.hidden = accountData.authenticated; els.authLogout.hidden = !accountData.authenticated;
-    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadTelegramBot();
-  } catch { accountData = null; renderHeaderAccount(); renderTelegramBot(null); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
+    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadTelegramBot(); loadWorkflows();
+  } catch { accountData = null; renderHeaderAccount(); renderTelegramBot(null); loadWorkflows(); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
 }
 async function authAction(path) {
   els.authStatus.textContent = "Working…";
@@ -1219,6 +1541,18 @@ if (els.memoryEnabled) els.memoryEnabled.addEventListener("change", toggleMemory
 if (els.telegramBotConnect) els.telegramBotConnect.addEventListener("click", connectTelegramBot);
 if (els.telegramBotDisconnect) els.telegramBotDisconnect.addEventListener("click", disconnectTelegramBot);
 if (els.telegramBotNewCode) els.telegramBotNewCode.addEventListener("click", newTelegramLinkCode);
+if (els.workflowAddStep) els.workflowAddStep.addEventListener("click", () => {
+  if (els.workflowSteps.children.length >= 5) { workflowStatus("Max 5 steps per workflow."); return; }
+  els.workflowSteps.appendChild(workflowStepRow({ agent: "chat", prompt: "" }));
+  renumberWorkflowSteps();
+});
+if (els.workflowNew) els.workflowNew.addEventListener("click", newWorkflow);
+if (els.workflowSave) els.workflowSave.addEventListener("click", saveWorkflow);
+if (els.workflowRun) els.workflowRun.addEventListener("click", runWorkflow);
+if (els.workflowTemplates) els.workflowTemplates.querySelectorAll("[data-workflow-template]").forEach((button) => {
+  button.addEventListener("click", () => addWorkflowTemplate(button.dataset.workflowTemplate));
+});
+setWorkflowEditor("", null);
 loadLocalMemory(); renderMemory();
 selectAgent("chat");
 initLanguages();

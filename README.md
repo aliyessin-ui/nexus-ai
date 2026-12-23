@@ -28,6 +28,12 @@ Live demo: https://nexus-ai-hosted-production.up.railway.app/
 - Tools: GitHub read-only lookup, RSS/Atom reader (SSRF-guarded),
   image generation, confirmed Telegram send, confirmed webhook send
 - Task history in the browser, search/filter, copy/delete
+- **Automation workflows** (drawer → Workflows · الأتمتة, logged in):
+  save a chain of up to 5 agent steps (10 workflows per account) with
+  `{{input}}` / `{{previous}}` placeholders, start from a one-tap
+  template (Content post, Business idea, Study summary), and run the
+  whole chain server-side with one input — per-step results, stop on
+  error, provider/BYOK key from Advanced (request-only, never stored)
 - **Your own Telegram bot** (drawer → Telegram bot, logged in): connect
   your BotFather bot + your provider API key, link your chat with a
   6-digit code, and chat with Nexus from Telegram — unlimited, same
@@ -159,3 +165,24 @@ in memory only per message, and never returned or logged. If you rotate
 unlimited (simple anti-abuse rate limits remain); replies spend each
 user's own provider key/points. This is separate from the operator
 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` "send result" connector.
+
+## Automation workflows
+
+Drawer → **Workflows · الأتمتة** (log in first): a workflow is a saved
+chain of 1–5 steps. Each step picks an agent (Research, AI Chat,
+Automation, Coding) and a prompt template. When you run it, `{{input}}`
+in a template becomes the run input you typed and `{{previous}}`
+becomes the previous step's result (empty on step 1). Steps run one by
+one on the server with the same agent prompts, same-language replies,
+Research web search, and memory notes as a normal task. If a step
+fails, the run stops there and the earlier step results stay on screen.
+
+Limits are simple safety caps, and use is otherwise unlimited: max 10
+saved workflows per account, name 80 characters, step template 2,000
+characters, run input 4,000 characters, `{{previous}}` capped at 4,000
+characters and every finished step prompt at 8,000 characters, plus
+anti-abuse rate limits. The provider, model, search choice, and BYOK
+API key for a run come from the **Advanced** fields, exactly like a
+normal task, and the key is sent per run only — never stored. One-tap
+templates: **Content post** (Research → AI Chat → Automation),
+**Business idea**, and **Study summary**; edit any of them after adding.

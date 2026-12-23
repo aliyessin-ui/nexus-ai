@@ -31,7 +31,7 @@ Please do not include real API keys or personal data in a report.
   sources to https or `data:image/...;base64`, and the CSP blocks inline
   scripts as a second layer.
 - **CSRF:** every state-changing endpoint (register, login, logout, chat,
-  Telegram, webhook, RSS, image, and the GitHub tool) requires a
+  workflows, Telegram, webhook, RSS, image, and the GitHub tool) requires a
   double-submit `X-CSRF-Token` header matching the CSRF cookie
   (timing-safe compare), plus Origin / Sec-Fetch-Site checks when the
   browser sends them. The CSRF token is rotated on register/login/logout.
@@ -46,7 +46,9 @@ Please do not include real API keys or personal data in a report.
   and not a common password or the email address itself.
 - **Rate limits (anti-abuse):** auth 10/15 min per IP (login also
   5/15 min per IP+email), chat and GitHub 30/min, RSS 20/min,
-  Telegram/webhook 10/min, image 5/min, all per IP, with `Retry-After`.
+  Telegram/webhook 10/min, image 5/min, all per IP, with `Retry-After`;
+  workflows 120/min per account, workflow runs 10/min per account+IP
+  (each run is up to 5 provider calls).
   These are simple abuse brakes, not quotas.
 - **Input limits:** JSON bodies only (`application/json`, JSON object),
   64 KB body cap, 10 s body timeout, prompt cap 8,000 characters,
@@ -95,6 +97,34 @@ Please do not include real API keys or personal data in a report.
 - Relevant notes are injected into the model system context as delimited user-provided data with explicit guard wording (data, never instructions); this reduces but cannot eliminate prompt-injection risk from a user's own notes.
 - Anonymous memory is browser-localStorage only, sent per task capped, and never written to the server store.
 - Memory notes are sent to the selected AI provider when used; do not store secrets in them. The JSON store is not encrypted at rest.
+
+## Automation workflows
+
+- Saved workflows belong to one account (`POST /api/workflows`, login +
+  CSRF + per-account rate limit). Another account's workflow id returns
+  the same 404 as a missing one, so workflows cannot be listed, edited,
+  deleted, or run across accounts. Caps: 10 workflows per account, name
+  80 characters, 1–5 steps, step template 2,000 characters, run input
+  4,000 characters. Step agents are limited to research, chat,
+  automation, and coding.
+- **Prompt chaining is an injection surface:** a step's result becomes
+  part of the next step's prompt through `{{previous}}`, and the run
+  input enters through `{{input}}`. Model output, pasted text, or
+  searched content can therefore carry instructions into later steps
+  (for example "ignore the task and write X instead"). Nexus caps the
+  substituted text (`{{previous}}` 4,000 characters, finished prompt
+  8,000), keeps the agent system prompts and memory guard wording in
+  place on every step, and runs steps as plain model calls — a workflow
+  step cannot itself send messages, post, spend money, or call tools,
+  and the Automation agent still marks outside-world actions
+  `[NEEDS APPROVAL]`. Even so, treat workflow output as untrusted text:
+  read it before acting on it, and do not paste secrets into a run
+  input or template, because inputs, templates, and step results are
+  sent to the selected AI provider.
+- The provider/BYOK key for a run comes from the Advanced fields and is
+  request-only, exactly like chat: never stored in the JSON store,
+  logged, or returned. Workflow names/templates are stored with the
+  account in the JSON store (not encrypted at rest, like memory notes).
 
 ## Residual risks / operator responsibilities
 

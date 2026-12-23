@@ -20,7 +20,7 @@
   "scripts": {
     "check": "node --check server.js && node --check public/app.js",
     "start": "node server.js",
-    "test": "node tests/app.test.js && node tests/railway.test.js && node tests/security.test.js && node tests/connectors.test.js && node tests/phone-tools.test.js && node tests/memory.test.js && node tests/telegram-bot.test.js && node tests/code-runner.test.js && node tests/design-system.test.js"
+    "test": "node tests/app.test.js && node tests/railway.test.js && node tests/security.test.js && node tests/connectors.test.js && node tests/phone-tools.test.js && node tests/memory.test.js && node tests/telegram-bot.test.js && node tests/code-runner.test.js && node tests/design-system.test.js && node tests/workflows.test.js"
   },
   "version": "0.3.0"
 }

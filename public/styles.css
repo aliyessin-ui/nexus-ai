@@ -757,3 +757,26 @@ input,select,textarea{background:var(--ds-color-surface);color:var(--ds-color-te
 .ds-preview .ds-pv-chip{display:inline-block;border:var(--ds-border-width) solid;border-radius:var(--ds-radius-full);padding:var(--ds-space-1) var(--ds-space-3);font-size:var(--ds-font-sm)}
 .ds-export{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--ds-font-xs)}
 .ds-contrast{font-size:var(--ds-font-sm);color:var(--ds-color-muted)}
+
+/* Automation workflows */
+.workflow-fold .fold-body{display:grid;gap:8px}
+.workflow-templates{margin-bottom:4px}
+.workflow-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.workflow-empty{color:var(--ds-color-muted);font-size:var(--ds-font-sm)}
+.workflow-item{border:var(--ds-border-width) solid var(--ds-color-border);border-radius:var(--ds-radius-md);padding:8px 10px;background:var(--ds-color-surface);display:flex;gap:8px;align-items:flex-start}
+.workflow-item.selected{border-color:var(--ds-color-accent)}
+.workflow-item-main{flex:1;min-width:0;text-align:start;background:none;border:none;color:var(--ds-color-text);cursor:pointer;padding:0;font:inherit}
+.workflow-item-main strong{display:block;overflow-wrap:anywhere}
+.workflow-item-main p{margin:2px 0 0;color:var(--ds-color-muted);font-size:var(--ds-font-sm);overflow-wrap:anywhere}
+.workflow-item-actions{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.workflow-steps{display:grid;gap:8px}
+.workflow-step{border:var(--ds-border-width) solid var(--ds-color-border);border-radius:var(--ds-radius-md);padding:8px 10px;background:var(--ds-color-surface);display:grid;gap:8px}
+.workflow-step-head{display:flex;gap:8px;align-items:center}
+.workflow-step-number{font-weight:800;font-size:var(--ds-font-sm);white-space:nowrap}
+.workflow-step-agent{flex:1;min-width:0}
+.workflow-step textarea{width:100%;box-sizing:border-box}
+.workflow-results{display:grid;gap:8px}
+.workflow-result{border:var(--ds-border-width) solid var(--ds-color-border);border-radius:var(--ds-radius-md);padding:8px 10px;background:var(--ds-color-surface)}
+.workflow-result.failed{border-color:var(--ds-color-danger)}
+.workflow-result h4{margin:0 0 6px;font-size:var(--ds-font-sm)}
+.workflow-result p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}

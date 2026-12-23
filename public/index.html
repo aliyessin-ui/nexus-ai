@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss9" />
+  <link rel="stylesheet" href="/styles.css?v=oss10" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -377,6 +377,36 @@
       </div>
     </details>
 
+    <details class="panel fold workflow-fold" id="workflows-panel">
+      <summary><span class="fold-icon" aria-hidden="true">⧉</span>Workflows · الأتمتة</summary>
+      <div class="fold-body">
+        <p class="memory-note">Save a chain of agent steps and run it with one input. In each step prompt, <strong>{{input}}</strong> is what you type when you run it and <strong>{{previous}}</strong> is the previous step's result. Steps run one by one; if a step fails, the run stops and you keep the earlier results. Provider + API key come from <strong>Advanced</strong> above (request-only, never stored).</p>
+        <p id="workflow-login-note" class="connector-hint">Log in first (Account above) — saved workflows belong to your account.</p>
+        <div id="workflow-main" hidden>
+          <p class="field-label">Start from a template (one tap adds it)</p>
+          <div class="tool-row workflow-templates" id="workflow-templates">
+            <button type="button" class="ghost-btn" data-workflow-template="content-post">Content post</button>
+            <button type="button" class="ghost-btn" data-workflow-template="business-idea">Business idea</button>
+            <button type="button" class="ghost-btn" data-workflow-template="study-summary">Study summary</button>
+          </div>
+          <ul id="workflow-list" class="workflow-list"></ul>
+          <label class="field-label" for="workflow-name">Workflow name</label>
+          <input type="text" id="workflow-name" maxlength="80" placeholder="e.g. Daily post" autocomplete="off" aria-label="Workflow name" />
+          <div id="workflow-steps" class="workflow-steps"></div>
+          <div class="tool-row">
+            <button type="button" class="ghost-btn" id="workflow-add-step">+ Add step</button>
+            <button type="button" class="ghost-btn" id="workflow-new">New workflow</button>
+            <button type="button" class="solid-btn" id="workflow-save">Save workflow · احفظ</button>
+          </div>
+          <label class="field-label" for="workflow-run-input">Run input</label>
+          <textarea id="workflow-run-input" dir="auto" rows="3" maxlength="4000" placeholder="اكتب المدخل هنا… e.g. a topic, an idea, or text to work on"></textarea>
+          <button type="button" class="solid-btn" id="workflow-run">Run workflow · شغّل</button>
+          <p id="workflow-status" class="run-status" role="status" aria-live="polite"></p>
+          <div id="workflow-results" class="workflow-results" aria-live="polite"></div>
+        </div>
+      </div>
+    </details>
+
     <details class="panel fold telegram-bot-fold" id="telegram-bot-panel">
       <summary><span class="fold-icon" aria-hidden="true">✈</span>Telegram bot</summary>
       <div class="fold-body">
@@ -447,6 +477,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss9"></script>
+  <script src="/app.js?v=oss10"></script>
 </body>
 </html>

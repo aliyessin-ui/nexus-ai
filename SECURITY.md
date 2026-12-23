@@ -113,3 +113,14 @@ Please do not include real API keys or personal data in a report.
 - Serve over HTTPS when reachable beyond your own machine, set
   `NODE_ENV=production` and `COOKIE_SECURE=true` behind your TLS proxy,
   and rotate `SESSION_SECRET` if it is exposed.
+
+- **JellyKit / Metricool / OpenClaw:** JellyKit and Metricool upstream
+  hosts are fixed in code (loopback overrides exist only for local mock
+  tests and are ignored otherwise). The Metricool token and OpenClaw
+  gateway token are server-environment only, sent as headers, never
+  logged or returned; Metricool scheduling requires login, CSRF, rate
+  limits and explicit confirmation before auto-publish. OpenClaw's base
+  URL is operator-configured: https anywhere, or http only to
+  loopback/private LAN (your own gateway) — do not point it at a host
+  you do not trust with prompts. Protect the OpenClaw gateway itself
+  with its token and do not expose it publicly without authentication.

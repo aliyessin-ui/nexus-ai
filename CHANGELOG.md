@@ -1,5 +1,12 @@
 # Changelog
 
+- Added OpenClaw, Metricool and JellyKit connectors: JellyKit free MCP
+  tool search (fixed host, no key), Metricool brands/scheduled
+  posts/schedule (server-env token, login + CSRF + rate limit, draft by
+  default, confirm before auto-publish), and OpenClaw as an
+  operator-configured OpenAI-compatible AI provider. Connector chips
+  added; cache-bust bumped.
+
 ## Unreleased
 
 - Security hardening: strict CSP and security headers on every response

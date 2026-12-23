@@ -685,3 +685,9 @@ body.drawer-open .composer{animation-play-state:paused !important}
 #header-account-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* flat6: reverted fennec-behind-composer (flat4/flat5 removed), back to flat3 layout */
+
+/* JellyKit / Metricool tools */
+.tool textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.tool select,.tool input[type="datetime-local"]{min-width:0;max-width:100%}
+.tool-check{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:.88rem}
+.tool-check input{margin-top:2px;flex:0 0 auto}

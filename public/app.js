@@ -126,6 +126,18 @@ const els = {
   imagePrompt: document.getElementById("image-prompt"),
   imageGenerate: document.getElementById("image-generate"),
   imageOutput: document.getElementById("image-output"),
+  jellykitQuery: document.getElementById("jellykit-query"),
+  jellykitSearch: document.getElementById("jellykit-search"),
+  jellykitOutput: document.getElementById("jellykit-output"),
+  metricoolBrands: document.getElementById("metricool-brands"),
+  metricoolPosts: document.getElementById("metricool-posts"),
+  metricoolText: document.getElementById("metricool-text"),
+  metricoolDatetime: document.getElementById("metricool-datetime"),
+  metricoolNetwork: document.getElementById("metricool-network"),
+  metricoolAutopublish: document.getElementById("metricool-autopublish"),
+  metricoolConfirm: document.getElementById("metricool-confirm"),
+  metricoolSchedule: document.getElementById("metricool-schedule"),
+  metricoolOutput: document.getElementById("metricool-output"),
   toolStatus: document.getElementById("tool-status"),
   historySearch: document.getElementById("history-search"),
   historyAgent: document.getElementById("history-agent"),
@@ -811,6 +823,88 @@ async function generateImage() {
   }
 }
 
+
+async function searchJellykit() {
+  const query = els.jellykitQuery.value.trim();
+  if (!query) { setToolStatus("Type what tool you need first.", true); return; }
+  els.jellykitSearch.disabled = true;
+  setToolStatus("Searching JellyKit…", false);
+  try {
+    const response = await apiFetch("/api/jellykit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "JellyKit search failed.");
+    els.jellykitOutput.textContent = "";
+    if (!data.tools || data.tools.length === 0) {
+      els.jellykitOutput.appendChild(el("p", "connector-hint", "No tools found. Try other words."));
+    } else {
+      const list = el("ul", "feed-list");
+      data.tools.forEach((tool) => {
+        const li = document.createElement("li");
+        li.appendChild(tool.url ? safeLink(tool.url, tool.name) : el("span", "", tool.name));
+        if (tool.description) li.appendChild(el("p", "feed-summary", tool.description));
+        list.appendChild(li);
+      });
+      els.jellykitOutput.appendChild(list);
+    }
+    setToolStatus("JellyKit results ✓", false);
+  } catch (err) {
+    setToolStatus(err.message, true);
+  } finally {
+    els.jellykitSearch.disabled = false;
+  }
+}
+
+async function metricoolAction(action) {
+  const buttons = [els.metricoolBrands, els.metricoolPosts, els.metricoolSchedule];
+  const payload = { action };
+  if (action === "schedule") {
+    payload.text = els.metricoolText.value.trim();
+    payload.dateTime = els.metricoolDatetime.value;
+    payload.timezone = (Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Algiers");
+    payload.networks = [els.metricoolNetwork.value];
+    payload.autoPublish = els.metricoolAutopublish.checked;
+    payload.confirm = els.metricoolConfirm.checked;
+    if (!payload.text) { setToolStatus("Write the post text first.", true); return; }
+    if (!payload.dateTime) { setToolStatus("Choose a date and time first.", true); return; }
+    if (payload.autoPublish && !payload.confirm) {
+      setToolStatus("Tick the confirm box to auto-publish, or untick auto-publish to save a draft.", true);
+      return;
+    }
+  }
+  buttons.forEach((b) => { b.disabled = true; });
+  setToolStatus("Talking to Metricool…", false);
+  try {
+    const response = await apiFetch("/api/metricool", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Metricool request failed.");
+    els.metricoolOutput.textContent = "";
+    const lines = [];
+    if (action === "brands") {
+      lines.push(...(data.brands.length ? data.brands.map((b) => `• ${b.name}${b.id ? ` (${b.id})` : ""}`) : ["No brands found."]));
+    } else if (action === "posts") {
+      lines.push(...(data.posts.length
+        ? data.posts.map((p) => `• ${p.date || ""} ${p.autoPublish ? "[auto-publish]" : "[draft]"} ${p.text}`)
+        : ["No scheduled posts found."]));
+    } else {
+      lines.push(data.autoPublish ? "Scheduled — Metricool will auto-publish it ✓" : "Saved as draft in Metricool ✓");
+    }
+    els.metricoolOutput.appendChild(el("pre", "tool-pre", lines.join("\n")));
+    setToolStatus("Metricool done ✓", false);
+  } catch (err) {
+    setToolStatus(err.message, true);
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Wire up events
 // ---------------------------------------------------------------------------
@@ -854,6 +948,11 @@ els.closeResult.addEventListener("click", () => {
 els.githubFetch.addEventListener("click", fetchGithub);
 els.rssFetch.addEventListener("click", fetchRss);
 els.imageGenerate.addEventListener("click", generateImage);
+els.jellykitSearch.addEventListener("click", searchJellykit);
+els.jellykitQuery.addEventListener("keydown", (event) => { if (event.key === "Enter") searchJellykit(); });
+els.metricoolBrands.addEventListener("click", () => metricoolAction("brands"));
+els.metricoolPosts.addEventListener("click", () => metricoolAction("posts"));
+els.metricoolSchedule.addEventListener("click", () => metricoolAction("schedule"));
 
 [els.historySearch, els.historyAgent, els.historyStatus].forEach((control) => {
   control.addEventListener("input", renderHistory);

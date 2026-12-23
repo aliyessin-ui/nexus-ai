@@ -89,3 +89,20 @@ never post API keys, tokens, or personal data.
 ## License
 
 MIT — see `LICENSE`.
+
+
+## JellyKit, Metricool and OpenClaw connectors
+
+- **JellyKit** (no key): search free browser tools from the Tools section.
+  Nexus talks server-side to the fixed JellyKit MCP endpoint
+  (`https://jellykit.net/api/mcp`); only the search words are sent.
+- **Metricool** (optional): list brands and scheduled posts, and schedule
+  a post (draft by default; auto-publish needs the confirm box ticked).
+  Requires a Metricool **Advanced/Custom** plan for API access and the
+  server variables `METRICOOL_TOKEN`, `METRICOOL_USER_ID`,
+  `METRICOOL_BLOG_ID`. The token stays on the server.
+- **OpenClaw** (optional AI provider): run your own OpenClaw gateway,
+  enable its OpenAI-compatible HTTP API, and set `OPENCLAW_BASE_URL`
+  (for example `http://127.0.0.1:18789/v1`), `OPENCLAW_TOKEN` and
+  optionally `OPENCLAW_MODEL`. It then appears in the provider picker.
+  The gateway URL is operator-configured only; visitors cannot supply it.

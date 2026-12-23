@@ -301,6 +301,16 @@ const PROVIDER_DEFS = [
     hint: "Run Ollama locally and set OLLAMA_MODEL (for example llama3.1). No key, no cloud cost.",
   },
   {
+    id: "openclaw",
+    label: "OpenClaw",
+    keyEnv: "OPENCLAW_TOKEN",
+    modelEnv: "OPENCLAW_MODEL",
+    baseEnv: "OPENCLAW_BASE_URL",
+    defaultBase: "http://127.0.0.1:18789/v1",
+    defaultModel: "openclaw",
+    hint: "Self-hosted OpenClaw gateway: set OPENCLAW_BASE_URL (its /v1 endpoint) and OPENCLAW_TOKEN. Operator-configured only; no BYOK.",
+  },
+  {
     id: "custom",
     label: "Custom (AI_*)",
     keyEnv: "AI_API_KEY",
@@ -312,12 +322,40 @@ const PROVIDER_DEFS = [
   },
 ];
 
+function isLoopbackHost(hostname) {
+  const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  return host === "localhost" || host.endsWith(".localhost") || host === "::1" ||
+    /^127(?:\.\d{1,3}){3}$/.test(host);
+}
+
+function isSafeOpenClawUrl(value) {
+  // Operator-configured self-hosted gateway only (never browser-supplied):
+  // https anywhere, or http to loopback/private LAN addresses.
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return false;
+    if (url.protocol === "https:") return true;
+    if (url.protocol !== "http:") return false;
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return isLoopbackHost(host) || host.endsWith(".local") ||
+      /^10\./.test(host) || /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+  } catch {
+    return false;
+  }
+}
+
 function resolveProvider(def) {
-  const apiKey = def.keyEnv ? env(def.keyEnv) : "";
+  const apiKey = def.id === "openclaw"
+    ? env("OPENCLAW_TOKEN") || env("OPENCLAW_API_KEY")
+    : def.keyEnv ? env(def.keyEnv) : "";
   const baseUrl = cleanBaseUrl(env(def.baseEnv) || def.defaultBase);
   const defaultModel = env(def.modelEnv) || def.defaultModel;
   let configured;
-  if (def.id === "ollama") {
+  if (def.id === "openclaw") {
+    // Explicit opt-in only: the operator must point at their gateway.
+    configured = Boolean(env("OPENCLAW_BASE_URL")) && isSafeOpenClawUrl(baseUrl);
+  } else if (def.id === "ollama") {
     // Explicit opt-in only: a model name means the operator runs Ollama.
     configured = Boolean(env("OLLAMA_MODEL")) && isValidHttpUrl(baseUrl);
   } else {
@@ -430,6 +468,16 @@ function getConnectorStatus() {
         configured: true,
         envVars: [],
         hint: "Paste a public feed URL in the tools section. Private/local addresses are blocked.",
+      },
+      {
+        id: "jellykit",
+        label: "JellyKit",
+        configured: true,
+      },
+      {
+        id: "metricool",
+        label: "Metricool",
+        configured: metricoolConfigured(),
       },
       {
         id: "image",
@@ -923,7 +971,7 @@ async function handleChat(req, res) {
   if (byokKey) {
     const requestedId = typeof body.provider === "string" && body.provider ? body.provider : "";
     const def = PROVIDER_DEFS.find((p) => p.id === requestedId);
-    if (!def || def.id === "ollama" || def.id === "custom") {
+    if (!def || def.id === "ollama" || def.id === "custom" || def.id === "openclaw") {
       sendJson(res, 400, { error: "BYOK is supported for Poe, OpenAI, OpenRouter, Groq, and DeepSeek. Choose one of those providers." });
       return;
     }
@@ -1576,6 +1624,274 @@ async function handleImage(req, res) {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// JellyKit (free MCP tool search) + Metricool (scheduled posts)
+// Fixed upstream hosts only; browser can never supply the URL or token.
+// ---------------------------------------------------------------------------
+
+function loopbackOverride(value) {
+  // Test/dev only: an explicit http loopback override for mock servers.
+  // Any non-loopback value is ignored, so production always uses the
+  // fixed https host below.
+  try {
+    const url = new URL(value || "");
+    if (url.protocol === "http:" && isLoopbackHost(url.hostname) && !url.username && !url.password) {
+      return cleanBaseUrl(url.toString());
+    }
+  } catch {}
+  return "";
+}
+
+function parseMcpPayload(text) {
+  const trimmed = String(text || "").trim();
+  if (!trimmed) return null;
+  try { return JSON.parse(trimmed); } catch {}
+  // Streamable HTTP may answer as SSE: take the last data: JSON frame.
+  let last = null;
+  for (const line of trimmed.split(/\r?\n/)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).trim();
+    if (!data || data === "[DONE]") continue;
+    try { last = JSON.parse(data); } catch {}
+  }
+  return last;
+}
+
+async function jellykitMcpCall(method, params, sessionId) {
+  const url = loopbackOverride(env("JELLYKIT_MCP_URL")) || "https://jellykit.net/api/mcp";
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+  };
+  if (sessionId) headers["Mcp-Session-Id"] = sessionId;
+  const isNotification = method.startsWith("notifications/");
+  const { status, ok, text, headers: resHeaders } = await fetchUpstream(url, {
+    method: "POST",
+    timeoutMs: SEARCH_TIMEOUT_MS,
+    maxBytes: 512 * 1024,
+    redirect: "manual",
+    headers,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      ...(isNotification ? {} : { id: 1 }),
+      method,
+      params: params || {},
+    }),
+  });
+  const newSession =
+    (resHeaders && typeof resHeaders.get === "function" && resHeaders.get("mcp-session-id")) || sessionId || "";
+  if (isNotification) return { payload: null, sessionId: newSession };
+  const payload = parseMcpPayload(text);
+  if (!ok || !payload || payload.error) {
+    throw httpError(502, `JellyKit MCP error (HTTP ${status}). Try again later.`);
+  }
+  return { payload, sessionId: newSession };
+}
+
+function collectJellykitTools(node, out, depth) {
+  if (!node || depth > 6 || out.length >= 20) return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectJellykitTools(item, out, depth + 1);
+    return;
+  }
+  if (typeof node !== "object") return;
+  const name = node.name || node.title || node.slug;
+  const rawUrl = node.url || node.href || node.link || "";
+  if (typeof name === "string" && name.trim()) {
+    let url = null;
+    try {
+      const parsed = new URL(String(rawUrl));
+      if (parsed.protocol === "https:" && parsed.hostname === "jellykit.net") url = parsed.toString();
+    } catch {}
+    out.push({
+      name: name.trim().slice(0, 120),
+      description: String(node.description || node.summary || "").replace(/\s+/g, " ").trim().slice(0, 300),
+      url,
+    });
+    if (out.length >= 20) return;
+  }
+  for (const value of Object.values(node)) collectJellykitTools(value, out, depth + 1);
+}
+
+async function handleJellykit(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "jellykit", 20, 60 * 1000)) return;
+  if (!requireFeature(req, res, "jellykit")) return;
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  const query = typeof body.query === "string" ? body.query.trim() : "";
+  if (!query || query.length > 200) {
+    sendJson(res, 400, { error: "Enter a short search (max 200 characters)." });
+    return;
+  }
+  try {
+    const init = await jellykitMcpCall("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "nexus-ai", version: VERSION },
+    }, "");
+    await jellykitMcpCall("notifications/initialized", {}, init.sessionId).catch(() => {});
+    const { payload } = await jellykitMcpCall("tools/call", {
+      name: "jellykit_search_tools",
+      arguments: { query },
+    }, init.sessionId);
+    const result = payload.result || {};
+    const tools = [];
+    collectJellykitTools(result.structuredContent || result, tools, 0);
+    if (tools.length === 0 && Array.isArray(result.content)) {
+      for (const part of result.content) {
+        if (part && typeof part.text === "string") {
+          try { collectJellykitTools(JSON.parse(part.text), tools, 0); } catch {}
+        }
+      }
+    }
+    sendJson(res, 200, { query, tools: tools.slice(0, 20) });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "JellyKit request failed." });
+  }
+}
+
+function metricoolConfig() {
+  return {
+    token: env("METRICOOL_TOKEN"),
+    userId: env("METRICOOL_USER_ID"),
+    blogId: env("METRICOOL_BLOG_ID"),
+    baseUrl: loopbackOverride(env("METRICOOL_BASE_URL")) || "https://app.metricool.com/api",
+  };
+}
+
+function metricoolConfigured() {
+  const c = metricoolConfig();
+  return Boolean(c.token && c.userId && c.blogId);
+}
+
+async function metricoolFetch(pathName, options = {}) {
+  const c = metricoolConfig();
+  const sep = pathName.includes("?") ? "&" : "?";
+  const url = `${c.baseUrl}${pathName}${sep}blogId=${encodeURIComponent(c.blogId)}&userId=${encodeURIComponent(c.userId)}`;
+  // Token travels in a header only; never logged, never returned.
+  const { status, ok, json } = await fetchUpstream(url, {
+    method: options.method || "GET",
+    timeoutMs: SEARCH_TIMEOUT_MS,
+    maxBytes: 512 * 1024,
+    redirect: "manual",
+    headers: { "Content-Type": "application/json", "X-Mc-Auth": c.token },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (!ok) {
+    const hint = status === 401 || status === 403
+      ? " Check the Metricool token and that the account is on an Advanced/Custom plan (API access)."
+      : "";
+    throw httpError(502, `Metricool error (HTTP ${status}).${hint}`);
+  }
+  return json;
+}
+
+const METRICOOL_NETWORKS = ["instagram", "facebook", "tiktok", "youtube", "linkedin", "twitter", "pinterest"];
+
+async function handleMetricool(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "metricool", 20, 60 * 1000)) return;
+  const actor = requireFeature(req, res, "metricool");
+  if (!actor) return;
+  if (actor.kind !== "user") {
+    sendJson(res, 401, { error: "Log in first to use Metricool." });
+    return;
+  }
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.message });
+    return;
+  }
+  if (!metricoolConfigured()) {
+    sendJson(res, 503, {
+      error: "Metricool is not configured on the server. The operator must set its token and ids (Advanced/Custom plan). Nothing was sent.",
+    });
+    return;
+  }
+  const action = body.action;
+  try {
+    if (action === "brands") {
+      const json = await metricoolFetch("/admin/simpleProfiles");
+      const list = Array.isArray(json) ? json : (json && (json.data || json.brands)) || [];
+      const brands = (Array.isArray(list) ? list : []).slice(0, 20).map((b) => ({
+        id: b && (b.id ?? b.blogId) != null ? String(b.id ?? b.blogId).slice(0, 40) : null,
+        name: String((b && (b.label || b.name || b.title)) || "Brand").slice(0, 120),
+      }));
+      sendJson(res, 200, { brands });
+      return;
+    }
+    if (action === "posts") {
+      const start = typeof body.start === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.start) ? body.start.slice(0, 19) : "";
+      const end = typeof body.end === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.end) ? body.end.slice(0, 19) : "";
+      const range = start && end ? `&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}` : "";
+      const json = await metricoolFetch(`/v2/scheduler/posts${range ? `?${range.slice(1)}` : ""}`);
+      const list = Array.isArray(json) ? json : (json && (json.data || json.posts)) || [];
+      const posts = (Array.isArray(list) ? list : []).slice(0, 20).map((p) => ({
+        id: p && p.id != null ? String(p.id).slice(0, 40) : null,
+        text: String((p && p.text) || "").slice(0, 300),
+        date: String((p && p.publicationDate && p.publicationDate.dateTime) || (p && p.date) || "").slice(0, 40),
+        autoPublish: Boolean(p && p.autoPublish),
+      }));
+      sendJson(res, 200, { posts });
+      return;
+    }
+    if (action === "schedule") {
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text || text.length > 2200) {
+        sendJson(res, 400, { error: "Post text is required (max 2200 characters)." });
+        return;
+      }
+      const dateTime = typeof body.dateTime === "string" ? body.dateTime.trim() : "";
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(dateTime)) {
+        sendJson(res, 400, { error: "Choose a date and time for the post." });
+        return;
+      }
+      const timezone = typeof body.timezone === "string" && /^[A-Za-z_+\-/]{1,60}$/.test(body.timezone.trim())
+        ? body.timezone.trim() : "Africa/Algiers";
+      const networks = (Array.isArray(body.networks) ? body.networks : [])
+        .filter((n) => METRICOOL_NETWORKS.includes(n)).slice(0, 4);
+      if (networks.length === 0) {
+        sendJson(res, 400, { error: "Choose at least one network." });
+        return;
+      }
+      const autoPublish = body.autoPublish === true;
+      if (autoPublish && body.confirm !== true) {
+        sendJson(res, 400, { error: "Confirmation required: tick the confirm box to auto-publish, or save as draft. Nothing was sent." });
+        return;
+      }
+      const json = await metricoolFetch("/v2/scheduler/posts", {
+        method: "POST",
+        body: {
+          text,
+          publicationDate: { dateTime: dateTime.length === 16 ? `${dateTime}:00` : dateTime, timezone },
+          providers: networks.map((network) => ({ network })),
+          autoPublish,
+          draft: !autoPublish,
+        },
+      });
+      sendJson(res, 200, {
+        ok: true,
+        scheduled: true,
+        autoPublish,
+        id: json && json.id != null ? String(json.id).slice(0, 40) : null,
+      });
+      return;
+    }
+    sendJson(res, 400, { error: "Invalid Metricool action. Choose brands, posts, or schedule." });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "Metricool request failed." });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -1611,6 +1927,8 @@ async function routeRequest(req, res) {
     "/api/webhook": handleWebhook,
     "/api/rss": handleRss,
     "/api/image": handleImage,
+    "/api/jellykit": handleJellykit,
+    "/api/metricool": handleMetricool,
   };
 
   if (urlPath === "/api/health" && req.method === "GET") {

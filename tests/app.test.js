@@ -65,7 +65,7 @@ async function main(){
   const saved2=fs.existsSync(path.join(tmp,"data-3412.json"))?fs.readFileSync(path.join(tmp,"data-3412.json"),"utf8"):"";ok(!saved2.includes("dummy-byok-secret"),"BYOK key not persisted");
   const user2=new Client(3412);await user2.req("/api/me");await user2.req("/api/auth/register",{method:"POST",body:{email:"b@example.com",password:"correct-horse-456"}});
   r=await user2.req("/api/chat",{method:"POST",body:{agent:"chat",prompt:"hello"}});ok(r.status===503&&/No AI provider/.test(r.json.error),"unconfigured provider honest 503");
-  r=await byok.req("/api/connectors");ok(r.status===200&&r.json.providers.length===7,"existing connectors endpoint/provider set");
+  r=await byok.req("/api/connectors");ok(r.status===200&&r.json.providers.length===8,"existing connectors endpoint/provider set");
   console.log(`\n${passed} assertions passed`);
  }finally{children.forEach(c=>c.kill());mock.close();fs.rmSync(tmp,{recursive:true,force:true});}
 }

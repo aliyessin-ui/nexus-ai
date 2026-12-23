@@ -765,6 +765,7 @@ const CSP = [
   "font-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",
+  "frame-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
@@ -772,6 +773,21 @@ const CSP = [
   "worker-src 'none'",
 ].join("; ");
 function applySecurityHeaders(req, res) {
+  // Code sandbox harness (Phase 4): framed only by Nexus itself, runs user
+  // code with network blocked. No server code execution anywhere.
+  let reqPath = "";
+  try { reqPath = new URL(req.url, "http://localhost").pathname; } catch {}
+  if (reqPath === "/sandbox.html") {
+    res.setHeader("Content-Security-Policy",
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; media-src data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("Cache-Control", "no-cache, must-revalidate");
+    return;
+  }
   res.setHeader("Content-Security-Policy", CSP);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");

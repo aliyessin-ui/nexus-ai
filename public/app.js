@@ -586,6 +586,13 @@ function renderResult(text) {
       copyBtn.addEventListener("click", () => copyText(codeEl.textContent, copyBtn));
       wrapper.appendChild(pre);
       wrapper.appendChild(copyBtn);
+      const codeLang = String(parts[i + 1] || "").toLowerCase();
+      if (["js", "javascript", "html", "xml"].includes(codeLang) && window.NexusOpenInCode) {
+        const openBtn = el("button", "code-copy", "Open in Code tool");
+        openBtn.type = "button";
+        openBtn.addEventListener("click", () => window.NexusOpenInCode(codeEl.textContent, codeLang));
+        wrapper.appendChild(openBtn);
+      }
       els.resultBody.appendChild(wrapper);
     }
   }
@@ -1441,4 +1448,94 @@ const NexusPhoneTools = {
       out.appendChild(p); status("Done — file stayed on your phone.");
     } catch(e){ status("Error: "+e.message); }
   });
+})();
+
+// Code runner + live preview (Phase 4): user code runs ONLY inside a
+// sandboxed iframe (sandbox="allow-scripts", opaque origin, no
+// same-origin access) loading /sandbox.html, whose CSP blocks network.
+// The parent validates postMessage source === that iframe's window.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $("code-input"); if (!input) return;
+  var modeEl = $("code-mode"), out = $("code-output"), wrap = $("code-frame-wrap");
+  var CODE_CAP = 50000, OUT_CAP = 20000, TIMEOUT_MS = 3000;
+  var frame = null, timer = null, outLen = 0, pending = null;
+  var EXAMPLES = {
+    hello: { mode: "js", code: "console.log('Hello from Nexus!');\nconsole.log('2 + 3 =', 2 + 3);" },
+    loop: { mode: "js", code: "for (let i = 1; i <= 5; i++) console.log(i, i * i);" },
+    page: { mode: "html", code: "<h1 style='color:#7c3aed'>Hello!</h1>\n<p>Edit me, then tap Run.</p>\n<button onclick=\"this.textContent='Clicked!'\">Tap me</button>" }
+  };
+  function appendOut(text) {
+    if (outLen >= OUT_CAP) return;
+    var t = String(text).slice(0, OUT_CAP - outLen);
+    outLen += t.length + 1;
+    out.textContent += t + "\n";
+    if (outLen >= OUT_CAP) out.textContent += "[output truncated]\n";
+  }
+  function stop(note) {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (frame) { frame.remove(); frame = null; }
+    pending = null;
+    if (note) appendOut(note);
+  }
+  window.addEventListener("message", function (e) {
+    if (!frame || e.source !== frame.contentWindow) return;
+    var d = e.data;
+    if (!d || d.nexusSandbox !== 1 || typeof d.kind !== "string") return;
+    if (d.kind === "ready") {
+      if (pending) { frame.contentWindow.postMessage(pending, "*"); pending = null; }
+      return;
+    }
+    if (d.kind === "done") {
+      if (modeEl.value === "js") { appendOut("[done]"); stop(); }
+      return;
+    }
+    appendOut((d.kind === "error" ? "Error: " : "") + String(d.text || "").slice(0, OUT_CAP));
+  });
+  function run() {
+    stop();
+    out.textContent = ""; outLen = 0;
+    var code = input.value.slice(0, CODE_CAP);
+    if (!code.trim()) { appendOut("Write some code first."); return; }
+    frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.className = "code-frame";
+    frame.title = "Nexus code sandbox preview";
+    frame.src = "/sandbox.html";
+    pending = { nexusSandboxRun: 1, mode: modeEl.value, code: code };
+    wrap.appendChild(frame);
+    if (modeEl.value === "js") {
+      timer = setTimeout(function () { stop("[stopped after 3s timeout]"); }, TIMEOUT_MS);
+    }
+  }
+  $("code-run").addEventListener("click", run);
+  $("code-stop").addEventListener("click", function () { stop("[stopped]"); });
+  document.querySelectorAll("[data-code-example]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var ex = EXAMPLES[b.getAttribute("data-code-example")];
+      if (!ex) return;
+      modeEl.value = ex.mode; input.value = ex.code; run();
+    });
+  });
+  $("code-copy").addEventListener("click", function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(input.value);
+  });
+  $("code-download").addEventListener("click", function () {
+    var html = modeEl.value === "html";
+    var blob = new Blob([input.value], { type: html ? "text/html" : "text/javascript" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = html ? "nexus-page.html" : "nexus-code.js";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  });
+  window.NexusOpenInCode = function (code, lang) {
+    modeEl.value = (lang === "html" || lang === "xml") ? "html" : "js";
+    input.value = String(code).slice(0, CODE_CAP);
+    var drawer = $("side-drawer"), toggle = $("drawer-toggle");
+    if (drawer && toggle && !drawer.classList.contains("open")) toggle.click();
+    var fold = $("code-tool").closest("details");
+    if (fold) fold.open = true;
+    $("code-tool").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 })();

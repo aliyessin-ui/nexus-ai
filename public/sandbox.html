@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus code sandbox</title>
+<style>body{font-family:system-ui,sans-serif;margin:12px;color:#111;background:#fff}</style>
+</head><body>
+<script>
+(function(){
+  "use strict";
+  var MAX = 20000, sent = 0;
+  function fmt(v){
+    try {
+      if (typeof v === "string") return v;
+      if (v instanceof Error) return v.name + ": " + v.message;
+      var s = JSON.stringify(v);
+      return s === undefined ? String(v) : s;
+    } catch(e){ try { return String(v); } catch(_){ return "[unprintable]"; } }
+  }
+  function send(kind, text){
+    if (sent >= MAX) return;
+    var t = String(text).slice(0, MAX - sent);
+    sent += t.length + 1;
+    parent.postMessage({ nexusSandbox: 1, kind: kind, text: t }, "*");
+  }
+  ["log","info","warn","error","debug"].forEach(function(k){
+    console[k] = function(){ send(k, Array.prototype.map.call(arguments, fmt).join(" ")); };
+  });
+  window.addEventListener("error", function(e){ send("error", e.message || "Error"); });
+  window.addEventListener("unhandledrejection", function(e){ send("error", fmt(e.reason)); });
+  window.addEventListener("message", function(e){
+    if (e.source !== parent) return;
+    var d = e.data;
+    if (!d || d.nexusSandboxRun !== 1 || typeof d.code !== "string") return;
+    if (d.mode === "html") {
+      document.open(); document.write(d.code.slice(0, 50000)); document.close();
+      send("done", "");
+      return;
+    }
+    try {
+      var fn = new Function(d.code.slice(0, 50000));
+      var r = fn();
+      if (r && typeof r.then === "function") {
+        r.then(function(v){ if (v !== undefined) send("log", fmt(v)); send("done",""); },
+               function(err){ send("error", fmt(err)); send("done",""); });
+      } else {
+        if (r !== undefined) send("log", fmt(r));
+        send("done", "");
+      }
+    } catch(err){ send("error", fmt(err)); send("done", ""); }
+  });
+  parent.postMessage({ nexusSandbox: 1, kind: "ready", text: "" }, "*");
+})();
+</script>
+</body></html>

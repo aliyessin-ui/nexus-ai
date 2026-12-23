@@ -718,3 +718,9 @@ body.drawer-open .composer{animation-play-state:paused !important}
 .telegram-bot-link{border:1px solid rgba(139,92,246,.35);border-radius:12px;padding:10px;background:rgba(18,19,54,.55)}
 .telegram-bot-link p{margin:0}
 .telegram-bot-link strong{font-size:1.4rem;letter-spacing:.2em}
+
+.code-tool textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+.code-output{background:rgba(5,5,26,.6);border:1px solid rgba(139,92,246,.35);border-radius:10px;padding:10px;min-height:44px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:.82rem;margin-top:12px}
+.code-output:empty{display:none}
+.code-frame-wrap{margin-top:12px}
+.code-frame{width:100%;height:320px;border:1px solid rgba(34,211,238,.4);border-radius:10px;background:#fff}

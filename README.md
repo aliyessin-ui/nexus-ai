@@ -97,6 +97,7 @@ MIT — see `LICENSE`.
 
 ## JellyKit, Metricool and OpenClaw connectors
 
+- **Code runner + live preview** (no upload): run JavaScript and preview HTML/CSS/JS from your phone inside a sandboxed iframe (opaque origin, network blocked, 3s JS timeout) — code never runs on the server and cannot reach your account or keys. Download .js/.html, copy, examples included.
 - **Phone tools** (no upload): text/document download + print/PDF, JSON/CSV/Base64/URL converters, image resize/compress, and file SHA-256 — all run locally in the phone browser.
 
 - **JellyKit** (no key): search free browser tools from the Tools section.

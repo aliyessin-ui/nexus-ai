@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss7" />
+  <link rel="stylesheet" href="/styles.css?v=oss8" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -260,6 +260,31 @@
         </div>
 
         
+        <div class="tool code-tool" id="code-tool">
+          <h3><span class="tool-icon" aria-hidden="true">&lt;/&gt;</span>Code · الكود</h3>
+          <p class="connector-hint">Runs only in a sandbox in your browser — no access to your Nexus account or keys, no network. الكود يخدم غير في هاتفك.</p>
+          <div class="tool-row">
+            <select id="code-mode" aria-label="Code mode">
+              <option value="js">JavaScript</option>
+              <option value="html">HTML / CSS / JS preview</option>
+            </select>
+            <button type="button" id="code-run" class="ghost-btn">Run · شغّل</button>
+          </div>
+          <label class="sr-only" for="code-input">Code</label>
+          <textarea id="code-input" dir="ltr" rows="8" maxlength="50000" spellcheck="false" placeholder="console.log('Hello from Nexus');"></textarea>
+          <div class="phone-btns">
+            <button type="button" class="ghost-btn" data-code-example="hello">Example: hello</button>
+            <button type="button" class="ghost-btn" data-code-example="loop">Example: loop</button>
+            <button type="button" class="ghost-btn" data-code-example="page">Example: web page</button>
+            <button type="button" class="ghost-btn" id="code-copy">Copy</button>
+            <button type="button" class="ghost-btn" id="code-download">Download file</button>
+            <button type="button" class="ghost-btn" id="code-stop">Stop</button>
+          </div>
+          <pre id="code-output" class="code-output" dir="ltr" aria-live="polite"></pre>
+          <div id="code-frame-wrap" class="code-frame-wrap"></div>
+          <p class="connector-hint">fetch/network is disabled inside the sandbox. Runs stop automatically after 3 seconds (JS) — preview stays until you tap Stop.</p>
+        </div>
+
         <div class="tool phone-tools">
           <h3><span class="tool-icon" aria-hidden="true">▤</span>Phone tools · أدوات الهاتف</h3>
           <p class="connector-hint">Files stay on your phone — nothing is uploaded. الملفات تبقى في هاتفك.</p>
@@ -396,6 +421,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss7"></script>
+  <script src="/app.js?v=oss8"></script>
 </body>
 </html>

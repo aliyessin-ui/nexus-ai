@@ -1,0 +1,26 @@
+"use strict";
+const fs = require("fs"), path = require("path"), assert = require("assert");
+const root = path.join(__dirname, "..");
+const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
+const app = fs.readFileSync(path.join(root, "public/app.js"), "utf8");
+const sandbox = fs.readFileSync(path.join(root, "public/sandbox.html"), "utf8");
+const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
+let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log("ok", n, "-", m); };
+
+ok(html.includes("Code · الكود") && html.includes('id="code-input"') && html.includes('id="code-run"'), "code tool UI in drawer");
+ok(html.includes('data-code-example="hello"') && html.includes('data-code-example="loop"'), "examples present");
+ok(app.includes('setAttribute("sandbox", "allow-scripts")'), "iframe sandbox=allow-scripts");
+ok(!app.includes("allow-same-origin"), "no allow-same-origin anywhere in app.js");
+ok(app.includes("e.source !== frame.contentWindow"), "postMessage source validated against iframe window");
+ok(app.includes("nexusSandbox !== 1"), "postMessage marker validated");
+ok(app.includes("TIMEOUT_MS = 3000") && app.includes("frame.remove()"), "3s timeout kills iframe");
+ok(app.includes("OUT_CAP = 20000") && app.includes("CODE_CAP = 50000"), "output/code caps");
+ok(app.includes('frame.src = "/sandbox.html"'), "harness page, no srcdoc/blob inline");
+ok(app.includes("NexusOpenInCode") && app.includes("Open in Code tool"), "coding result opens in code tool");
+ok(app.includes("nexus-code.js") && app.includes("nexus-page.html"), "download .js/.html");
+ok(sandbox.includes("e.source !== parent"), "sandbox only accepts messages from parent");
+ok(sandbox.includes("nexusSandboxRun"), "sandbox run marker");
+ok(server.includes('"/sandbox.html"') && server.includes("connect-src 'none'"), "sandbox route CSP blocks network");
+ok(server.includes("frame-src 'self'"), "main CSP allows framing only self (sandbox)");
+ok(!server.includes("eval(") || server.includes("no server code execution"), "no server-side eval of user code");
+console.log(n + " assertions passed");

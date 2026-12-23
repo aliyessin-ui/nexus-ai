@@ -49,7 +49,7 @@ async function main() {
     ok(html.includes(`id="${id}"`), "workflow UI id " + id);
   ok(html.includes("Workflows · الأتمتة"), "workflow drawer heading");
   ok(html.includes("{{input}}") && html.includes("{{previous}}"), "placeholder help in drawer");
-  ok(html.includes("/app.js?v=fennec1") && html.includes("/styles.css?v=fennec1"), "cache-bust fennec1");
+  ok(html.includes("/app.js?v=fennec2") && html.includes("/styles.css?v=fennec2"), "cache-bust fennec2");
   for (const t of ["content-post", "business-idea", "study-summary"])
     ok(html.includes(`data-workflow-template="${t}"`), "template button " + t);
   ok(app.includes('"Content post"') && app.includes('"Business idea"') && app.includes('"Study summary"'),

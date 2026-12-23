@@ -1,5 +1,12 @@
 # Changelog
 
+- Homepage defects fix (fennec2, local only, not pushed): fennec replaced
+  with a clean sitting cutout (edge flood-fill background removal, interior
+  holes filled, alpha=255 inside silhouette, verified on dark green with no
+  black patches); Arabic tagline fixed RTL as two lines
+  "ذكاؤك الاصطناعي... / قوة عملك."; bottom nav now opaque solid with extra
+  page bottom padding so content is not hidden behind it; hero line-height
+  raised to 1.12.
 - Fennec fix + full-page zellige (fennec1, local only, not pushed): fennec
   replaced with a transparent-background cutout from the preview light side
   (random-walker segmentation, feathered edges) so fur is natural tan/cream

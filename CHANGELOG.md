@@ -1,5 +1,12 @@
 # Changelog
 
+- Fennec fix + full-page zellige (fennec1, local only, not pushed): fennec
+  replaced with a transparent-background cutout from the preview light side
+  (random-walker segmentation, feathered edges) so fur is natural tan/cream
+  in both Dark and Light — no blend/invert/hue filters. Zellige pattern now
+  a fixed full-page layer behind everything in both themes, cards/drawer
+  slightly translucent so it shows through subtly.
+
 - Homepage exactly like preview (local only, exact1): flat emerald
   Dark `#0A2A1F` / Light `#EAF7EF`; geometric logo + Nexus AI (AI
   green), bell, circular zellige avatar (`drawer-toggle`, signed-in

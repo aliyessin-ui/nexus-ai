@@ -569,7 +569,7 @@ h1{font-size:clamp(2rem,8.6vw,2.9rem);line-height:1.08;margin:16px 0 10px;font-w
 .primary-link{padding:13px 22px;font-size:1rem;border-radius:14px}
 .hero-ghost{display:inline-flex;align-items:center;gap:7px;padding:12px 18px;border-radius:14px;border:1px solid rgba(170,210,190,.35);color:#eaf4ef;text-decoration:none;font-weight:650;background:rgba(26,58,42,.45)}
 .fennec-wrap{width:min(80vw,350px);height:min(92vw,400px);aspect-ratio:auto;margin:6px auto 2px;position:relative}
-.fennec-img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;mix-blend-mode:screen;
+.fennec-img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;mix-blend-mode:normal;
  -webkit-mask-image:radial-gradient(ellipse 72% 66% at 50% 44%,#000 42%,rgba(0,0,0,.55) 66%,transparent 86%);
  mask-image:radial-gradient(ellipse 72% 66% at 50% 44%,#000 42%,rgba(0,0,0,.55) 66%,transparent 86%)}
 .orbit{opacity:.5}
@@ -783,7 +783,7 @@ input,select,textarea{background:var(--ds-color-surface);color:var(--ds-color-te
 .workflow-result p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* Green-only: tint fennec artwork to Emerald night family */
-.fennec-img{filter:hue-rotate(68deg) saturate(.92) contrast(1.03) brightness(1.04) !important}
+.fennec-img{filter:none !important}
 ::selection{background:#4da277;color:#0d1f16}
 
 /* Voice Studio (Emerald night, flat) */
@@ -828,13 +828,13 @@ html[data-theme="light"] .code-frame,html[data-theme="light"] .result-body{backg
 html[data-theme="light"] .code-output,html[data-theme="light"] .tool-output,html[data-theme="light"] .tool-pre,
 html[data-theme="light"] .code-block{background:#173124;color:#eaf4ef}
 html[data-theme="light"] .fennec{filter:drop-shadow(0 0 14px rgba(63,133,98,.45))}
-html[data-theme="light"] .fennec-img{filter:hue-rotate(68deg) saturate(.92) brightness(1.05)}
+html[data-theme="light"] .fennec-img{filter:none !important}
 html[data-theme="light"] .text-gradient{background:linear-gradient(90deg,#31684c,#3f8562,#4da277);-webkit-background-clip:text;background-clip:text}
 html[data-theme="light"] .badge,html[data-theme="light"] .hero-chips span{background:#f4faf6;color:var(--text)}
 html[data-theme="light"] .ghost-btn,html[data-theme="light"] .hero-ghost,html[data-theme="light"] .secondary-link{background:#ffffff;color:var(--text)}
 html[data-theme="light"] .footer{color:var(--muted)}
 
-/* ===== exact1: homepage exactly like preview (flat emerald) =====
+/* ===== fennec1: homepage exactly like preview (flat emerald) =====
    Dark deep emerald #0A2A1F / Light mint #EAF7EF. No shadows,
    no blur, no gradients, no decorative animation on the homepage. */
 :root{
@@ -1032,3 +1032,26 @@ input,select,textarea{box-shadow:none}
   .theme-btn{font-size:.9rem;gap:6px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* ===== fennec1: natural tan cutout + full-page zellige =====
+   Fennec is a transparent-background cutout (no luminance alpha, so white
+   fur stays opaque tan/cream in Dark and Light). No blend/invert/hue. */
+.fennec,.fennec-img{mix-blend-mode:normal !important;filter:none !important;-webkit-mask-image:none !important;mask-image:none !important}
+.fennec-wrap{aspect-ratio:264/399}
+/* Zellige visible across the whole page, fixed behind everything */
+body::before{
+  content:"";display:block;position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%2322C173' stroke-linejoin='round'%3E%3Cpath d='M60 0 L120 60 L60 120 L0 60 Z' stroke-opacity='.5'/%3E%3Crect x='30' y='30' width='60' height='60' stroke-opacity='.6'/%3E%3Crect x='30' y='30' width='60' height='60' transform='rotate(45 60 60)' stroke-opacity='.6'/%3E%3Cpath d='M60 14 L72 48 L106 60 L72 72 L60 106 L48 72 L14 60 L48 48 Z' stroke-opacity='.55'/%3E%3Ccircle cx='60' cy='60' r='11' stroke-opacity='.55'/%3E%3C/g%3E%3C/svg%3E");
+  background-size:120px 120px;opacity:.16;
+}
+html[data-theme="light"] body::before{opacity:.20}
+.topbar.exact-topbar,.shell{position:relative;z-index:1}
+.bottom-nav{z-index:50}
+.topbar.exact-topbar{background:transparent}
+html[data-theme="light"] .topbar.exact-topbar{background:transparent}
+/* Cards slightly translucent so the pattern shows through subtly */
+.composer.exact-composer .task-card,.exact-task-card,.panel,.tool,.plan-card,.drawer-body .panel{
+  background:color-mix(in srgb,var(--exact-card) 88%,transparent);
+}
+.side-drawer{background:color-mix(in srgb,var(--exact-surface) 94%,transparent)}
+.bottom-nav{background:color-mix(in srgb,var(--exact-surface) 90%,transparent)}

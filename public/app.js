@@ -2351,7 +2351,7 @@ async function loadSchedules() {
   });
 })();
 
-/* exact1 homepage composer: Try the demo scroll, Cmd/Ctrl+K, +, attach,
+/* fennec1 homepage composer: Try the demo scroll, Cmd/Ctrl+K, +, attach,
    image and mic are all wired; the green send circle is Run agent (#run). */
 (function initExactComposer() {
   var prompt = document.getElementById("prompt");

@@ -18,8 +18,8 @@ ok(!/box-shadow:(?!none)/.test(dsBlock) && !dsBlock.includes("animation:") || ds
 ok(fs.existsSync(path.join(root, "DESIGN.md")), "DESIGN.md exists");
 
 // Emerald night retheme tokens
-ok(css.includes("--ds-color-primary:#14965e") && css.includes("--ds-color-bg:#0a2a1f") && css.includes("--ds-color-bg-2:#0e3527"), "exact1 emerald primary/bg tokens");
-ok(css.includes("--ds-color-text:#eaf7ef") && css.includes("--ds-color-muted:#a8d8bf") && css.includes("--ds-color-accent-2:#82bea0") && css.includes("--ds-color-on-primary:#ffffff"), "exact1 text/muted/accent/on-primary tokens");
+ok(css.includes("--ds-color-primary:#14965e") && css.includes("--ds-color-bg:#0a2a1f") && css.includes("--ds-color-bg-2:#0e3527"), "fennec1 emerald primary/bg tokens");
+ok(css.includes("--ds-color-text:#eaf7ef") && css.includes("--ds-color-muted:#a8d8bf") && css.includes("--ds-color-accent-2:#82bea0") && css.includes("--ds-color-on-primary:#ffffff"), "fennec1 text/muted/accent/on-primary tokens");
 ["#eaf4ef","#cde5d9","#aad2be","#82bea0","#4da277","#3f8562","#31684c","#234b37","#173124"].forEach(c =>
   ok(css.includes(c), "palette " + c));
 ok(!/#7c3aed|#22d3ee|#e879f9|#05051a|%238b5cf6|%2322d3ee|#007a3d|#85bfa2/i.test(css), "no purple/cyan/fuchsia/navy/old-green left in CSS");

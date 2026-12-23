@@ -1,5 +1,5 @@
 "use strict";
-/* exact1 homepage: preview layout, wiring, no plans/Polar/Instagram agent */
+/* fennec1 homepage: preview layout, wiring, no plans/Polar/Instagram agent */
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
@@ -7,7 +7,7 @@ const css = fs.readFileSync(path.join(root, "public/styles.css"), "utf8");
 const app = fs.readFileSync(path.join(root, "public/app.js"), "utf8");
 let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log("ok", n, "-", m); };
 
-ok(html.includes("?v=exact1") && !html.includes("?v=theme1"), "cache-bust exact1 only");
+ok(html.includes("?v=fennec1") && !html.includes("?v=theme1"), "cache-bust fennec1 only");
 ok(html.includes('class="brand-logo"') && html.includes('Nexus <span class="brand-ai">AI</span>'), "geometric logo + Nexus AI (AI green)");
 ok(html.includes('id="header-account"') && html.includes("bell-dot"), "bell in header");
 ok(html.indexOf('id="drawer-toggle"') < html.indexOf("avatar-zellige") && html.indexOf("avatar-zellige") < html.indexOf('id="header-avatar"'), "circular zellige avatar is drawer-toggle with signed-in initial slot");
@@ -38,8 +38,8 @@ ok(app.includes("initExactComposer") && app.includes("data-scroll-composer") && 
 ok(app.includes("SpeechRecognition") && app.includes("file.text()") && app.includes("createObjectURL"), "mic/attach/image wired");
 ok(app.includes('els.run.setAttribute("aria-label", "Run agent")'), "send icon restored after run");
 ok(css.includes("--exact-bg:#0a2a1f") && css.includes("--exact-bg:#eaf7ef"), "Dark #0A2A1F / Light #EAF7EF");
-const exactCss = css.split("exact1: homepage")[1] || "";
-ok(!/box-shadow:(?!none)/.test(exactCss) && !exactCss.includes("linear-gradient") && !exactCss.includes("backdrop-filter:blur"), "flat emerald: no shadow/gradient/blur in exact1");
+const exactCss = css.split("fennec1: homepage")[1] || "";
+ok(!/box-shadow:(?!none)/.test(exactCss) && !exactCss.includes("linear-gradient") && !exactCss.includes("backdrop-filter:blur"), "flat emerald: no shadow/gradient/blur in fennec1");
 ok(!/polar|plans-list|subscription/i.test(html), "no Polar/plans/subscriptions on homepage");
 ok(!/instagram-agent|\/ig-[a-z]/i.test(html + app), "no Instagram agent");
 console.log(n + " homepage assertions passed");

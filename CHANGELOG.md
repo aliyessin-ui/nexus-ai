@@ -66,3 +66,11 @@
 
 - Initial open-source release: four agents, phone-first dashboard,
   OpenAI-compatible provider proxy, local history.
+
+## Unreleased — Phase 7: scheduled tasks
+- Schedules · الجدولة drawer: daily/weekly prompt or workflow schedules with
+  timezone, run-now, pause/resume, edit/delete, and an in-app results inbox.
+- 60s server checker (single-instance, `SCHEDULE_CHECK_MS` override); runs
+  use the user's linked Telegram bot encrypted provider key, send results to
+  Telegram + inbox, skip with `needs-telegram` when no bot is linked, and
+  count against plan quota in hosted editions. Cache-bust bumped.

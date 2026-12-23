@@ -186,3 +186,16 @@ API key for a run come from the **Advanced** fields, exactly like a
 normal task, and the key is sent per run only — never stored. One-tap
 templates: **Content post** (Research → AI Chat → Automation),
 **Business idea**, and **Study summary**; edit any of them after adding.
+
+## Scheduled tasks · الجدولة
+
+Logged-in users can save up to 10 daily/weekly schedules (prompt or saved
+workflow, time + IANA timezone, e.g. `Africa/Algiers`) in the drawer under
+**Schedules · الجدولة**. A server checker runs every 60 seconds
+(single-instance only; `SCHEDULE_CHECK_MS` can override the interval) and
+runs due schedules once — missed runs never pile up. Runs use the user's
+connected Telegram bot stored encrypted provider key, so the bot must be
+connected and linked first; otherwise the run is skipped with status
+`needs-telegram` and nothing is charged. Results are sent to the linked
+Telegram chat and saved in the in-app inbox (last 20). Scheduled runs count
+against the plan quota like web runs (open-source edition: unlimited).

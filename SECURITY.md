@@ -231,3 +231,13 @@ Please do not include real API keys or personal data in a report.
   you trust, since that deployment's server holds it (encrypted) and
   relays your provider key to the provider base URL the operator
   configured, exactly like BYOK chat.
+
+## Scheduled tasks
+
+Schedules run server-side on a 60s checker (single-instance; running
+multiple instances could double-run). They use only the account owner's
+connected Telegram bot encrypted provider key — decrypted in memory per run,
+never logged or returned. Without a linked bot, runs are skipped
+(`needs-telegram`) with no provider call and no quota charge. Caps: 10
+schedules/account, prompt/input 2000 chars, inbox last 20 results, run-now
+rate-limited. Missed schedules run once, then jump to the next future slot.

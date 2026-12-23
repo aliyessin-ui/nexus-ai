@@ -741,7 +741,7 @@ async function loadAccount() {
     els.accountStatus.textContent = accountData.authenticated
       ? accountData.user.email : "";
     els.authBox.hidden = accountData.authenticated; els.authLogout.hidden = !accountData.authenticated;
-    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadTelegramBot(); loadWorkflows();
+    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadTelegramBot(); loadWorkflows(); loadSchedules();
   } catch { accountData = null; renderHeaderAccount(); renderTelegramBot(null); loadWorkflows(); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
 }
 async function authAction(path) {
@@ -1997,4 +1997,132 @@ var NexusDS = (function () {
   $("ds-download-css").addEventListener("click", function () { download("nexus-design-tokens.css", $("ds-export").value, "text/css"); });
   $("ds-download-json").addEventListener("click", function () { download("nexus-design-tokens.json", $("ds-preview").dataset.json || "{}", "application/json"); });
   render();
+})();
+
+// Schedules (Phase 7): CRUD + inbox via /api/schedules.
+let schedulesData = [], scheduleInboxData = [], scheduleEditingId = null, scheduleTelegramReady = false;
+function scheduleLoggedIn() { return Boolean(accountData && accountData.authenticated); }
+function scheduleStatus(t) { const n = document.getElementById("schedule-status"); if (n) n.textContent = t; }
+function scheduleWhen(iso) { try { return new Date(iso).toLocaleString(); } catch { return iso || ""; } }
+async function schedulesApi(payload) {
+  const r = await apiFetch("/api/schedules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Schedules request failed.");
+  if (Array.isArray(data.schedules)) schedulesData = data.schedules;
+  if (Array.isArray(data.inbox)) scheduleInboxData = data.inbox;
+  scheduleTelegramReady = Boolean(data.telegramReady);
+  return data;
+}
+function renderSchedules() {
+  const list = document.getElementById("schedule-list");
+  const inbox = document.getElementById("schedule-inbox");
+  const wfSelect = document.getElementById("schedule-workflow");
+  if (!list || !inbox) return;
+  if (wfSelect && typeof workflows !== "undefined") {
+    const cur = wfSelect.value;
+    wfSelect.textContent = "";
+    const none = document.createElement("option"); none.value = ""; none.textContent = "— prompt above —"; wfSelect.appendChild(none);
+    workflows.forEach(w => { const o = document.createElement("option"); o.value = w.id; o.textContent = w.name; wfSelect.appendChild(o); });
+    wfSelect.value = cur;
+  }
+  list.textContent = ""; inbox.textContent = "";
+  if (!scheduleLoggedIn()) { scheduleStatus("Log in to use schedules — they belong to your account."); return; }
+  if (!schedulesData.length) list.appendChild(el("li", "memory-empty", "No schedules yet. Create one below."));
+  schedulesData.forEach(s => {
+    const item = el("li", "workflow-item");
+    item.appendChild(el("strong", "", (s.enabled ? "⏰ " : "⏸ ") + s.name));
+    item.appendChild(el("p", "", `${s.frequency} ${s.time} ${s.timezone} · next: ${scheduleWhen(s.nextRun)}${s.lastStatus ? " · last: " + s.lastStatus : ""}`));
+    item.appendChild(el("p", "", s.workflowId ? "Workflow run" : s.prompt));
+    const actions = el("div", "workflow-item-actions");
+    const run = el("button", "solid-btn", "Run now ▶"); run.type = "button";
+    run.addEventListener("click", async () => {
+      run.disabled = true; scheduleStatus("Running…");
+      try { const d = await schedulesApi({ action: "run-now", id: s.id }); scheduleStatus("Run " + d.status + " ✓"); }
+      catch (e) { scheduleStatus(e.message); }
+      renderSchedules();
+    });
+    const toggle = el("button", "ghost-btn", s.enabled ? "Pause" : "Resume"); toggle.type = "button";
+    toggle.addEventListener("click", async () => { try { await schedulesApi({ action: "toggle", id: s.id }); } catch (e) { scheduleStatus(e.message); } renderSchedules(); });
+    const edit = el("button", "ghost-btn", "Edit"); edit.type = "button";
+    edit.addEventListener("click", () => {
+      scheduleEditingId = s.id;
+      document.getElementById("schedule-name").value = s.name;
+      document.getElementById("schedule-prompt").value = s.prompt || "";
+      document.getElementById("schedule-workflow").value = s.workflowId || "";
+      document.getElementById("schedule-input").value = s.input || "";
+      document.getElementById("schedule-frequency").value = s.frequency;
+      document.getElementById("schedule-weekday").value = String(s.weekday);
+      document.getElementById("schedule-time").value = s.time;
+      document.getElementById("schedule-timezone").value = s.timezone;
+      document.getElementById("schedule-save").textContent = "Save changes";
+      document.getElementById("schedule-cancel-edit").hidden = false;
+      scheduleStatus(`Editing “${s.name}”.`);
+    });
+    const del = el("button", "ghost-btn", "Delete"); del.type = "button";
+    del.addEventListener("click", async () => { try { await schedulesApi({ action: "delete", id: s.id }); } catch (e) { scheduleStatus(e.message); } renderSchedules(); });
+    actions.append(run, toggle, edit, del);
+    item.appendChild(actions);
+    list.appendChild(item);
+  });
+  if (!scheduleInboxData.length) inbox.appendChild(el("li", "memory-empty", "No results yet."));
+  scheduleInboxData.forEach(x => {
+    const item = el("li", "workflow-item");
+    item.appendChild(el("strong", "", (x.read ? "" : "● ") + x.name + " · " + x.status));
+    item.appendChild(el("p", "", scheduleWhen(x.createdAt)));
+    const body = el("p", "", x.result); body.setAttribute("dir", "auto");
+    item.appendChild(body);
+    const actions = el("div", "workflow-item-actions");
+    if (!x.read) {
+      const read = el("button", "ghost-btn", "Mark read"); read.type = "button";
+      read.addEventListener("click", async () => { try { await schedulesApi({ action: "inbox-read", id: x.id }); } catch {} renderSchedules(); });
+      actions.appendChild(read);
+    }
+    const del = el("button", "ghost-btn", "Delete"); del.type = "button";
+    del.addEventListener("click", async () => { try { await schedulesApi({ action: "inbox-delete", id: x.id }); } catch {} renderSchedules(); });
+    actions.appendChild(del);
+    item.appendChild(actions);
+    inbox.appendChild(item);
+  });
+  scheduleStatus(`${schedulesData.length}/10 schedules · Telegram bot ${scheduleTelegramReady ? "linked ✓" : "not linked — runs will be skipped until you connect it below"}`);
+}
+async function loadSchedules() {
+  if (!scheduleLoggedIn()) { schedulesData = []; scheduleInboxData = []; renderSchedules(); return; }
+  try { await schedulesApi({ action: "list" }); } catch (e) { scheduleStatus(e.message); }
+  renderSchedules();
+}
+(function initSchedules() {
+  const save = document.getElementById("schedule-save");
+  if (!save) return;
+  const tz = document.getElementById("schedule-timezone");
+  try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Algiers"; } catch { tz.value = "Africa/Algiers"; }
+  document.getElementById("schedule-cancel-edit").addEventListener("click", () => {
+    scheduleEditingId = null; save.textContent = "Save schedule · احفظ";
+    document.getElementById("schedule-cancel-edit").hidden = true;
+  });
+  document.getElementById("schedule-inbox-clear").addEventListener("click", async () => {
+    try { await schedulesApi({ action: "inbox-clear" }); } catch (e) { scheduleStatus(e.message); }
+    renderSchedules();
+  });
+  save.addEventListener("click", async () => {
+    if (!scheduleLoggedIn()) { scheduleStatus("Log in first to save schedules."); return; }
+    const payload = {
+      name: document.getElementById("schedule-name").value.trim(),
+      prompt: document.getElementById("schedule-prompt").value.trim(),
+      workflowId: document.getElementById("schedule-workflow").value || null,
+      input: document.getElementById("schedule-input").value.trim(),
+      frequency: document.getElementById("schedule-frequency").value,
+      weekday: Number(document.getElementById("schedule-weekday").value),
+      time: document.getElementById("schedule-time").value,
+      timezone: tz.value.trim(),
+      enabled: true,
+    };
+    if (payload.workflowId) payload.prompt = "";
+    try {
+      await schedulesApi(scheduleEditingId ? { action: "update", id: scheduleEditingId, ...payload } : { action: "create", ...payload });
+      scheduleEditingId = null; save.textContent = "Save schedule · احفظ";
+      document.getElementById("schedule-cancel-edit").hidden = true;
+      scheduleStatus("Schedule saved ✓");
+    } catch (e) { scheduleStatus(e.message); }
+    renderSchedules();
+  });
 })();

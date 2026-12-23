@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus AI — Your AI. Your Digital Workforce.</title>
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
-  <link rel="stylesheet" href="/styles.css?v=oss10" />
+  <link rel="stylesheet" href="/styles.css?v=oss11" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%237c5cff'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -407,6 +407,44 @@
       </div>
     </details>
 
+    <details class="panel fold schedules-fold">
+      <summary><span class="fold-icon" aria-hidden="true">⏰</span>Schedules · الجدولة</summary>
+      <div class="fold-body">
+        <p class="memory-note">Daily or weekly tasks that run by themselves and send the result to your linked Telegram chat and the inbox below. <strong>Needs your Telegram bot connected and linked first</strong> (next section) — runs use your bot's provider key and count like web runs. Log in first, max 10 schedules.</p>
+        <p id="schedule-status" class="run-status" role="status" aria-live="polite">Log in to use schedules.</p>
+        <ul id="schedule-list" class="workflow-list"></ul>
+        <label class="field-label" for="schedule-name">Name</label>
+        <input type="text" id="schedule-name" maxlength="80" placeholder="e.g. Morning ideas" aria-label="Schedule name" />
+        <label class="field-label" for="schedule-prompt">Prompt (or pick a workflow below)</label>
+        <textarea id="schedule-prompt" maxlength="2000" rows="3" placeholder="e.g. Give me 3 content ideas for today, in Darija" aria-label="Schedule prompt"></textarea>
+        <label class="field-label" for="schedule-workflow">Workflow (optional, instead of prompt)</label>
+        <select id="schedule-workflow" aria-label="Schedule workflow"><option value="">— prompt above —</option></select>
+        <label class="field-label" for="schedule-input">Workflow input ({{input}})</label>
+        <input type="text" id="schedule-input" maxlength="2000" placeholder="Optional" aria-label="Schedule workflow input" />
+        <label class="field-label" for="schedule-frequency">Frequency</label>
+        <select id="schedule-frequency" aria-label="Schedule frequency">
+          <option value="daily">Daily · كل يوم</option>
+          <option value="weekly">Weekly · كل أسبوع</option>
+        </select>
+        <label class="field-label" for="schedule-weekday">Weekday (weekly only)</label>
+        <select id="schedule-weekday" aria-label="Schedule weekday">
+          <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+          <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option>
+        </select>
+        <label class="field-label" for="schedule-time">Time (24h)</label>
+        <input type="time" id="schedule-time" value="09:00" aria-label="Schedule time" />
+        <label class="field-label" for="schedule-timezone">Timezone</label>
+        <input type="text" id="schedule-timezone" placeholder="Africa/Algiers" aria-label="Schedule timezone" />
+        <div class="workflow-actions">
+          <button type="button" class="solid-btn" id="schedule-save">Save schedule · احفظ</button>
+          <button type="button" class="ghost-btn" id="schedule-cancel-edit" hidden>Cancel edit</button>
+        </div>
+        <h3 class="tool-subhead">Inbox · النتائج</h3>
+        <ul id="schedule-inbox" class="workflow-list"></ul>
+        <button type="button" class="ghost-btn" id="schedule-inbox-clear">Clear inbox</button>
+      </div>
+    </details>
+
     <details class="panel fold telegram-bot-fold" id="telegram-bot-panel">
       <summary><span class="fold-icon" aria-hidden="true">✈</span>Telegram bot</summary>
       <div class="fold-body">
@@ -477,6 +515,6 @@
   </aside>
 
 
-  <script src="/app.js?v=oss10"></script>
+  <script src="/app.js?v=oss11"></script>
 </body>
 </html>

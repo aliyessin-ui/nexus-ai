@@ -98,6 +98,10 @@
 
 ## Unreleased
 
+- `DATABASE.md`: persistence adapter interface and SQLite/Postgres migration path; health reports the active store adapter.
+
+- DNS-pinned fetch for user-supplied URLs (RSS, OpenClaw, VoiceStudio): connects only to validated public addresses, closing the DNS-rebinding gap; SSRF classification extracted to `lib/ssrf.js`.
+
 - TOTP MFA for accounts: authenticator setup/enable/disable in Account controls, encrypted secret at rest, one-time recovery codes, MFA code required at login when enabled.
 
 - Easy-task batch: frontend tools module split (`public/tools.js`), browser smoke test, and persistence extracted behind a store adapter (`lib/store.js`) ready for a future database backend.

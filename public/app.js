@@ -1067,7 +1067,7 @@ async function loadConnectors() {
     if (!response.ok) throw new Error("connectors unavailable");
     connectorsData = await response.json();
     renderConnectors();
-    populateEngineeringSkills();
+    if (typeof populateEngineeringSkills === "function") populateEngineeringSkills();
   } catch {
     return;
   }
@@ -1245,35 +1245,6 @@ function fillComposer(agent, text) {
 // Engineering Skills picker: fills the Coding composer with one of the
 // 27 built-in Matt Pocock skill commands (MIT). The server adds only the
 // selected skill's workflow to that request.
-function populateEngineeringSkills() {
-  const select = document.getElementById("engineering-skill");
-  const entry = connectorsData && (connectorsData.connectors || []).find((c) => c.id === "engineering-skills");
-  if (!select || !entry || !Array.isArray(entry.skills) || !entry.skills.length) return;
-  select.textContent = "";
-  for (const category of ["engineering", "productivity"]) {
-    const group = document.createElement("optgroup");
-    group.label = category === "engineering" ? "Engineering" : "Productivity";
-    entry.skills.filter((skill) => skill.category === category).forEach((skill) => {
-      const option = document.createElement("option");
-      option.value = skill.command;
-      option.textContent = skill.command;
-      option.title = skill.description || "";
-      group.appendChild(option);
-    });
-    select.appendChild(group);
-  }
-}
-(function initEngineeringSkills() {
-  const select = document.getElementById("engineering-skill");
-  const button = document.getElementById("engineering-skill-use");
-  if (!select || !button) return;
-  button.addEventListener("click", () => {
-    const command = select.value || "/ask-matt";
-    const closeBtn = document.getElementById("drawer-close");
-    if (closeBtn) closeBtn.click();
-    setTimeout(() => fillComposer("coding", command + " "), 60);
-  });
-})();
 
 
 
@@ -2502,39 +2473,3 @@ async function loadSchedules() {
   apply(pref());
 })();
 
-(function initAccountControls() {
-  const box = document.getElementById("account-controls");
-  if (!box) return;
-  const current = document.getElementById("account-current-password");
-  const next = document.getElementById("account-new-password");
-  async function accountAction(action, extra) {
-    els.authStatus.textContent = "Working…";
-    try {
-      const response = await apiFetch("/api/account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, password: current.value, newPassword: next.value, ...(extra || {}) }) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Account action failed.");
-      if (data.csrfToken) csrfToken = data.csrfToken;
-      current.value = ""; next.value = "";
-      if (action === "export") {
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = "nexus-ai-account-export.json";
-        link.click();
-        URL.revokeObjectURL(link.href);
-        els.authStatus.textContent = "Export downloaded ✓";
-      } else if (action === "delete") {
-        els.authStatus.textContent = "Account deleted.";
-        await loadAccount();
-      } else {
-        els.authStatus.textContent = data.message || "Done ✓";
-      }
-    } catch (err) { els.authStatus.textContent = err.message; }
-  }
-  document.getElementById("account-change-password").addEventListener("click", () => accountAction("change-password"));
-  document.getElementById("account-revoke-sessions").addEventListener("click", () => accountAction("revoke-sessions"));
-  document.getElementById("account-export").addEventListener("click", () => accountAction("export"));
-  document.getElementById("account-delete").addEventListener("click", () => {
-    if (window.confirm("Delete your Nexus AI account and its saved data? This cannot be undone.")) accountAction("delete");
-  });
-})();

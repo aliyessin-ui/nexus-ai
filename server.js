@@ -40,6 +40,7 @@ const crypto = require("node:crypto");
 const os = require("node:os");
 const zlib = require("node:zlib");
 const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
+const { createJsonStore } = require("./lib/store");
 
 const VERSION = "0.3.0";
 const PORT = Number(process.env.PORT) || 3000;
@@ -79,74 +80,12 @@ function isValidHttpUrl(value) {
 // ---------------------------------------------------------------------------
 const DATA_FILE = env("DATA_FILE") || (env("RAILWAY_VOLUME_MOUNT_PATH") ? path.join(env("RAILWAY_VOLUME_MOUNT_PATH"), "nexus-hosted.json") : path.join(__dirname, "data", "nexus-hosted.json"));
 const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "nexus-hosted.json");
-const BACKUP_DATA_FILE = `${DATA_FILE}.bak`;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TOKENS = 2000;
-let storeCache=null;
-let storeUsingFallback=false;
-function parseStore(raw){
-  const parsed=JSON.parse(raw);
-  if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("store is not an object");
-  return {schemaVersion:1,users:Array.isArray(parsed.users)?parsed.users:[],sessions:Array.isArray(parsed.sessions)?parsed.sessions:[],demoUsage:parsed.demoUsage&&typeof parsed.demoUsage==="object"&&!Array.isArray(parsed.demoUsage)?parsed.demoUsage:{}};
-}
-function quarantineCorruptStore(file){
-  try{
-    const stamp=new Date().toISOString().replace(/[:.]/g,"-");
-    const dest=`${file}.corrupt-${stamp}`;
-    if(!fs.existsSync(dest))fs.copyFileSync(file,dest);
-    console.error(`Store: corrupt file quarantined to ${dest}`);
-  }catch{}
-}
-function readStoreFile(file){
-  try{
-    const store=parseStore(fs.readFileSync(file,"utf8"));
-    return {store,mtimeMs:fs.statSync(file).mtimeMs};
-  }catch(err){
-    if(err&&err.code!=="ENOENT")quarantineCorruptStore(file);
-    return null;
-  }
-}
-function pruneStore(store){
-  const now=Date.now();
-  store.schemaVersion=1;
-  store.sessions=(store.sessions||[]).filter(x=>x&&x.expiresAt>now);
-  const cutoff=now-2*24*60*60*1000;
-  for(const day of Object.keys(store.demoUsage||{})){
-    const t=Date.parse(day);
-    if(!Number.isFinite(t)||t<cutoff)delete store.demoUsage[day];
-  }
-  return store;
-}
-function loadStore(){
-  if(storeCache) return storeCache;
-  // Prefer whichever valid file was written most recently. A corrupt file is
-  // quarantined (copied aside) before any later save can overwrite it.
-  const primary=readStoreFile(DATA_FILE);
-  const fallback=readStoreFile(FALLBACK_DATA_FILE);
-  const backup=readStoreFile(BACKUP_DATA_FILE);
-  const candidates=[primary&&{...primary,fallback:false},fallback&&{...fallback,fallback:true},backup&&{...backup,fallback:true}].filter(Boolean).sort((a,b)=>b.mtimeMs-a.mtimeMs);
-  if(candidates.length&&candidates[0].fallback){ storeCache=pruneStore(candidates[0].store); storeUsingFallback=true; console.error("Store: loaded fallback/backup store"); }
-  else storeCache=pruneStore(primary?primary.store:{schemaVersion:1,users:[],sessions:[],demoUsage:{}});
-  return storeCache;
-}
-function writeStoreFile(file,store){
-  try{parseStore(fs.readFileSync(file,"utf8"));fs.copyFileSync(file,`${file}.bak`);}catch{}
-  fs.mkdirSync(path.dirname(file),{recursive:true});
-  const tmp=`${file}.tmp-${process.pid}`; const fd=fs.openSync(tmp,"w",0o600); try{fs.writeFileSync(fd,JSON.stringify(store,null,2)); fs.fsyncSync(fd);}finally{fs.closeSync(fd);} fs.renameSync(tmp,file);
-}
-function saveStore(){
-  const store=loadStore();
-  try{ writeStoreFile(DATA_FILE,store); storeUsingFallback=false; }
-  catch(err){
-    console.error(`Store: primary save failed (${err.code||err.message}), falling back to ${FALLBACK_DATA_FILE}`);
-    writeStoreFile(FALLBACK_DATA_FILE,store); storeUsingFallback=true;
-  }
-}
-function storeStatus(){
-  let writable=false;
-  try{ fs.mkdirSync(path.dirname(DATA_FILE),{recursive:true}); fs.accessSync(path.dirname(DATA_FILE),fs.constants.W_OK); writable=true; }catch{}
-  return {writable,fallback:storeUsingFallback};
-}
+const storeAdapter = createJsonStore({ dataFile: DATA_FILE, fallbackFile: FALLBACK_DATA_FILE, extraArrayFields: [] });
+function loadStore() { return storeAdapter.load(); }
+function saveStore() { storeAdapter.save(); }
+function storeStatus() { return storeAdapter.status(); }
 function sha256(value){return crypto.createHash("sha256").update(String(value)).digest("hex");}
 function randomToken(bytes=32){return crypto.randomBytes(bytes).toString("base64url");}
 function timingSafeEqualText(a,b){const x=crypto.createHash("sha256").update(String(a)).digest();const y=crypto.createHash("sha256").update(String(b)).digest();return crypto.timingSafeEqual(x,y);}

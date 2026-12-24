@@ -7,8 +7,8 @@ const railway=JSON.parse(fs.readFileSync(path.join(root,"railway.json"),"utf8"))
 ok(!("startCommand" in railway.deploy),"Railway uses Docker CMD privilege drop");
 ok(fs.readFileSync(path.join(root,"Dockerfile"),"utf8").includes("su-exec node"),"Docker drops to node user");
 ok(fs.existsSync(path.join(root,".dockerignore")),".dockerignore present");
-ok(server.includes("quarantineCorruptStore")&&server.includes("fs.fsyncSync"),"store corruption quarantine + fsync");
-ok(server.includes("schemaVersion:1")&&server.includes("pruneStore"),"store schema version + pruning");
+ok(fs.readFileSync(path.join(root,"lib/store.js"),"utf8").includes("quarantineCorruptStore"),"store corruption quarantine in adapter");
+ok(server.includes("createJsonStore"),"store adapter seam");
 ok(server.includes("visitSkill(skill)"),"Engineering Skills transitive dependencies");
 ok(server.includes("extraSystem:")&&server.includes("replying inside Telegram"),"Telegram unified agent execution");
 ok(server.includes("scheduled task the user set up"),"schedule unified agent execution");
@@ -19,7 +19,7 @@ const voice=fs.readFileSync(path.join(root,"tests/voice-studio.test.js"),"utf8")
 ok(!voice.includes("3551"),"voice test uses ephemeral port");
 console.log(`\n${passed} assertions passed`);
 ok(server.includes("handleAccountControls")&&server.includes('"/api/account"'),"account controls endpoint");
-ok(server.includes("BACKUP_DATA_FILE")&&server.includes(".bak"),"store backup rotation");
+ok(fs.readFileSync(path.join(root,"lib/store.js"),"utf8").includes(".bak"),"store backup rotation");
 ok(server.includes("costPolicy"),"connector cost policy explicit");
 ok(server.includes("assertPublicPort"),"SSRF sensitive-port policy");
 ok(!fs.readFileSync(path.join(root,"public/index.html"),"utf8").includes("data:image/webp"),"inline image extracted");

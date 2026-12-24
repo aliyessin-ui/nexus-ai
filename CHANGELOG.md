@@ -98,6 +98,8 @@
 
 ## Unreleased
 
+- Email verification + password reset via Resend (`RESEND_API_KEY` + `EMAIL_FROM`); honestly disabled until configured, existing accounts unaffected.
+
 - `DATABASE.md`: persistence adapter interface and SQLite/Postgres migration path; health reports the active store adapter.
 
 - DNS-pinned fetch for user-supplied URLs (RSS, OpenClaw, VoiceStudio): connects only to validated public addresses, closing the DNS-rebinding gap; SSRF classification extracted to `lib/ssrf.js`.

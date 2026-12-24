@@ -78,3 +78,38 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
     if (window.confirm("Delete your Nexus AI account and its saved data? This cannot be undone.")) accountAction("delete");
   });
 })();
+
+(function initEmailLinks() {
+  const params = new URLSearchParams(location.search);
+  const verify = params.get("verify");
+  const reset = params.get("reset");
+  async function post(path, body) {
+    const response = await apiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { ok: response.ok, data: await response.json().catch(() => ({})) };
+  }
+  if (verify) {
+    post("/api/auth/verify-email", { token: verify }).then(({ ok, data }) => {
+      els.authStatus.textContent = data.message || data.error || (ok ? "Email verified." : "Verification failed.");
+      history.replaceState(null, "", location.pathname);
+    });
+  }
+  if (reset) {
+    const password = window.prompt("Enter your new password (at least 10 characters):");
+    if (password) {
+      post("/api/auth/password-reset", { token: reset, password }).then(({ data }) => {
+        els.authStatus.textContent = data.message || data.error || "Password reset failed.";
+        history.replaceState(null, "", location.pathname);
+      });
+    }
+  }
+  const resetBtn = document.getElementById("auth-reset-request");
+  if (resetBtn) resetBtn.addEventListener("click", async () => {
+    const { data } = await post("/api/auth/password-reset-request", { email: els.authEmail.value.trim() });
+    els.authStatus.textContent = data.message || data.error || "Done.";
+  });
+  const resendBtn = document.getElementById("auth-resend-verification");
+  if (resendBtn) resendBtn.addEventListener("click", async () => {
+    const { data } = await post("/api/auth/resend-verification", { email: els.authEmail.value.trim() });
+    els.authStatus.textContent = data.message || data.error || "Done.";
+  });
+})();

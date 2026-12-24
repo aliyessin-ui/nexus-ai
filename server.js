@@ -44,6 +44,7 @@ const { createJsonStore } = require("./lib/store");
 const { generateSecret: generateMfaSecret, verifyTotp, otpauthUrl } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
+const { emailConfigured, sendEmail } = require("./lib/email");
 
 const VERSION = "0.3.0";
 const PORT = Number(process.env.PORT) || 3000;
@@ -178,6 +179,71 @@ function passwordProblem(email,password){
   const lower=password.toLowerCase();const local=email.split("@")[0];
   return COMMON_PASSWORDS.has(lower)||lower===email||lower===local||/^(.)\1+$/.test(password);
 }
+
+function publicBaseUrl(req) {
+  const configured = env("PUBLIC_BASE_URL");
+  if (configured) return configured.replace(/\/+$/, "");
+  const host = req.headers.host || "localhost";
+  return `${isHttpsRequest(req) ? "https" : "http"}://${host}`;
+}
+async function sendAccountEmail(req, user, kind) {
+  const token = randomToken(32);
+  const field = kind === "verify" ? "emailVerify" : "passwordReset";
+  user[field] = { tokenHash: sha256(token), expiresAt: Date.now() + (kind === "verify" ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000) };
+  saveStore();
+  const link = `${publicBaseUrl(req)}/?${kind === "verify" ? "verify" : "reset"}=${encodeURIComponent(token)}`;
+  const subject = kind === "verify" ? "Verify your Nexus AI email" : "Reset your Nexus AI password";
+  const text = kind === "verify"
+    ? `Welcome to Nexus AI. Verify your email within 24 hours:\n${link}\n\nIf you did not create this account, ignore this email.`
+    : `Reset your Nexus AI password within 1 hour:\n${link}\n\nIf you did not request this, ignore this email. Your password stays unchanged.`;
+  return sendEmail(env, { to: user.email, subject, text });
+}
+async function handleVerifyEmail(req, res) {
+  if (!requireCsrf(req, res)) return;
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const token = String(body.token || "");
+  const store = loadStore();
+  const user = store.users.find((u) => u.emailVerify && u.emailVerify.tokenHash === sha256(token) && u.emailVerify.expiresAt > Date.now());
+  if (!user) { sendJson(res, 400, { error: "Verification link is invalid or expired. Log in and resend it." }); return; }
+  user.emailVerified = true;
+  delete user.emailVerify;
+  saveStore();
+  sendJson(res, 200, { ok: true, message: "Email verified. You can log in now." });
+}
+async function handleResendVerification(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!rateLimit(req, "email-resend", 5, 15 * 60 * 1000)) { sendRateLimited(res); return; }
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const email = String(body.email || "").trim().toLowerCase();
+  const user = loadStore().users.find((u) => u.email === email);
+  if (user && !user.emailVerified && emailConfigured(env)) await sendAccountEmail(req, user, "verify");
+  sendJson(res, 200, { ok: true, message: "If that account needs verification, a new link was sent." });
+}
+async function handlePasswordResetRequest(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!rateLimit(req, "password-reset", 5, 15 * 60 * 1000)) { sendRateLimited(res); return; }
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const email = String(body.email || "").trim().toLowerCase();
+  const user = loadStore().users.find((u) => u.email === email);
+  if (user && emailConfigured(env)) await sendAccountEmail(req, user, "reset");
+  sendJson(res, 200, { ok: true, message: "If that email has an account, a reset link was sent." });
+}
+async function handlePasswordReset(req, res) {
+  if (!requireCsrf(req, res)) return;
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const token = String(body.token || "");
+  const password = String(body.password || "");
+  if (password.length < 10 || password.length > 200) { sendJson(res, 400, { error: "Password must be at least 10 characters." }); return; }
+  const store = loadStore();
+  const user = store.users.find((u) => u.passwordReset && u.passwordReset.tokenHash === sha256(token) && u.passwordReset.expiresAt > Date.now());
+  if (!user) { sendJson(res, 400, { error: "Reset link is invalid or expired. Request a new one." }); return; }
+  user.passwordHash = hashPassword(password);
+  user.emailVerified = true;
+  delete user.passwordReset;
+  store.sessions = store.sessions.filter((x) => x.userId !== user.id);
+  saveStore();
+  sendJson(res, 200, { ok: true, message: "Password reset. Log in with your new password." });
+}
 async function handleRegister(req,res){
   if(!requireCsrf(req,res))return;
   if(!checkRate(req,res,"auth",10,15*60*1000))return;
@@ -190,8 +256,9 @@ async function handleRegister(req,res){
   const store=loadStore();
   if(store.users.some(u=>u.email===email)){sendJson(res,400,{error:"Could not create an account with those details. If you already have an account, log in instead."});return;}
   const user={id:crypto.randomUUID(),email,passwordHash,createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0},memory:{enabled:true,notes:[]},workflows:[],schedules:[],scheduleInbox:[]};
+  user.emailVerified = !emailConfigured(env);
   store.users.push(user);
-  try{ revokeCurrentSession(req);saveStore();createSession(req,res,user); }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
+  try{ revokeCurrentSession(req);saveStore(); if (emailConfigured(env)) { await sendAccountEmail(req, user, "verify"); } else { createSession(req,res,user); } }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
   const csrf=rotateCsrf(req,res);
   sendJson(res,201,{user:publicUser(user),csrfToken:csrf,quota:usageSnapshot(0,0)});
 }
@@ -207,6 +274,7 @@ async function handleLogin(req,res){
   if(!dummyPasswordHash)dummyPasswordHash=hashPassword(randomToken(24));
   const passwordOk=password.length<=200&&verifyPassword(password,user?user.passwordHash:dummyPasswordHash);
   if(!user||!passwordOk){sendJson(res,401,{error:"Invalid email or password."});return;}
+  if(emailConfigured(env)&&user.emailVerified===false){sendJson(res,403,{error:"Verify your email first. Check your inbox or resend the link.",code:"email_unverified"});return;}
   if(user.mfa&&user.mfa.enabled&&!verifyMfaCode(user,body.mfaCode)){sendJson(res,401,{error:"Enter the 6-digit code from your authenticator app.",code:"mfa_required"});return;}
   try{ revokeCurrentSession(req);createSession(req,res,user); }catch(err){ console.error("Login failed:",err.code||err.name); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
   const csrf=rotateCsrf(req,res);const actor=actorFor(req,res);
@@ -3414,6 +3482,8 @@ async function handleAccountControls(req, res) {
     const safe = JSON.parse(JSON.stringify(user));
     delete safe.passwordHash;
     delete safe.mfa;
+    delete safe.emailVerify;
+    delete safe.passwordReset;
     if (safe.telegramBot && typeof safe.telegramBot === "object") {
       for (const k of Object.keys(safe.telegramBot)) if (/enc|hash|token|key/i.test(k)) delete safe.telegramBot[k];
     }
@@ -3515,6 +3585,10 @@ async function routeRequest(req, res) {
     "/api/auth/login": handleLogin,
     "/api/auth/logout": handleLogout,
     "/api/account": handleAccountControls,
+    "/api/auth/verify-email": handleVerifyEmail,
+    "/api/auth/resend-verification": handleResendVerification,
+    "/api/auth/password-reset-request": handlePasswordResetRequest,
+    "/api/auth/password-reset": handlePasswordReset,
     "/api/chat": handleChat,
     "/api/memory": handleMemory,
     "/api/workflows": handleWorkflows,

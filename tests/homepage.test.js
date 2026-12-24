@@ -7,7 +7,7 @@ const css = fs.readFileSync(path.join(root, "public/styles.css"), "utf8");
 const app = fs.readFileSync(path.join(root, "public/app.js"), "utf8");
 let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log("ok", n, "-", m); };
 
-ok(html.includes("?v=fennec2") && !html.includes("?v=theme1"), "cache-bust fennec2 only");
+ok(html.includes("?v=skills1") && !html.includes("?v=theme1"), "cache-bust skills1 only");
 ok(html.includes('class="brand-logo"') && html.includes('Nexus <span class="brand-ai">AI</span>'), "geometric logo + Nexus AI (AI green)");
 ok(html.includes('id="header-account"') && html.includes("bell-dot"), "bell in header");
 ok(html.indexOf('id="drawer-toggle"') < html.indexOf("avatar-zellige") && html.indexOf("avatar-zellige") < html.indexOf('id="header-avatar"'), "circular zellige avatar is drawer-toggle with signed-in initial slot");

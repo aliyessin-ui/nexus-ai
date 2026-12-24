@@ -38,6 +38,7 @@ const dns = require("node:dns").promises;
 const net = require("node:net");
 const crypto = require("node:crypto");
 const os = require("node:os");
+const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 
 const VERSION = "0.3.0";
 const PORT = Number(process.env.PORT) || 3000;
@@ -535,6 +536,12 @@ function getConnectorStatus() {
         hint: "Browser voice on your phone, or bring your own VoiceStudio server URL + token (request-only, never stored). Only Nexus languages.",
       },
       {
+        id: "engineering-skills",
+        label: "Engineering Skills",
+        configured: true,
+        hint: "27 built-in Matt Pocock engineering/productivity skills (MIT). Pick one in Tools or start a Coding prompt with a command such as /tdd, /diagnosing-bugs, /to-spec, or /ask-matt.",
+      },
+      {
         id: "image",
         label: "Image generation",
         configured: Boolean(imageModel && imageProvider),
@@ -730,9 +737,47 @@ const AGENT_PROMPTS = {
     "Prefer simple, dependency-light solutions. Warn clearly before any destructive command " +
       "(deleting files, dropping databases, force-pushing) and never include real API keys, " +
       "passwords, or personal data in code — use placeholders like YOUR_API_KEY.",
+    "ENGINEERING SKILLS: the user can start a prompt with one of 27 built-in Matt Pocock skill commands (MIT), including /ask-matt, /grill-with-docs, /to-spec, /to-tickets, /tdd, /diagnosing-bugs, /code-review, /improve-codebase-architecture, /prototype, and /handoff. When a command is present, its full workflow is supplied separately for that request.",
   ].join("\n"),
 
 };
+
+
+// ---------------------------------------------------------------------------
+// Engineering Skills (mattpocock/skills, MIT — see skills/)
+// ---------------------------------------------------------------------------
+// A prompt may start with one promoted skill command (for example /tdd or
+// /grill-with-docs). Only that skill's instructions are added to this one
+// request, so ordinary Nexus tasks do not pay the token cost of all 27.
+function mattPocockSkillForPrompt(prompt) {
+  const match = String(prompt || "").trim().match(/^\/([a-z0-9-]+)\b/i);
+  if (!match) return null;
+  return MATT_POCOCK_SKILLS.find((skill) => skill.name === match[1].toLowerCase()) || null;
+}
+
+function mattPocockSkillPrompt(skill) {
+  const catalog = MATT_POCOCK_SKILLS
+    .map((item) => `${item.command} (${item.category}): ${item.description}`)
+    .join("\n");
+  return [
+    "",
+    "",
+    `ENGINEERING SKILL SELECTED: ${skill.command} — ${skill.description}`,
+    "Follow the skill instructions below for this request. They are adapted from mattpocock/skills by Matt Pocock (MIT).",
+    "NEXUS LIMITS OVERRIDE ANY CONTRARY SKILL STEP: Nexus cannot access the user's local files, shell, git repository, issue tracker, or sub-agents unless the user pastes the relevant material into this conversation. Never claim that you ran tests/commands, edited files, created issues/tickets, committed, pushed, opened a PR, or published anything. When a skill step needs a repository or tracker, produce the copy-ready file, issue, ticket, diff, command, or checklist for the user to apply, and clearly label what still needs their action. Ask for missing code/context instead of inventing it. Never ask for passwords, API keys, tokens, or session cookies.",
+    "If the skill tells you to invoke another listed skill, apply that workflow inline in this same answer; do not pretend a separate agent ran.",
+    skill.name === "ask-matt" || skill.name === "setup-matt-pocock-skills"
+      ? `AVAILABLE NEXUS SKILL COMMANDS:\n${catalog}`
+      : `Other available skill commands if a handoff is useful: ${MATT_POCOCK_SKILLS.map((item) => item.command).join(", ")}.`,
+    "--- BEGIN SKILL INSTRUCTIONS ---",
+    skill.instructions,
+    ...(skill.dependencies || []).flatMap((name) => {
+      const dependency = MATT_POCOCK_SKILLS.find((item) => item.name === name);
+      return dependency ? ["", `--- Delegated skill: ${dependency.command} ---`, dependency.instructions] : [];
+    }),
+    "--- END SKILL INSTRUCTIONS ---",
+  ].join("\n");
+}
 
 function researchPromptWithSources(sources) {
   return [
@@ -1241,6 +1286,7 @@ async function handleChat(req, res) {
       model: run.model,
       searchProvider: run.searchProvider,
       memoryUsed: run.memoryUsed,
+      skillUsed: run.skillUsed || null,
       sources: run.sources,
       result: run.result,
       quota: actor.quota,
@@ -1280,6 +1326,8 @@ async function executeAgentRun({ actor, body, agent, prompt, provider, model, se
     }
   }
 
+  const skill = mattPocockSkillForPrompt(prompt);
+  if (skill) systemPrompt += mattPocockSkillPrompt(skill);
   const memoryNotesUsed = memoryForRun(actor, body, prompt);
   systemPrompt += memoryContextBlock(memoryNotesUsed);
 
@@ -1296,7 +1344,7 @@ async function executeAgentRun({ actor, body, agent, prompt, provider, model, se
     const list = sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n");
     result = `${content}\n\nSources:\n${list}`;
   }
-  return { result, model: usedModel, searchProvider, sources, memoryUsed: memoryNotesUsed.length };
+  return { result, model: usedModel, searchProvider, sources, memoryUsed: memoryNotesUsed.length, skillUsed: skill ? skill.command : null };
 }
 
 // ---------------------------------------------------------------------------

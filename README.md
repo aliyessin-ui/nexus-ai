@@ -222,3 +222,20 @@ VoiceStudio itself is a separate heavy local app (AGPL-3.0; its default
 model weights are non-commercial) — Nexus copies none of its code and
 only talks to a server you run. Clone only your own voice, or a voice
 whose owner gave you permission.
+
+## Engineering Skills
+
+Drawer **Tools → Engineering Skills · مهارات البرمجة** includes the 27
+promoted skills from [mattpocock/skills](https://github.com/mattpocock/skills)
+by Matt Pocock (MIT; licence in `skills/LICENSE-MATT-POCOCK.txt`): 20
+engineering skills and 7 productivity skills. Pick one in Tools, or start a
+Coding prompt with its command — for example `/ask-matt`, `/grill-with-docs`,
+`/to-spec`, `/to-tickets`, `/tdd`, `/diagnosing-bugs`, `/code-review`,
+`/improve-codebase-architecture`, `/prototype`, or `/handoff`.
+
+Only the selected skill (plus any skill it delegates to) is added to that
+one AI request. Nexus still cannot access your local files, shell, git
+repository, or issue tracker, so steps that would edit files, run tests,
+create tickets, commit, or publish are returned as copy-ready files, diffs,
+commands, or checklists for you to apply. Paste the relevant code/context
+into the prompt when a skill needs it.

@@ -58,7 +58,7 @@ async function main() {
     "voice-server-health", "voice-server-speak", "voice-server-download", "voice-output"]) {
     ok(indexHtml.includes(`id="${id}"`), `voice UI #${id} present`);
   }
-  ok(indexHtml.includes("Voice Studio · الصوت") && indexHtml.includes("?v=fennec2"), "voice tool title + cache-bust fennec2");
+  ok(indexHtml.includes("Voice Studio · الصوت") && indexHtml.includes("?v=skills1"), "voice tool title + cache-bust skills1");
   ok(indexHtml.includes("Clone only your own voice"), "voice cloning consent note in UI");
   ok(appJs.includes("speechSynthesis") && appJs.includes("SpeechSynthesisUtterance"), "browser text-to-speech wired");
   ok(appJs.includes("webkitSpeechRecognition") && appJs.includes("not supported in this browser"), "dictation with honest unsupported message");

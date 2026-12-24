@@ -1042,7 +1042,7 @@ function updateProviderHint() {
 
 function renderConnectors() {
   if (!els.connectorsList || !connectorsData) return;
-  const short = { "GitHub (read-only)": "GitHub", "RSS / Atom reader": "RSS / Atom", "Image generation": "Image", "Custom (AI_*)": "Custom", "Ollama (local)": "Ollama" };
+  const short = { "GitHub (read-only)": "GitHub", "RSS / Atom reader": "RSS / Atom", "Image generation": "Image", "Custom (AI_*)": "Custom", "Ollama (local)": "Ollama", "Engineering Skills": "Skills" };
   const items = [
     ...(connectorsData.providers || []),
     ...(connectorsData.search || []),
@@ -1239,6 +1239,22 @@ function fillComposer(agent, text) {
   els.prompt.scrollIntoView({ behavior: "smooth", block: "center" });
   setStatus("Ready.", false);
 }
+
+// Engineering Skills picker: fills the Coding composer with one of the
+// 27 built-in Matt Pocock skill commands (MIT). The server adds only the
+// selected skill's workflow to that request.
+(function initEngineeringSkills() {
+  const select = document.getElementById("engineering-skill");
+  const button = document.getElementById("engineering-skill-use");
+  if (!select || !button) return;
+  button.addEventListener("click", () => {
+    const command = select.value || "/ask-matt";
+    const closeBtn = document.getElementById("drawer-close");
+    if (closeBtn) closeBtn.click();
+    setTimeout(() => fillComposer("coding", command + " "), 60);
+  });
+})();
+
 
 
 async function fetchGithub() {

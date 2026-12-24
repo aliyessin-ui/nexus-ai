@@ -1,5 +1,13 @@
 # Changelog
 
+- Engineering Skills: 27 promoted
+  mattpocock/skills workflows (20 engineering + 7 productivity, MIT with
+  licence/credit) added as slash commands and a Tools picker. Only the
+  selected skill and its delegated skills are injected per request; Nexus
+  limits override local-repo/shell/tracker steps, returning copy-ready
+  artifacts instead of claiming execution. New
+  tests/engineering-skills.test.js (18 assertions).
+
 - Homepage defects fix (fennec2, local only, not pushed): fennec replaced
   with a clean sitting cutout (edge flood-fill background removal, interior
   holes filled, alpha=255 inside silhouette, verified on dark green with no

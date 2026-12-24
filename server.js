@@ -41,6 +41,7 @@ const os = require("node:os");
 const zlib = require("node:zlib");
 const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 const { createJsonStore } = require("./lib/store");
+const { createSqliteStore } = require("./lib/sqlite-store");
 const { generateSecret: generateMfaSecret, verifyTotp, otpauthUrl } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
@@ -86,7 +87,9 @@ const DATA_FILE = env("DATA_FILE") || (env("RAILWAY_VOLUME_MOUNT_PATH") ? path.j
 const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "nexus-hosted.json");
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TOKENS = 2000;
-const storeAdapter = createJsonStore({ dataFile: DATA_FILE, fallbackFile: FALLBACK_DATA_FILE, extraArrayFields: [] });
+const storeAdapter = env("STORE_ADAPTER") === "sqlite"
+  ? createSqliteStore({ dataFile: DATA_FILE.replace(/\.json$/, ".db"), jsonFile: DATA_FILE })
+  : createJsonStore({ dataFile: DATA_FILE, fallbackFile: FALLBACK_DATA_FILE });
 function loadStore() { return storeAdapter.load(); }
 function saveStore() { storeAdapter.save(); }
 function storeStatus() { return storeAdapter.status(); }

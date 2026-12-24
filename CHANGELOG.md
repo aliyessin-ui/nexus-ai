@@ -98,7 +98,7 @@
 
 ## Unreleased
 
-- Architecture review fixes: Railway now uses the Docker privilege-drop CMD; corrupt store files are quarantined with fsync/pruning/schema version; Engineering Skills expand transitive dependencies and work in Telegram/schedules; due schedules are claimed before spending; static assets use gzip/ETag; graceful shutdown; .dockerignore and CI added; tests use isolated env and ephemeral ports.
+- Architecture review fixes: Railway now uses the Docker privilege-drop CMD; corrupt store files are quarantined with fsync/pruning/schema version; Engineering Skills expand transitive dependencies and work in Telegram/schedules; due schedules are claimed before spending; static assets use gzip/ETag; graceful shutdown; .dockerignore added (CI workflow still needs manual GitHub upload: the integration cannot publish workflow files); tests use isolated env and ephemeral ports.
 
 - Security hardening: strict CSP and security headers on every response
   (HSTS over HTTPS/production), CSRF on register/login and the GitHub

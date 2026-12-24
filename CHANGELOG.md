@@ -98,6 +98,8 @@
 
 ## Unreleased
 
+- Legal identity/support contact via `OPERATOR_NAME`/`OPERATOR_COUNTRY`/`SUPPORT_EMAIL` env, templated into legal pages.
+
 - SQLite store adapter (`STORE_ADAPTER=sqlite`, Node 22, WAL, JSON migration on first boot); JSON remains default.
 
 - Email verification + password reset via Resend (`RESEND_API_KEY` + `EMAIL_FROM`); honestly disabled until configured, existing accounts unaffected.

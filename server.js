@@ -3613,7 +3613,7 @@ async function routeRequest(req, res) {
       aiConfigured: Boolean(active),
       provider: active ? active.id : null,
       model: active ? active.defaultModel : null,
-      store: storeStatus(),
+      store: storeStatus(), emailConfigured: emailConfigured(env),
     });
     return;
   }

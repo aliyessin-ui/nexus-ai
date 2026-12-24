@@ -22,7 +22,7 @@ async function main(){
  const mockPort=await listen(mock);const mockBase=`http://127.0.0.1:${mockPort}`;
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"nexus-hosted-"));
  const children=[];
- async function start(port,env){const child=spawn(process.execPath,["server.js"],{cwd:path.join(__dirname,".."),env:{...process.env,PORT:String(port),DATA_FILE:path.join(tmp,`data-${port}.json`),SESSION_SECRET:"test-session-secret",...env},stdio:["ignore","pipe","pipe"]});children.push(child);await waitHealth(port);return child;}
+ async function start(port,env){const child=spawn(process.execPath,["server.js"],{cwd:path.join(__dirname,".."),env:{PATH: process.env.PATH || "", NODE_ENV: "test",PORT:String(port),DATA_FILE:path.join(tmp,`data-${port}.json`),SESSION_SECRET:"test-session-secret",...env},stdio:["ignore","pipe","pipe"]});children.push(child);await waitHealth(port);return child;}
  try{
   await start(3411,{DEMO_OPERATOR_FUNDED:"true",AI_API_KEY:"dummy-operator",AI_BASE_URL:mockBase+"/v1",AI_MODEL:"mock-model",TAVILY_API_KEY:"dummy-search",TAVILY_BASE_URL:mockBase,GITHUB_API_BASE_URL:mockBase,TELEGRAM_BOT_TOKEN:"dummy-bot",TELEGRAM_CHAT_ID:"123",TELEGRAM_API_BASE_URL:mockBase,WEBHOOK_URL:mockBase+"/hook",IMAGE_MODEL:"mock-image",RSS_ALLOW_PRIVATE:"true"});
   const demo=new Client(3411);

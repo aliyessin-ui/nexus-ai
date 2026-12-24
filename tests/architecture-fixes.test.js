@@ -1,0 +1,20 @@
+"use strict";
+const fs=require("node:fs"),path=require("node:path");
+let passed=0;function ok(c,n){if(!c)throw new Error("FAIL: "+n);passed++;console.log(`ok ${passed} - ${n}`);}
+const root=path.join(__dirname,"..");
+const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
+const railway=JSON.parse(fs.readFileSync(path.join(root,"railway.json"),"utf8"));
+ok(!("startCommand" in railway.deploy),"Railway uses Docker CMD privilege drop");
+ok(fs.readFileSync(path.join(root,"Dockerfile"),"utf8").includes("su-exec node"),"Docker drops to node user");
+ok(fs.existsSync(path.join(root,".dockerignore")),".dockerignore present");
+ok(server.includes("quarantineCorruptStore")&&server.includes("fs.fsyncSync"),"store corruption quarantine + fsync");
+ok(server.includes("schemaVersion:1")&&server.includes("pruneStore"),"store schema version + pruning");
+ok(server.includes("visitSkill(skill)"),"Engineering Skills transitive dependencies");
+ok(server.includes("mattPocockSkillForPrompt(text) ? mattPocockSkillPrompt"),"Telegram skill injection");
+ok(server.includes("mattPocockSkillForPrompt(prompt) ? mattPocockSkillPrompt"),"schedule skill injection");
+ok(server.includes("Claim the slot before spending"),"schedule claim before spend");
+ok(server.includes("zlib.gzipSync")&&server.includes("if-none-match"),"static gzip + ETag");
+ok(server.includes('process.on("SIGTERM"'),"graceful shutdown");
+const voice=fs.readFileSync(path.join(root,"tests/voice-studio.test.js"),"utf8");
+ok(!voice.includes("3551"),"voice test uses ephemeral port");
+console.log(`\n${passed} assertions passed`);

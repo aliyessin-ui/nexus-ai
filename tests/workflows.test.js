@@ -85,7 +85,7 @@ async function main() {
   const port = 3471;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), DATA_FILE: dataFile, SESSION_SECRET: "test-session-secret",
+    env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: dataFile, SESSION_SECRET: "test-session-secret",
       DEMO_OPERATOR_FUNDED: "false",
       AI_API_KEY: "dummy-operator", AI_BASE_URL: `http://127.0.0.1:${mockPort}/v1`, AI_MODEL: "mock-model",
       POE_BASE_URL: `http://127.0.0.1:${mockPort}/v1` },

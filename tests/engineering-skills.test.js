@@ -31,7 +31,7 @@ async function main() {
   const port = 3421;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
-    env: { ...process.env, PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), SESSION_SECRET: "test-session-secret", DEMO_OPERATOR_FUNDED: "true", DEMO_DAILY_LIMIT: "20", AI_API_KEY: "dummy-operator", AI_BASE_URL: `http://127.0.0.1:${mockPort}/v1`, AI_MODEL: "mock-model" },
+    env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), SESSION_SECRET: "test-session-secret", DEMO_OPERATOR_FUNDED: "true", DEMO_DAILY_LIMIT: "20", AI_API_KEY: "dummy-operator", AI_BASE_URL: `http://127.0.0.1:${mockPort}/v1`, AI_MODEL: "mock-model" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   try {

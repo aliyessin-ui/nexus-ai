@@ -65,7 +65,7 @@ async function main() {
   async function start(port, env) {
     const child = spawn(process.execPath, ["server.js"], {
       cwd: path.join(__dirname, ".."),
-      env: { ...process.env, PORT: String(port), DATA_FILE: path.join(tmp, `data-${port}.json`), SESSION_SECRET: "test-session-secret", ...env },
+      env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, `data-${port}.json`), SESSION_SECRET: "test-session-secret", ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     children.push(child); await waitHealth(port); return child;

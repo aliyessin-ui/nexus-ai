@@ -102,7 +102,7 @@ async function main() {
   async function start(port, env, file) {
     const child = spawn(process.execPath, ["server.js"], {
       cwd: root,
-      env: { ...process.env, PORT: String(port), DATA_FILE: file || path.join(tmp, `data-${port}.json`), ...env },
+      env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: file || path.join(tmp, `data-${port}.json`), ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     children.push(child); await waitHealth(port); return child;

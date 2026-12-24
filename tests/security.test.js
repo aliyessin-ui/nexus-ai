@@ -8,7 +8,7 @@ class Client{constructor(port){this.base=`http://127.0.0.1:${port}`;this.cookies
 function rawGet(port,p){return new Promise((resolve,reject)=>{const req=http.request({host:"127.0.0.1",port,path:p,method:"GET"},res=>{let b="";res.on("data",c=>b+=c);res.on("end",()=>resolve({status:res.statusCode,text:b}));});req.on("error",reject);req.end();});}
 async function main(){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"nexus-sec-"));const port=3431;
- const child=spawn(process.execPath,["server.js"],{cwd:path.join(__dirname,".."),env:{...process.env,PORT:String(port),DATA_FILE:path.join(tmp,"data.json"),SESSION_SECRET:"test-session-secret",NODE_ENV:"production",TRUST_PROXY:"true",AI_API_KEY:"dummy-operator-secret"},stdio:["ignore","pipe","pipe"]});
+ const child=spawn(process.execPath,["server.js"],{cwd:path.join(__dirname,".."),env:{PATH: process.env.PATH || "", NODE_ENV: "test",PORT:String(port),DATA_FILE:path.join(tmp,"data.json"),SESSION_SECRET:"test-session-secret",NODE_ENV:"production",TRUST_PROXY:"true",AI_API_KEY:"dummy-operator-secret"},stdio:["ignore","pipe","pipe"]});
  try{
   await waitHealth(port);
   const c=new Client(port);

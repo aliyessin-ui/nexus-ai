@@ -38,6 +38,7 @@ const dns = require("node:dns").promises;
 const net = require("node:net");
 const crypto = require("node:crypto");
 const os = require("node:os");
+const zlib = require("node:zlib");
 const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 
 const VERSION = "0.3.0";
@@ -84,22 +85,50 @@ let storeCache=null;
 let storeUsingFallback=false;
 function parseStore(raw){
   const parsed=JSON.parse(raw);
-  return {users:Array.isArray(parsed.users)?parsed.users:[],sessions:Array.isArray(parsed.sessions)?parsed.sessions:[],demoUsage:parsed.demoUsage&&typeof parsed.demoUsage==="object"?parsed.demoUsage:{}};
+  if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("store is not an object");
+  return {schemaVersion:1,users:Array.isArray(parsed.users)?parsed.users:[],sessions:Array.isArray(parsed.sessions)?parsed.sessions:[],demoUsage:parsed.demoUsage&&typeof parsed.demoUsage==="object"&&!Array.isArray(parsed.demoUsage)?parsed.demoUsage:{}};
+}
+function quarantineCorruptStore(file){
+  try{
+    const stamp=new Date().toISOString().replace(/[:.]/g,"-");
+    const dest=`${file}.corrupt-${stamp}`;
+    if(!fs.existsSync(dest))fs.copyFileSync(file,dest);
+    console.error(`Store: corrupt file quarantined to ${dest}`);
+  }catch{}
+}
+function readStoreFile(file){
+  try{
+    const store=parseStore(fs.readFileSync(file,"utf8"));
+    return {store,mtimeMs:fs.statSync(file).mtimeMs};
+  }catch(err){
+    if(err&&err.code!=="ENOENT")quarantineCorruptStore(file);
+    return null;
+  }
+}
+function pruneStore(store){
+  const now=Date.now();
+  store.schemaVersion=1;
+  store.sessions=(store.sessions||[]).filter(x=>x&&x.expiresAt>now);
+  const cutoff=now-2*24*60*60*1000;
+  for(const day of Object.keys(store.demoUsage||{})){
+    const t=Date.parse(day);
+    if(!Number.isFinite(t)||t<cutoff)delete store.demoUsage[day];
+  }
+  return store;
 }
 function loadStore(){
   if(storeCache) return storeCache;
-  // Prefer whichever file was written most recently: if the primary volume
-  // became unwritable, newer accounts live in the fallback file.
-  let primary=null,fallback=null,primaryMtime=0,fallbackMtime=0;
-  try{ primary=parseStore(fs.readFileSync(DATA_FILE,"utf8")); primaryMtime=fs.statSync(DATA_FILE).mtimeMs; }catch{}
-  try{ fallback=parseStore(fs.readFileSync(FALLBACK_DATA_FILE,"utf8")); fallbackMtime=fs.statSync(FALLBACK_DATA_FILE).mtimeMs; }catch{}
-  if(fallback&&(!primary||fallbackMtime>primaryMtime)){ storeCache=fallback; storeUsingFallback=true; console.error(`Store: loaded fallback ${FALLBACK_DATA_FILE}`); }
-  else storeCache=primary||{users:[],sessions:[],demoUsage:{}};
+  // Prefer whichever valid file was written most recently. A corrupt file is
+  // quarantined (copied aside) before any later save can overwrite it.
+  const primary=readStoreFile(DATA_FILE);
+  const fallback=readStoreFile(FALLBACK_DATA_FILE);
+  if(fallback&&(!primary||fallback.mtimeMs>primary.mtimeMs)){ storeCache=pruneStore(fallback.store); storeUsingFallback=true; console.error(`Store: loaded fallback ${FALLBACK_DATA_FILE}`); }
+  else storeCache=pruneStore(primary?primary.store:{schemaVersion:1,users:[],sessions:[],demoUsage:{}});
   return storeCache;
 }
 function writeStoreFile(file,store){
   fs.mkdirSync(path.dirname(file),{recursive:true});
-  const tmp=`${file}.tmp-${process.pid}`; fs.writeFileSync(tmp,JSON.stringify(store,null,2),{mode:0o600}); fs.renameSync(tmp,file);
+  const tmp=`${file}.tmp-${process.pid}`; const fd=fs.openSync(tmp,"w",0o600); try{fs.writeFileSync(fd,JSON.stringify(store,null,2)); fs.fsyncSync(fd);}finally{fs.closeSync(fd);} fs.renameSync(tmp,file);
 }
 function saveStore(){
   const store=loadStore();
@@ -759,6 +788,19 @@ function mattPocockSkillPrompt(skill) {
   const catalog = MATT_POCOCK_SKILLS
     .map((item) => `${item.command} (${item.category}): ${item.description}`)
     .join("\n");
+  const delegated = [];
+  const seenSkills = new Set([skill.name]);
+  const visitSkill = (item) => {
+    for (const name of item.dependencies || []) {
+      if (seenSkills.has(name)) continue;
+      const dependency = MATT_POCOCK_SKILLS.find((candidate) => candidate.name === name);
+      if (!dependency) continue;
+      seenSkills.add(name);
+      delegated.push(dependency);
+      visitSkill(dependency);
+    }
+  };
+  visitSkill(skill);
   return [
     "",
     "",
@@ -771,10 +813,7 @@ function mattPocockSkillPrompt(skill) {
       : `Other available skill commands if a handoff is useful: ${MATT_POCOCK_SKILLS.map((item) => item.command).join(", ")}.`,
     "--- BEGIN SKILL INSTRUCTIONS ---",
     skill.instructions,
-    ...(skill.dependencies || []).flatMap((name) => {
-      const dependency = MATT_POCOCK_SKILLS.find((item) => item.name === name);
-      return dependency ? ["", `--- Delegated skill: ${dependency.command} ---`, dependency.instructions] : [];
-    }),
+    ...delegated.flatMap((dependency) => ["", `--- Delegated skill: ${dependency.command} ---`, dependency.instructions]),
     "--- END SKILL INSTRUCTIONS ---",
   ].join("\n");
 }
@@ -900,13 +939,28 @@ function serveStatic(req, res, urlPath) {
         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
         res.end("Not found");
         return;
-      }
-      res.writeHead(200, {
+      }      const etag = `"${crypto.createHash("sha256").update(data).digest("hex").slice(0, 32)}"`;
+      const headers = {
         "Content-Type": type,
-        // Always revalidate UI assets so design fixes reach phones immediately.
-        "Cache-Control": "no-cache",
-      });
-      res.end(req.method === "HEAD" ? undefined : data);
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-cache, must-revalidate",
+        ETag: etag,
+        Vary: "Accept-Encoding",
+      };
+      if (String(req.headers["if-none-match"] || "").split(",").map((x) => x.trim()).includes(etag)) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+      let body = data;
+      if (data.length > 1024 && /^(text\/|application\/(javascript|json)|image\/svg\+xml)/.test(type) && /gzip/.test(String(req.headers["accept-encoding"] || ""))) {
+        body = zlib.gzipSync(data, { level: 6 });
+        headers["Content-Encoding"] = "gzip";
+      }
+      headers["Content-Length"] = body.length;
+      res.writeHead(200, headers);
+      res.end(req.method === "HEAD" ? undefined : body);
     });
   });
 }
@@ -2945,8 +2999,8 @@ async function handleTelegramWebhook(req, res, botId) {
     try { await telegramSendText(botToken, chatId, replyText); } catch {}
   };
 
-  const commandMatch = text.match(/^\/([a-z]+)(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]*))?$/i);
-  if (commandMatch) {
+  const commandMatch = text.match(/^\/([a-z-]+)(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]*))?$/i);
+  if (commandMatch && !mattPocockSkillForPrompt(text)) {
     const command = commandMatch[1].toLowerCase();
     const mention = commandMatch[2] || "";
     const arg = (commandMatch[3] || "").trim();
@@ -3062,6 +3116,7 @@ async function handleTelegramWebhook(req, res, botId) {
   const systemPrompt =
     AGENT_PROMPTS.chat +
     "\nYou are replying inside Telegram. Keep the answer clear and readable as plain text." +
+    (mattPocockSkillForPrompt(text) ? mattPocockSkillPrompt(mattPocockSkillForPrompt(text)) : "") +
     memoryContextBlock(memoryNotes);
 
   const actor = { kind: "user", user: owner, quota: usageSnapshot(0, 0) };
@@ -3231,12 +3286,6 @@ function scheduleSafeBaseUrl(value) {
   catch { return false; }
 }
 function scheduleActor(user) {
-  // Hosted copies have plans/quotas; the open-source copy is unlimited.
-  if (typeof planForUser === "function") {
-    const plan = planForUser(user);
-    const usage = usageFor(user);
-    return { kind: "user", user, plan, quota: quotaSnapshot(plan, usage.dayCount, usage.monthCount) };
-  }
   const usage = usageFor(user);
   return { kind: "user", user, plan: { id: "self-hosted", label: "Self-hosted", maxPromptChars: SCHEDULE_MAX_PROMPT, maxTokens: 1500, features: { search: true } }, quota: usageSnapshot(usage.dayCount, usage.monthCount) };
 }
@@ -3300,6 +3349,7 @@ async function runSchedule(user, scheduleInput, now = new Date()) {
       const systemPrompt = AGENT_PROMPTS[step.agent] +
         "\nThis is a scheduled task the user set up in Nexus AI. Deliver the result directly, clear and not overly long; plain text is best (it may be sent to Telegram)." +
         (schedule.workflowId ? SCHEDULE_WORKFLOW_GUARD : "") +
+        (mattPocockSkillForPrompt(prompt) ? mattPocockSkillPrompt(mattPocockSkillForPrompt(prompt)) : "") +
         memoryContextBlock(memoryNotes);
       const { content } = await callAiProvider(provider, model, systemPrompt, prompt, actor.plan.maxTokens || 1500);
       outputs.push(content);
@@ -3329,8 +3379,12 @@ async function checkDueSchedules(now = new Date()) {
         if (!schedule.enabled) continue;
         if (!schedule.nextRun) { schedule.nextRun = computeNextRun(schedule, now).toISOString(); saveStore(); continue; }
         if (Date.parse(schedule.nextRun) <= now.getTime()) {
-          // One run only, however long the server was down: runSchedule
-          // recomputes nextRun into the future, so no catch-up storm.
+          // Claim the slot before spending: advance nextRun and persist first,
+          // so a crash mid-run cannot duplicate the same scheduled spend.
+          schedule.nextRun = computeNextRun(schedule, now).toISOString();
+          schedule.lastStatus = "running";
+          schedule.updatedAt = now.toISOString();
+          saveStore();
           try { await runSchedule(user, schedule, now); }
           catch (err) { console.error("Scheduled run failed:", err && err.message); }
         }
@@ -3522,14 +3576,20 @@ async function routeRequest(req, res) {
   serveStatic(req, res, urlPath);
 }
 
-process.on("unhandledRejection", (err) => { console.error("Unhandled rejection (kept alive):", err && (err.code || err.name)); });
-process.on("uncaughtException", (err) => { console.error("Uncaught exception (kept alive):", err && (err.code || err.name)); });
-server.headersTimeout = 15_000;
-server.requestTimeout = 120_000;
-server.keepAliveTimeout = 5_000;
-server.maxHeadersCount = 100;
-
-startScheduleChecker();
+const scheduleTimer = startScheduleChecker();
+let shuttingDown = false;
+function shutdown(code = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearInterval(scheduleTimer);
+  const force = setTimeout(() => process.exit(code), 10000);
+  if (force.unref) force.unref();
+  server.close(() => process.exit(code));
+}
+process.on("SIGTERM", () => shutdown(0));
+process.on("SIGINT", () => shutdown(0));
+process.on("unhandledRejection", (err) => { console.error("Unhandled rejection:", err); shutdown(1); });
+process.on("uncaughtException", (err) => { console.error("Uncaught exception:", err); shutdown(1); });
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Nexus AI v${VERSION} running on 0.0.0.0:${PORT}`);
   const active = defaultProvider(getProviders());

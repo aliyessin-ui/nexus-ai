@@ -87,11 +87,14 @@ async function main() {
   const mockPort = await listen(mock);
   const mockBase = `http://127.0.0.1:${mockPort}`;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-voice-"));
+  const voicePortServer = http.createServer();
+  const voicePort = await listen(voicePortServer);
+  await new Promise((r) => voicePortServer.close(r));
   const dataFile = path.join(tmp, "data.json");
   const child = spawn(process.execPath, ["server.js"], {
     cwd: root,
     env: {
-      ...process.env, PORT: "3551", DATA_FILE: dataFile,
+      PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(voicePort), DATA_FILE: dataFile,
       SESSION_SECRET: "test-session-secret-voice-studio-123456",
       VOICESTUDIO_ALLOW_LOCAL: "true", // lets the BYOK mock server be http loopback
     },
@@ -101,8 +104,8 @@ async function main() {
   child.stdout.on("data", (c) => (serverLog += c));
   child.stderr.on("data", (c) => (serverLog += c));
   try {
-    await waitHealth(3551);
-    const c = new Client(3551);
+    await waitHealth(voicePort);
+    const c = new Client(voicePort);
     let r = await c.req("/api/me");
     ok(r.status === 200 && c.csrf, "csrf issued");
 
@@ -115,7 +118,7 @@ async function main() {
     ok(chip && chip.configured === true && chip.byok === true, "Voice Studio BYOK connector chip");
 
     // CSRF required
-    const bare = new Client(3551);
+    const bare = new Client(voicePort);
     r = await bare.req("/api/voicestudio", { method: "POST", body: { action: "health", baseUrl: mockBase, language: "ar" } });
     ok(r.status === 403, "voicestudio requires CSRF");
 

@@ -37,7 +37,7 @@ class Client {
 async function main() {
   const root = path.join(__dirname, "..");
   const railway = JSON.parse(fs.readFileSync(path.join(root, "railway.json"), "utf8"));
-  ok(railway.build.builder === "DOCKERFILE" && railway.deploy.healthcheckPath === "/api/health" && railway.deploy.startCommand === "node server.js", "railway.json Dockerfile + healthcheck");
+  ok(railway.build.builder === "DOCKERFILE" && railway.deploy.healthcheckPath === "/api/health" && !("startCommand" in railway.deploy), "railway.json Dockerfile + healthcheck");
   const serverSrc = fs.readFileSync(path.join(root, "server.js"), "utf8");
   ok(serverSrc.includes('server.listen(PORT, "0.0.0.0"'), "binds 0.0.0.0:$PORT");
   ok(serverSrc.includes("RAILWAY_VOLUME_MOUNT_PATH"), "DATA_FILE can use Railway Volume mount");
@@ -49,7 +49,7 @@ async function main() {
   const child = spawn(process.execPath, ["server.js"], {
     cwd: root,
     env: {
-      ...process.env, PORT: String(port), DATA_FILE: path.join(tmp, "data.json"),
+      PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"),
       SESSION_SECRET: "test-session-secret", NODE_ENV: "production", COOKIE_SECURE: "true", TRUST_PROXY: "true",
     },
     stdio: ["ignore", "pipe", "pipe"],

@@ -89,7 +89,7 @@ async function main() {
   const port = 3493;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), NODE_ENV: "production",
+    env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), NODE_ENV: "production",
       SESSION_SECRET: "test-session-secret-that-is-at-least-32-chars",
       PUBLIC_BASE_URL: "https://nexus.example.test",
       TELEGRAM_API_BASE_URL: `http://127.0.0.1:${mockPort}`,

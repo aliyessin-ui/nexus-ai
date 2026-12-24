@@ -43,7 +43,7 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
   async function accountAction(action, extra) {
     els.authStatus.textContent = "Working…";
     try {
-      const response = await apiFetch("/api/account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, password: current.value, newPassword: next.value, ...(extra || {}) }) });
+      const response = await apiFetch("/api/account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, password: current.value, newPassword: next.value, code: (document.getElementById("account-mfa-code") || {}).value || "", ...(extra || {}) }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Account action failed.");
       if (data.csrfToken) csrfToken = data.csrfToken;
@@ -59,6 +59,10 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
       } else if (action === "delete") {
         els.authStatus.textContent = "Account deleted.";
         await loadAccount();
+      } else if (data.secret) {
+        els.authStatus.textContent = `${data.message} Secret: ${data.secret}`;
+      } else if (data.recoveryCodes) {
+        els.authStatus.textContent = `${data.message} ${data.recoveryCodes.join(" ")}`;
       } else {
         els.authStatus.textContent = data.message || "Done ✓";
       }
@@ -67,6 +71,9 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
   document.getElementById("account-change-password").addEventListener("click", () => accountAction("change-password"));
   document.getElementById("account-revoke-sessions").addEventListener("click", () => accountAction("revoke-sessions"));
   document.getElementById("account-export").addEventListener("click", () => accountAction("export"));
+  document.getElementById("account-mfa-setup").addEventListener("click", () => accountAction("mfa-setup"));
+  document.getElementById("account-mfa-enable").addEventListener("click", () => accountAction("mfa-enable"));
+  document.getElementById("account-mfa-disable").addEventListener("click", () => accountAction("mfa-disable"));
   document.getElementById("account-delete").addEventListener("click", () => {
     if (window.confirm("Delete your Nexus AI account and its saved data? This cannot be undone.")) accountAction("delete");
   });

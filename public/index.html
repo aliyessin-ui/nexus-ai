@@ -186,6 +186,7 @@
       <div id="auth-box" class="auth-box">
         <input type="email" id="auth-email" placeholder="Email" autocomplete="email" aria-label="Email" />
         <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password" aria-label="Password" />
+        <input type="text" id="auth-mfa-code" placeholder="MFA code (if enabled)" autocomplete="one-time-code" inputmode="numeric" aria-label="MFA code" />
         <p class="auth-hint">At least 10 characters</p>
         <button type="button" id="auth-register" class="solid-btn">Create account</button>
         <button type="button" id="auth-login" class="ghost-btn">Log in</button>
@@ -197,6 +198,10 @@
         <button type="button" id="account-change-password" class="ghost-btn">Change password</button>
         <button type="button" id="account-revoke-sessions" class="ghost-btn">Sign out other sessions</button>
         <button type="button" id="account-export" class="ghost-btn">Export my data</button>
+        <input type="text" id="account-mfa-code" placeholder="MFA code" autocomplete="one-time-code" inputmode="numeric" aria-label="MFA code" />
+        <button type="button" id="account-mfa-setup" class="ghost-btn">Set up MFA</button>
+        <button type="button" id="account-mfa-enable" class="ghost-btn">Enable MFA with code</button>
+        <button type="button" id="account-mfa-disable" class="ghost-btn">Disable MFA</button>
         <button type="button" id="account-delete" class="ghost-btn">Delete account</button>
       </div>
       <p id="auth-status" class="run-status" role="status" aria-live="polite"></p>

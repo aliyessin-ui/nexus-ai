@@ -41,6 +41,7 @@ const os = require("node:os");
 const zlib = require("node:zlib");
 const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 const { createJsonStore } = require("./lib/store");
+const { generateSecret: generateMfaSecret, verifyTotp, otpauthUrl } = require("./lib/mfa");
 
 const VERSION = "0.3.0";
 const PORT = Number(process.env.PORT) || 3000;
@@ -132,7 +133,7 @@ function requireCsrf(req,res){
   if(!originOk||!fetchOk||!cookies.nexus_csrf||!header||!timingSafeEqualText(header,cookies.nexus_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
   return true;
 }
-function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt}:null;}
+function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt,mfaEnabled:Boolean(user.mfa&&user.mfa.enabled)}:null;}
 function currentUser(req){
   const token=parseCookies(req).nexus_session;if(!token)return null;const store=loadStore();const now=Date.now();
   const session=store.sessions.find(x=>x.tokenHash===sha256(token)&&x.expiresAt>now);if(!session)return null;
@@ -204,6 +205,7 @@ async function handleLogin(req,res){
   if(!dummyPasswordHash)dummyPasswordHash=hashPassword(randomToken(24));
   const passwordOk=password.length<=200&&verifyPassword(password,user?user.passwordHash:dummyPasswordHash);
   if(!user||!passwordOk){sendJson(res,401,{error:"Invalid email or password."});return;}
+  if(user.mfa&&user.mfa.enabled&&!verifyMfaCode(user,body.mfaCode)){sendJson(res,401,{error:"Enter the 6-digit code from your authenticator app.",code:"mfa_required"});return;}
   try{ revokeCurrentSession(req);createSession(req,res,user); }catch(err){ console.error("Login failed:",err.code||err.name); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
   const csrf=rotateCsrf(req,res);const actor=actorFor(req,res);
   sendJson(res,200,{user:publicUser(user),csrfToken:csrf,quota:actor.quota});
@@ -3432,6 +3434,24 @@ async function handleSchedules(req, res) {
 
 
 
+
+function mfaSecretOf(user) {
+  if (!user.mfa || !user.mfa.secretEnc) return null;
+  const key = telegramBotEncryptionKey();
+  if (!key) return null;
+  try { return decryptTelegramSecret(key, user.mfa.secretEnc, `${user.id}:mfa`); } catch { return null; }
+}
+function verifyMfaCode(user, code) {
+  const given = String(code || "").trim();
+  if (!given || !user.mfa || !user.mfa.enabled) return false;
+  const secret = mfaSecretOf(user);
+  if (secret && verifyTotp(secret, given)) return true;
+  // One-time recovery codes (stored hashed, consumed on use).
+  const hash = sha256(given.toUpperCase());
+  const idx = (user.mfa.recoveryHashes || []).indexOf(hash);
+  if (idx >= 0) { user.mfa.recoveryHashes.splice(idx, 1); saveStore(); return true; }
+  return false;
+}
 async function handleAccountControls(req, res) {
   if (!requireCsrf(req, res)) return;
   const user = currentUser(req);
@@ -3443,6 +3463,7 @@ async function handleAccountControls(req, res) {
   if (action === "export") {
     const safe = JSON.parse(JSON.stringify(user));
     delete safe.passwordHash;
+    delete safe.mfa;
     if (safe.telegramBot && typeof safe.telegramBot === "object") {
       for (const k of Object.keys(safe.telegramBot)) if (/enc|hash|token|key/i.test(k)) delete safe.telegramBot[k];
     }
@@ -3461,6 +3482,34 @@ async function handleAccountControls(req, res) {
   const password = typeof body.password === "string" ? body.password : "";
   if (!password || password.length > 200 || !verifyPassword(password, user.passwordHash)) {
     sendJson(res, 401, { error: "Current password is incorrect." }); return;
+  }
+
+  if (action === "mfa-setup") {
+    const key = telegramBotEncryptionKey();
+    if (!key) { sendJson(res, 503, { error: "MFA is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
+    const secret = generateMfaSecret();
+    user.mfa = { enabled: false, secretEnc: encryptTelegramSecret(key, secret, `${user.id}:mfa`), recoveryHashes: [] };
+    saveStore();
+    sendJson(res, 200, { ok: true, secret, otpauthUrl: otpauthUrl(secret, user.email), message: "Add this secret to your authenticator app, then enter a code to enable MFA." });
+    return;
+  }
+  if (action === "mfa-enable") {
+    if (!user.mfa || user.mfa.enabled) { sendJson(res, 400, { error: "Start MFA setup first." }); return; }
+    const secret = mfaSecretOf(user);
+    if (!secret || !verifyTotp(secret, body.code)) { sendJson(res, 401, { error: "That code did not match. Try again." }); return; }
+    const recoveryCodes = Array.from({ length: 8 }, () => randomToken(6).toUpperCase());
+    user.mfa.enabled = true;
+    user.mfa.recoveryHashes = recoveryCodes.map((c) => sha256(c));
+    saveStore();
+    sendJson(res, 200, { ok: true, recoveryCodes, message: "MFA enabled. Save these one-time recovery codes somewhere safe." });
+    return;
+  }
+  if (action === "mfa-disable") {
+    if (!user.mfa || !user.mfa.enabled || !verifyMfaCode(user, body.code)) { sendJson(res, 401, { error: "Enter a valid MFA or recovery code to disable MFA." }); return; }
+    delete user.mfa;
+    saveStore();
+    sendJson(res, 200, { ok: true, message: "MFA disabled." });
+    return;
   }
   if (action === "change-password") {
     const next = typeof body.newPassword === "string" ? body.newPassword : "";

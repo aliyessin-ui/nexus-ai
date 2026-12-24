@@ -766,7 +766,7 @@ async function loadAccount() {
 async function authAction(path) {
   els.authStatus.textContent = "Working…";
   try {
-    const response = await apiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: els.authEmail.value.trim(), password: els.authPassword.value }) });
+    const response = await apiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: els.authEmail.value.trim(), password: els.authPassword.value, mfaCode: (document.getElementById("auth-mfa-code") || {}).value || "" }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "Could not create account. Try again.");
     csrfToken = data.csrfToken || csrfToken; els.authPassword.value = ""; els.authStatus.textContent = "Done ✓";

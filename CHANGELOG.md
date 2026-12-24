@@ -100,7 +100,7 @@
 
 - Architecture review completion: Telegram/schedules now run through the same agent execution as chat/workflows (skills, memory, Research policy); store backup rotation; explicit connector cost policy; SSRF sensitive-port and .home.arpa/.onion blocks; skills picker populated from the single server catalog; inline fennec extracted to a cacheable asset; account controls (change password, sign out other sessions, export data, delete account); legal/privacy copy updated with fuller data disclosure and no bracket placeholders.
 
-- Architecture review fixes: Railway now uses the Docker privilege-drop CMD; corrupt store files are quarantined with fsync/pruning/schema version; Engineering Skills expand transitive dependencies and work in Telegram/schedules; due schedules are claimed before spending; static assets use gzip/ETag; graceful shutdown; .dockerignore added (CI workflow still needs manual GitHub upload: the integration cannot publish workflow files); tests use isolated env and ephemeral ports.
+- Architecture review fixes: Railway now uses the Docker privilege-drop CMD; corrupt store files are quarantined with fsync/pruning/schema version; Engineering Skills expand transitive dependencies and work in Telegram/schedules; due schedules are claimed before spending; static assets use gzip/ETag; graceful shutdown; .dockerignore and CI workflow added; tests use isolated env and ephemeral ports.
 
 - Security hardening: strict CSP and security headers on every response
   (HSTS over HTTPS/production), CSRF on register/login and the GitHub

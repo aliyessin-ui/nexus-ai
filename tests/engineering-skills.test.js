@@ -14,6 +14,7 @@ async function main() {
   ok(MATT_POCOCK_SKILLS.filter((s) => s.category === "productivity").length === 7, "7 productivity skills");
   ok(MATT_POCOCK_SKILLS.every((s) => s.command === "/" + s.name && s.description && s.instructions.length > 30), "every skill has command, description and instructions");
   ok(fs.readFileSync(path.join(__dirname, "..", "skills", "LICENSE-MATT-POCOCK.txt"), "utf8").includes("Copyright (c) 2026 Matt Pocock"), "Matt Pocock MIT licence bundled");
+  ok(fs.readFileSync(path.join(__dirname, "..", "Dockerfile"), "utf8").includes("COPY skills ./skills"), "Docker image copies skills folder");
 
   const seen = [];
   const mock = http.createServer((req, res) => {

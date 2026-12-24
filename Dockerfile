@@ -2,6 +2,7 @@ FROM node:20-alpine
 WORKDIR /app
 COPY package.json server.js ./
 COPY public ./public
+COPY skills ./skills
 # Railway mounts the volume over /data at runtime (root-owned), hiding the
 # build-time chown. Start as root, fix /data ownership, then drop to node.
 RUN apk add --no-cache su-exec && mkdir -p /data && chown -R node:node /app /data

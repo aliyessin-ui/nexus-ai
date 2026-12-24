@@ -6,7 +6,7 @@
   selected skill and its delegated skills are injected per request; Nexus
   limits override local-repo/shell/tracker steps, returning copy-ready
   artifacts instead of claiming execution. New
-  tests/engineering-skills.test.js (18 assertions).
+  tests/engineering-skills.test.js (19 assertions).
 
 - Homepage defects fix (fennec2, local only, not pushed): fennec replaced
   with a clean sitting cutout (edge flood-fill background removal, interior

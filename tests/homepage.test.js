@@ -17,7 +17,7 @@ ok(html.includes("✦</span> MADE FOR ALGERIA"), "badge MADE FOR ALGERIA");
 ok(html.includes("Your AI.<br />") && html.includes('class="hero-green">Your<br />workforce.</span>'), "Your AI. / Your workforce. green");
 ok(html.includes("ذكاؤك الاصطناعي...") && html.includes("قوة عملك."), "Arabic tagline");
 ok(html.includes("Tasks, docs &amp; ideas — done with you, in Arabic and English."), "English subline");
-ok(html.includes('class="fennec fennec-img" src="data:image/webp;base64,') && html.includes("fennec-arch") && html.includes("zellige-star") && html.includes("sparkle-star"), "sitting fennec + zellige arch/sparkles");
+ok(html.includes('class="fennec fennec-img" src="/fennec.webp"') && html.includes("fennec-arch") && html.includes("zellige-star") && html.includes("sparkle-star"), "sitting fennec + zellige arch/sparkles");
 ok((html.match(/data-scroll-composer/g) || []).length === 2 && html.includes("Try the demo") && html.includes('class="play-btn"'), "Try the demo pill + play circle scroll to composer");
 ok(html.includes("<h2>New task</h2>") && html.includes("⌘ K"), "New task card + Cmd K");
 ok(html.includes('placeholder="Ask Nexus anything..."'), "placeholder Ask Nexus anything...");

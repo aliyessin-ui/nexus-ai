@@ -79,6 +79,7 @@ function isValidHttpUrl(value) {
 // ---------------------------------------------------------------------------
 const DATA_FILE = env("DATA_FILE") || (env("RAILWAY_VOLUME_MOUNT_PATH") ? path.join(env("RAILWAY_VOLUME_MOUNT_PATH"), "nexus-hosted.json") : path.join(__dirname, "data", "nexus-hosted.json"));
 const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "nexus-hosted.json");
+const BACKUP_DATA_FILE = `${DATA_FILE}.bak`;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TOKENS = 2000;
 let storeCache=null;
@@ -122,11 +123,14 @@ function loadStore(){
   // quarantined (copied aside) before any later save can overwrite it.
   const primary=readStoreFile(DATA_FILE);
   const fallback=readStoreFile(FALLBACK_DATA_FILE);
-  if(fallback&&(!primary||fallback.mtimeMs>primary.mtimeMs)){ storeCache=pruneStore(fallback.store); storeUsingFallback=true; console.error(`Store: loaded fallback ${FALLBACK_DATA_FILE}`); }
+  const backup=readStoreFile(BACKUP_DATA_FILE);
+  const candidates=[primary&&{...primary,fallback:false},fallback&&{...fallback,fallback:true},backup&&{...backup,fallback:true}].filter(Boolean).sort((a,b)=>b.mtimeMs-a.mtimeMs);
+  if(candidates.length&&candidates[0].fallback){ storeCache=pruneStore(candidates[0].store); storeUsingFallback=true; console.error("Store: loaded fallback/backup store"); }
   else storeCache=pruneStore(primary?primary.store:{schemaVersion:1,users:[],sessions:[],demoUsage:{}});
   return storeCache;
 }
 function writeStoreFile(file,store){
+  try{parseStore(fs.readFileSync(file,"utf8"));fs.copyFileSync(file,`${file}.bak`);}catch{}
   fs.mkdirSync(path.dirname(file),{recursive:true});
   const tmp=`${file}.tmp-${process.pid}`; const fd=fs.openSync(tmp,"w",0o600); try{fs.writeFileSync(fd,JSON.stringify(store,null,2)); fs.fsyncSync(fd);}finally{fs.closeSync(fd);} fs.renameSync(tmp,file);
 }
@@ -397,6 +401,7 @@ async function assertOpenClawBaseUrl(rawUrl) {
   if (url.protocol !== "https:") {
     throw httpError(400, "OpenClaw gateway base URL must start with https://.");
   }
+  assertPublicPort(url, "OpenClaw");
   await assertHostIsPublic(host, "Local/private OpenClaw gateway addresses are blocked. Use a public https gateway URL.");
   return cleanBaseUrl(url.toString());
 }
@@ -501,6 +506,14 @@ function getConnectorStatus() {
       keyEnv: p.keyEnv,
       hint: p.hint,
     })),
+    costPolicy: {
+      chat: "task-quota", image: "task-quota", telegramBot: "byok+task-quota",
+      schedules: "byok+task-quota", search: "operator-plan-gated",
+      github: "operator-rate-limited", telegram: "operator-rate-limited",
+      webhook: "operator-rate-limited", rss: "free-rate-limited",
+      jellykit: "free-rate-limited", metricool: "byok", voicestudio: "byok",
+      instagram: "included", engineeringSkills: "included-with-task",
+    },
     connectors: [
       {
         id: "github",
@@ -569,6 +582,7 @@ function getConnectorStatus() {
         label: "Engineering Skills",
         configured: true,
         hint: "27 built-in Matt Pocock engineering/productivity skills (MIT). Pick one in Tools or start a Coding prompt with a command such as /tdd, /diagnosing-bugs, /to-spec, or /ask-matt.",
+        skills: MATT_POCOCK_SKILLS.map((skill) => ({ command: skill.command, category: skill.category, description: skill.description })),
       },
       {
         id: "image",
@@ -915,10 +929,23 @@ function httpError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
+let fennecWebpCache = null;
 function serveStatic(req, res, urlPath) {
   let decoded;
   try { decoded = decodeURIComponent(urlPath); } catch { decoded = ""; }
   const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
+  if (decoded === "/fennec.webp") {
+    try {
+      if (!fennecWebpCache) fennecWebpCache = Buffer.from(fs.readFileSync(path.join(PUBLIC_DIR, "fennec.webp.b64"), "utf8").replace(/\s/g, ""), "base64");
+      const etag = `"${crypto.createHash("sha256").update(fennecWebpCache).digest("hex").slice(0, 32)}"`;
+      const headers = { "Content-Type": "image/webp", "Cache-Control": "public, max-age=86400", ETag: etag, "X-Content-Type-Options": "nosniff" };
+      if (String(req.headers["if-none-match"] || "").includes(etag)) { res.writeHead(304, headers); res.end(); return; }
+      headers["Content-Length"] = fennecWebpCache.length;
+      res.writeHead(200, headers);
+      res.end(req.method === "HEAD" ? undefined : fennecWebpCache);
+    } catch { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end("Not found"); }
+    return;
+  }
   const filePath = path.join(PUBLIC_DIR, relative);
   const type = MIME_TYPES[path.extname(filePath).toLowerCase()];
   const inside = filePath.startsWith(PUBLIC_DIR + path.sep) || filePath === path.join(PUBLIC_DIR, "index.html");
@@ -1355,7 +1382,7 @@ async function handleChat(req, res) {
 // One agent run, shared by chat and each workflow step: agent prompt
 // (including the same-language rule), optional live search for Research,
 // and memory injection exactly as in chat.
-async function executeAgentRun({ actor, body, agent, prompt, provider, model, searchChoice }) {
+async function executeAgentRun({ actor, body, agent, prompt, provider, model, searchChoice, extraSystem }) {
   let systemPrompt = AGENT_PROMPTS[agent];
   let userPrompt = prompt;
   let sources = [];
@@ -1382,6 +1409,7 @@ async function executeAgentRun({ actor, body, agent, prompt, provider, model, se
 
   const skill = mattPocockSkillForPrompt(prompt);
   if (skill) systemPrompt += mattPocockSkillPrompt(skill);
+  if (extraSystem) systemPrompt += extraSystem;
   const memoryNotesUsed = memoryForRun(actor, body, prompt);
   systemPrompt += memoryContextBlock(memoryNotesUsed);
 
@@ -1941,7 +1969,7 @@ async function assertPublicFeedUrl(rawUrl) {
 // and private/loopback/link-local/reserved/metadata addresses are blocked,
 // including after DNS resolution, so a public name cannot resolve inward.
 async function assertHostIsPublic(host, blockedMessage) {
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".onion")) {
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".onion") || host.endsWith(".home.arpa") || host.endsWith(".onion")) {
     throw httpError(400, blockedMessage);
   }
   if (net.isIP(host)) {
@@ -2460,6 +2488,13 @@ async function handleMetricool(req, res) {
 const NEXUS_LANGUAGE_CODES = new Set(["darija", "ar", "zgh", "fr", "en", "es", "pt", "de", "it", "nl", "ru", "uk", "pl", "tr", "fa", "ur", "hi", "bn", "ta", "te", "ml", "kn", "mr", "pa", "gu", "zh-Hans", "zh-Hant", "ja", "ko", "vi", "th", "id", "ms", "fil", "sw", "ha", "yo", "ig", "am", "so", "he", "el", "cs", "sk", "hu", "ro", "bg", "sr", "hr", "sl", "da", "sv", "no", "fi", "is", "ga", "cy", "ca", "eu", "gl", "sq", "mk", "ka", "hy", "az", "kk", "uz", "ky", "tg", "ps", "ku", "ne", "si", "km", "lo", "my", "mn"]);
 const VOICESTUDIO_FORMATS = { mp3: "audio/mpeg", wav: "audio/wav", opus: "audio/opus", flac: "audio/flac" };
 
+function assertPublicPort(url, label) {
+  const port = url.port ? Number(url.port) : 443;
+  const blocked = new Set([2375,2376,3306,5432,5672,6379,9200,11211,27017]);
+  if ((port < 1024 && port !== 443) || blocked.has(port)) {
+    throw httpError(400, `${label} base URL port is blocked. Use a public https URL on port 443 or a normal app port.`);
+  }
+}
 async function assertPublicVoiceStudioUrl(rawUrl) {
   let url;
   try {
@@ -2481,7 +2516,8 @@ async function assertPublicVoiceStudioUrl(rawUrl) {
   if (url.protocol !== "https:") {
     throw httpError(400, "VoiceStudio base URL must start with https://.");
   }
-  if (isLoopbackHost(host) || host.endsWith(".local") || host.endsWith(".internal")) {
+  assertPublicPort(url, "VoiceStudio");
+  if (isLoopbackHost(host) || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".onion")) {
     throw httpError(400, "Local/private VoiceStudio addresses are blocked. Use your server's public https URL.");
   }
   if (net.isIP(host)) {
@@ -3111,18 +3147,11 @@ async function handleTelegramWebhook(req, res, botId) {
     byok: true,
   };
   const model = cfg.model && validateModel(cfg.model) ? cfg.model : def.defaultModel;
-  const memory = normalizeMemory(owner);
-  const memoryNotes = memory.enabled ? selectMemoryNotes(memory.notes, text) : [];
-  const systemPrompt =
-    AGENT_PROMPTS.chat +
-    "\nYou are replying inside Telegram. Keep the answer clear and readable as plain text." +
-    (mattPocockSkillForPrompt(text) ? mattPocockSkillPrompt(mattPocockSkillForPrompt(text)) : "") +
-    memoryContextBlock(memoryNotes);
-
   const actor = { kind: "user", user: owner, quota: usageSnapshot(0, 0) };
   reserveTask(actor); // unlimited usage; this only counts, never blocks
   try {
-    const { content } = await callAiProvider(provider, model, systemPrompt, text, MAX_TOKENS);
+    const run = await executeAgentRun({ actor, body: {}, agent: "chat", prompt: text, provider, model, searchChoice: "none", extraSystem: "\nYou are replying inside Telegram. Keep the answer clear and readable as plain text." });
+    const content = run.result;
     await telegramSendText(botToken, chatId, content);
   } catch (err) {
     refundTask(actor);
@@ -3344,14 +3373,8 @@ async function runSchedule(user, scheduleInput, now = new Date()) {
       return finish("quota-exceeded", `Daily or monthly limit reached on the ${actor.plan.label} plan. Scheduled runs count like web runs.`);
     }
     try {
-      const memory = normalizeMemory(user);
-      const memoryNotes = memory.enabled ? selectMemoryNotes(memory.notes, prompt) : [];
-      const systemPrompt = AGENT_PROMPTS[step.agent] +
-        "\nThis is a scheduled task the user set up in Nexus AI. Deliver the result directly, clear and not overly long; plain text is best (it may be sent to Telegram)." +
-        (schedule.workflowId ? SCHEDULE_WORKFLOW_GUARD : "") +
-        (mattPocockSkillForPrompt(prompt) ? mattPocockSkillPrompt(mattPocockSkillForPrompt(prompt)) : "") +
-        memoryContextBlock(memoryNotes);
-      const { content } = await callAiProvider(provider, model, systemPrompt, prompt, actor.plan.maxTokens || 1500);
+      const run = await executeAgentRun({ actor, body: {}, provider, model, agent: step.agent, prompt, searchChoice: step.agent === "research" && actor.plan.features && actor.plan.features.search ? "auto" : "none", extraSystem: "\nThis is a scheduled task the user set up in Nexus AI. Deliver the result directly, clear and not overly long; plain text is best (it may be sent to Telegram)." + (schedule.workflowId ? SCHEDULE_WORKFLOW_GUARD : "") });
+      const content = run.result;
       outputs.push(content);
     } catch (err) {
       refundTask(actor);
@@ -3469,6 +3492,60 @@ async function handleSchedules(req, res) {
 }
 
 
+
+async function handleAccountControls(req, res) {
+  if (!requireCsrf(req, res)) return;
+  const user = currentUser(req);
+  if (!user) { sendJson(res, 401, { error: "Log in first." }); return; }
+  if (!rateLimit(req, "account-controls", 20, 15 * 60 * 1000)) { sendRateLimited(res); return; }
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const action = String(body.action || "");
+  const store = loadStore();
+  if (action === "export") {
+    const safe = JSON.parse(JSON.stringify(user));
+    delete safe.passwordHash;
+    if (safe.telegramBot && typeof safe.telegramBot === "object") {
+      for (const k of Object.keys(safe.telegramBot)) if (/enc|hash|token|key/i.test(k)) delete safe.telegramBot[k];
+    }
+    sendJson(res, 200, { exportedAt: new Date().toISOString(), account: safe });
+    return;
+  }
+  if (action === "revoke-sessions") {
+    const before = store.sessions.length;
+    const current = parseCookies(req).nexus_session;
+    const currentHash = current ? sha256(current) : "";
+    store.sessions = store.sessions.filter((x) => x.userId !== user.id || x.tokenHash === currentHash);
+    saveStore();
+    sendJson(res, 200, { ok: true, revoked: before - store.sessions.length });
+    return;
+  }
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!password || password.length > 200 || !verifyPassword(password, user.passwordHash)) {
+    sendJson(res, 401, { error: "Current password is incorrect." }); return;
+  }
+  if (action === "change-password") {
+    const next = typeof body.newPassword === "string" ? body.newPassword : "";
+    if (next.length < 10 || next.length > 200) { sendJson(res, 400, { error: "New password must be at least 10 characters." }); return; }
+    user.passwordHash = hashPassword(next);
+    const current = parseCookies(req).nexus_session;
+    const currentHash = current ? sha256(current) : "";
+    store.sessions = store.sessions.filter((x) => x.userId !== user.id || x.tokenHash === currentHash);
+    saveStore();
+    sendJson(res, 200, { ok: true, message: "Password changed. Other sessions were signed out." });
+    return;
+  }
+  if (action === "delete") {
+    store.users = store.users.filter((x) => x.id !== user.id);
+    store.sessions = store.sessions.filter((x) => x.userId !== user.id);
+    saveStore();
+    clearCookie(req, res, "nexus_session");
+    const csrf = rotateCsrf(req, res);
+    sendJson(res, 200, { ok: true, deleted: true, csrfToken: csrf });
+    return;
+  }
+  sendJson(res, 400, { error: "Invalid account action." });
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -3499,6 +3576,7 @@ async function routeRequest(req, res) {
     "/api/auth/register": handleRegister,
     "/api/auth/login": handleLogin,
     "/api/auth/logout": handleLogout,
+    "/api/account": handleAccountControls,
     "/api/chat": handleChat,
     "/api/memory": handleMemory,
     "/api/workflows": handleWorkflows,

@@ -1,6 +1,6 @@
 # Terms — DRAFT
 
-DRAFT — not legal advice. Replace bracketed placeholders before relying on this.
+DRAFT — not legal advice. The operator must publish their legal identity and support contact before selling subscriptions.
 
 Service: Nexus AI provides AI agent tools (Research, Chat, Automation planning, Coding). AI output can be inaccurate; verify important results before relying on them.
 
@@ -12,4 +12,4 @@ Availability: the service is provided as-is without uptime guarantees and may be
 
 Liability: to the extent permitted by law, liability is limited as stated by the operator.
 
-Operator: [LEGAL NAME], [COUNTRY]. Governing law: [JURISDICTION]. Contact: [SUPPORT EMAIL].
+Operator: the operator of this Nexus AI deployment. Governing law: the laws applicable to the operator. Contact: the project GitHub Issues page.

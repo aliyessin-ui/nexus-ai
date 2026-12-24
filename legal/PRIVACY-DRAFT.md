@@ -1,6 +1,6 @@
 # Privacy — DRAFT
 
-DRAFT — not legal advice. Replace bracketed placeholders before relying on this.
+DRAFT — not legal advice. The operator must publish their legal identity and support contact before selling subscriptions.
 
 What we collect: account email, a hashed password (never the password itself), and usage counts. Anonymous usage is counted by a random cookie plus a hashed IP address.
 
@@ -10,9 +10,9 @@ History: task history is stored in your browser, not on the server. Account and 
 
 Cookies: essential cookies only, for login sessions, CSRF protection, and anonymous usage counting. No advertising cookies.
 
-Your rights: you may request access, correction, or deletion of your account data by contacting [SUPPORT EMAIL]. We will respond within [30] days.
+Your rights: you may request access, correction, or deletion of your account data by contacting the project GitHub Issues page. We will respond within 30 days.
 
-Data controller: [LEGAL NAME], [COUNTRY]. Contact: [SUPPORT EMAIL].
+Data controller: the operator of this Nexus AI deployment. Contact: the project GitHub Issues page.
 
 
 Agent memory: logged-in users' memory notes are stored with their account and relevant notes are sent to the selected AI provider as task context; users can delete notes or turn memory off. Anonymous memory notes stay in the browser, are sent per task only, and are never stored on the server.

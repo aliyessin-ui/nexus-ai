@@ -40,13 +40,13 @@ async function main() {
     let res = await fetch(base + "/");
     let text = await res.text();
     ok(text.includes('id="engineering-skill"') && text.includes('id="engineering-skill-use"'), "Engineering Skills picker in Tools");
-    ok((text.match(/<option value="\//g) || []).length === 27, "picker lists all 27 skill commands");
+    ok(text.includes("Loading skills"), "picker placeholder before catalog loads");
     ok(text.includes("mattpocock/skills by Matt Pocock (MIT)"), "picker credits Matt Pocock MIT source");
 
     res = await fetch(base + "/api/connectors");
     let json = await res.json();
     const connector = json.connectors.find((c) => c.id === "engineering-skills");
-    ok(Boolean(connector) && connector.configured === true && /\/tdd/.test(connector.hint), "Engineering Skills connector status configured");
+    ok(Boolean(connector) && connector.configured === true && /\/tdd/.test(connector.hint) && connector.skills.length === 27, "Engineering Skills connector status + single-source catalog");
 
     res = await fetch(base + "/api/me");
     json = await res.json();

@@ -7,6 +7,31 @@
 Nexus AI is an open-source, phone-first AI agent dashboard you can self-host.
 Everyone gets every feature — there are no paid tiers in this edition.
 
+## Screenshots · لقطات من التطبيق
+
+Real captures of this open-source edition running locally at phone width
+(390×844, Dark emerald theme, demo content only — no personal data or keys).
+The PNG captures are stored in `docs/screenshots/` as `.png.b64` (base64
+text) plus an `.svg` wrapper embedding the same PNG, because the publishing
+tool used here only accepts UTF-8 text files; the README displays the SVG
+wrappers.
+
+<p align="center">
+  <img src="docs/screenshots/home-agents.svg" width="240" alt="Home composer with the four agents — Research, AI Chat, Automation, Coding — and provider/API key fields" />
+  <img src="docs/screenshots/chat-result.svg" width="240" alt="AI Chat result in Arabic with copy and export buttons" />
+  <img src="docs/screenshots/tools-drawer.svg" width="240" alt="Tools drawer with Engineering Skills, GitHub and RSS tools" />
+  <img src="docs/screenshots/coding-project.svg" width="240" alt="Coding project tool with index.html, style.css and app.js files edited on the phone" />
+</p>
+
+- **Home & agents** — one composer, four agents (Research / AI Chat /
+  Automation / Coding), provider + your own API key (BYOK) in Advanced.
+- **Chat result** — ask in Arabic or Darija, get the answer in the same
+  language, with copy and .md/.docx/.xlsx/.pdf export.
+- **Tools drawer** — Engineering Skills, GitHub lookup, RSS reader and more,
+  all from the phone.
+- **Coding project** — multi-file project (index.html / style.css / app.js)
+  saved on your phone, preview and ZIP export included.
+
 ## Feedback wanted / نحتاج آراءكم
 
 Nexus AI is early and actively developed — I will keep developing it

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- README screenshots: four real phone-width (390×844, Dark emerald) captures
+  of this edition running locally — home/agents, AI Chat result (Arabic demo
+  content), Tools drawer, Coding project — added near the top of the README
+  with captions. Binary PNGs cannot be published through the UTF-8-only
+  tooling used here (verified: MCP `create_or_update_file` UTF-8-encodes its
+  string content), so captures are stored in `docs/screenshots/` as
+  `.png.b64` base64 text plus `.svg` wrappers embedding the same PNG, which
+  is what the README displays. No hosted demo link added.
+
 - Feedback-ready repo: README "Feedback wanted" section with specific questions (install friction, most useful agent, missing feature, phone UX), Docker quick start, Node 22+ correction, hosted demo link removed from README.
 
 - Short README BYOK note (providers incl. Poe, request-only keys); the full beginner in-app guide lives in the hosted edition only.

@@ -784,7 +784,7 @@ function safeLink(url, text) {
  */
 function renderResult(text) {
   els.resultBody.textContent = "";
-  const parts = String(text).split(/```(\w*)\n?([\s\S]*?)```/g);
+  const parts = String(text).split(/```([^\n`]*)\n?([\s\S]*?)```/g);
   for (let i = 0; i < parts.length; i += 3) {
     const plain = parts[i];
     if (plain && plain.trim()) {
@@ -808,7 +808,14 @@ function renderResult(text) {
       copyBtn.addEventListener("click", () => copyText(codeEl.textContent, copyBtn));
       wrapper.appendChild(pre);
       wrapper.appendChild(copyBtn);
-      const codeLang = String(parts[i + 1] || "").toLowerCase();
+      const fence = window.NexusCoding ? NexusCoding.parseFenceInfo(parts[i + 1] || "") : { lang: String(parts[i + 1] || "").trim().toLowerCase(), path: "" };
+      const codeLang = fence.lang;
+      if (fence.path && window.NexusSaveToProject) {
+        const saveBtn = el("button", "code-copy", "Save to project: " + fence.path);
+        saveBtn.type = "button";
+        saveBtn.addEventListener("click", () => window.NexusSaveToProject(fence.path, codeEl.textContent));
+        wrapper.appendChild(saveBtn);
+      }
       if (["js", "javascript", "html", "xml"].includes(codeLang) && window.NexusOpenInCode) {
         const openBtn = el("button", "code-copy", "Open in Code tool");
         openBtn.type = "button";
@@ -816,6 +823,15 @@ function renderResult(text) {
         wrapper.appendChild(openBtn);
       }
       els.resultBody.appendChild(wrapper);
+    }
+  }
+  if (window.NexusCoding && window.NexusSaveAllToProject) {
+    const blocks = NexusCoding.parseCodeBlocks(text).filter((b) => b.path);
+    if (blocks.length >= 2) {
+      const allBtn = el("button", "code-copy", "Save all " + blocks.length + " code files to project");
+      allBtn.type = "button";
+      allBtn.addEventListener("click", () => window.NexusSaveAllToProject(blocks));
+      els.resultBody.appendChild(allBtn);
     }
   }
 }

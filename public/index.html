@@ -379,6 +379,54 @@
           <p class="connector-hint">fetch/network is disabled inside the sandbox. Runs stop automatically after 3 seconds (JS) — preview stays until you tap Stop.</p>
         </div>
 
+
+        <div class="tool proj-tool" id="proj-tool">
+          <h3><span class="tool-icon" aria-hidden="true">▦</span>Coding project · مشروع كود</h3>
+          <p class="connector-hint">Multi-file project saved on your phone only. Import/export ZIP, send it to the Coding agent, preview HTML, or write a file to GitHub with your own token. المشروع يبقى في هاتفك.</p>
+          <div id="proj-files" class="phone-btns" aria-label="Project files"></div>
+          <div class="tool-row">
+            <input type="text" id="proj-name" dir="ltr" maxlength="200" aria-label="File name" />
+            <span id="proj-lang" class="connector-hint"></span>
+          </div>
+          <label class="sr-only" for="proj-editor">Project file editor</label>
+          <textarea id="proj-editor" dir="ltr" rows="10" maxlength="100000" spellcheck="false"></textarea>
+          <div class="phone-btns">
+            <button type="button" class="ghost-btn" id="proj-new">New file</button>
+            <button type="button" class="ghost-btn" id="proj-rename">Rename</button>
+            <button type="button" class="ghost-btn" id="proj-delete">Delete</button>
+            <button type="button" class="ghost-btn" id="proj-run">Run / preview</button>
+            <button type="button" class="ghost-btn" id="proj-send">Send project to Coding agent</button>
+            <button type="button" class="ghost-btn" id="proj-export">Download ZIP</button>
+            <label class="ghost-btn" for="proj-import">Import ZIP</label>
+            <input type="file" id="proj-import" accept=".zip,application/zip" hidden />
+          </div>
+          <p id="proj-status" class="connector-hint" role="status" aria-live="polite"></p>
+          <details class="phone-sub"><summary>GitHub write · كتابة في GitHub (your token)</summary>
+            <p class="connector-hint">Use a fine-grained personal access token limited to one repository (Contents: read/write; Issues: write for issues). It is sent once per action, never stored or logged. Confirmation is asked before every write. No terminal or git clone — file writes and issues only.</p>
+            <div class="tool-row">
+              <input type="text" id="gh-owner" dir="ltr" placeholder="owner" autocomplete="off" aria-label="GitHub owner" />
+              <input type="text" id="gh-repo" dir="ltr" placeholder="repo" autocomplete="off" aria-label="GitHub repository" />
+              <input type="text" id="gh-branch" dir="ltr" placeholder="branch (optional)" autocomplete="off" aria-label="Branch" />
+            </div>
+            <div class="tool-row">
+              <input type="text" id="gh-path" dir="ltr" placeholder="path/in/repo.js" autocomplete="off" aria-label="File path in repository" />
+              <button type="button" class="ghost-btn" id="gh-use-file">Use selected file</button>
+            </div>
+            <input type="text" id="gh-message" dir="auto" placeholder="Commit message (optional)" autocomplete="off" aria-label="Commit message" />
+            <input type="password" id="gh-token" dir="ltr" placeholder="GitHub token (never stored)" autocomplete="off" aria-label="GitHub token" />
+            <label class="connector-hint"><input type="checkbox" id="gh-clear" checked /> Clear token after use</label>
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" id="gh-write">Write selected file to GitHub</button>
+            </div>
+            <input type="text" id="gh-issue-title" dir="auto" placeholder="Issue title" autocomplete="off" aria-label="Issue title" />
+            <textarea id="gh-issue-body" dir="auto" rows="3" placeholder="Issue body (optional)"></textarea>
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" id="gh-issue">Open issue</button>
+            </div>
+            <p id="gh-status" class="connector-hint" role="status" aria-live="polite"></p>
+          </details>
+        </div>
+
 <div class="tool ds-tool" id="ds-tool">
           <h3><span class="tool-icon" aria-hidden="true">◐</span>Design System · نظام التصميم</h3>
           <p class="connector-hint">Pick a color, get palette + tokens. يخدم في هاتفك برك.</p>
@@ -588,6 +636,7 @@
   <script src="/app.js?v=skills1"></script>
   <script src="/tools.js?v=skills1"></script>
   <script src="/files.js?v=files1"></script>
+  <script src="/coding.js?v=coding1"></script>
   <script src="/pwa.js?v=pwa1"></script>
 </body>
 </html>

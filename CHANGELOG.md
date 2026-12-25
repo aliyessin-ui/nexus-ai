@@ -97,6 +97,8 @@
 
 ## Unreleased
 
+- Fuller Coding: multi-file project editor on the phone (localStorage, max 50 files), ZIP import/export, send project to the Coding agent, save agent code blocks labelled with a path (```js src/app.js) into the project, HTML preview with sibling CSS/JS inlined in the sandbox, and GitHub file writes + issue creation with the user's own token via `/api/github-write` (confirmation required, token request-only and never stored/logged, api.github.com via DNS-pinned fetch). No terminal, git clone, or server-side code execution beyond the existing browser sandbox.
+
 - Stronger files: client-side TXT/MD/CSV/JSON/DOCX/XLSX/PDF text extraction (PDF limited, scanned PDFs need OCR), AI image transcription (OCR) via the user's vision model/key (`/api/ocr`), and result export as MD/TXT/DOCX/XLSX/PDF (PDF Latin-text best; DOCX for Arabic).
 
 - PWA: installable manifest + maskable icons, service-worker app shell with offline fallback, install prompt (incl. iOS hint), share target into composer, opt-in local notifications for scheduled results. No Web Push server yet (needs VAPID + subscription storage).

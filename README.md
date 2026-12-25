@@ -222,3 +222,22 @@ subscription storage; that is future work, not claimed here.
 ## Files
 
 Phone tools → Files reads TXT/MD/CSV/JSON/DOCX/XLSX/PDF on-device (max 10 MB, 200k chars; PDF text extraction is basic and scanned PDFs need OCR). Image OCR sends the image to your selected AI provider with your own key and counts against quota; only vision models work. Results export as MD/TXT/DOCX/XLSX/PDF — generated PDFs are Latin-text best, use DOCX for Arabic.
+
+## Coding projects and GitHub writes
+
+The Coding project tool (Tools drawer) keeps a multi-file project on your
+phone (localStorage, up to 50 text files): add/rename/delete files, import
+or export a ZIP, send the project to the Coding agent, and save agent code
+blocks that are labelled with a path (for example ` ```js src/app.js `)
+straight into the project. HTML files preview in the existing sandbox with
+sibling CSS/JS inlined; JS files load into the Code runner. Other languages
+are edited/exported only — there is no terminal, git clone, or server-side
+runtime.
+
+GitHub writes use **your own** token, pasted per action and never stored or
+logged: create/update one file (Contents API) or open an issue, always after
+an on-screen confirmation showing the exact repository and path. Use a
+fine-grained personal access token limited to a single repository
+(Contents: read/write, plus Issues: write for issues). Requests go only to
+api.github.com through DNS-pinned fetch (unless the operator configured
+`GITHUB_API_BASE_URL` for a GitHub Enterprise/mock endpoint).

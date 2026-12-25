@@ -1071,3 +1071,8 @@ html[data-theme="light"] .bottom-nav{background:#FFFFFF}
 .pwa-banner span{flex:1}
 .pwa-banner-action{background:#4da277;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer}
 .pwa-banner-close{background:transparent;color:inherit;border:0;font-size:16px;cursor:pointer;padding:4px 6px}
+
+/* Coding project */
+.proj-active{outline:2px solid #4da277;outline-offset:1px}
+#proj-editor{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}
+#proj-name{flex:1;min-width:0}

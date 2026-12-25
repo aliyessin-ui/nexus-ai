@@ -1787,6 +1787,82 @@ async function handleGithub(req, res, url) {
   }
 }
 
+
+// GitHub writes with the USER's own token (request-only, never stored or
+// logged). Explicit confirmation flag required; api.github.com only via
+// DNS-pinned fetch unless the operator configured GITHUB_API_BASE_URL.
+async function handleGithubWrite(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "github-write", 20, 60 * 1000)) return;
+  if (!requireFeature(req, res, "github")) return;
+  let body;
+  try { body = await readJsonBody(req, 512 * 1024); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  if (body.confirmed !== true) { sendJson(res, 400, { error: "Confirmation required before any GitHub write." }); return; }
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  if (!token || token.length > 512) { sendJson(res, 400, { error: "Paste your GitHub token (used once, never stored)." }); return; }
+  const owner = String(body.owner || ""), repo = String(body.repo || "");
+  if (!GITHUB_OWNER_PATTERN.test(owner) || !GITHUB_REPO_PATTERN.test(repo) || repo === "." || repo === "..") {
+    sendJson(res, 400, { error: "Invalid owner or repository name." }); return;
+  }
+  const configuredBase = env("GITHUB_API_BASE_URL");
+  const baseUrl = cleanBaseUrl(configuredBase || "https://api.github.com");
+  if (!baseUrl || !isValidHttpUrl(baseUrl)) {
+    sendJson(res, 503, { error: "The GitHub endpoint is not configured as a safe https URL on the server." }); return;
+  }
+  const pinned = !configuredBase;
+  const headers = { Accept: "application/vnd.github+json", "User-Agent": "Nexus-AI", "X-GitHub-Api-Version": "2022-11-28", Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const call = (method, pathName, payload) => fetchUpstream(`${baseUrl}${pathName}`, {
+    method, headers, pinned, timeoutMs: SEARCH_TIMEOUT_MS,
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+  const fail = (r, what) => {
+    const hint = r.status === 401 ? " Token rejected — check it is valid and not expired."
+      : r.status === 403 ? " Forbidden — the token may lack permission for this repository, or rate limits apply."
+      : r.status === 404 ? " Not found — check owner/repo/path, or the token cannot see this repository."
+      : r.status === 422 ? " GitHub rejected the request (validation) — check branch/path/content."
+      : "";
+    sendJson(res, r.status >= 400 && r.status < 500 ? r.status : 502, { error: `${what} failed (GitHub HTTP ${r.status}).${hint}` });
+  };
+  const ownerPath = encodeURIComponent(owner), repoPath = encodeURIComponent(repo);
+  try {
+    if (body.action === "create-issue") {
+      const title = String(body.title || "").trim().slice(0, 256);
+      if (!title) { sendJson(res, 400, { error: "Issue title is required." }); return; }
+      const r = await call("POST", `/repos/${ownerPath}/${repoPath}/issues`, { title, body: String(body.body || "").slice(0, 20000) });
+      if (!r.ok || !r.json) return fail(r, "Opening issue");
+      sendJson(res, 200, { ok: true, number: r.json.number, url: r.json.html_url || null });
+      return;
+    }
+    if (body.action !== "put-file") { sendJson(res, 400, { error: "Action must be put-file or create-issue." }); return; }
+    const pathName = String(body.path || "").replace(/\\/g, "/").replace(/^\/+/, "");
+    const segments = pathName.split("/").filter((s) => s && s !== "." && s !== "..");
+    if (!segments.length || segments.join("/") !== pathName || pathName.length > 300) {
+      sendJson(res, 400, { error: "Invalid file path in repository." }); return;
+    }
+    const content = typeof body.content === "string" ? body.content : "";
+    if (content.length > 200000) { sendJson(res, 400, { error: "File too large (max 200000 chars)." }); return; }
+    const branch = String(body.branch || "").trim();
+    if (branch && !/^[A-Za-z0-9._\/-]{1,200}$/.test(branch)) { sendJson(res, 400, { error: "Invalid branch name." }); return; }
+    const filePath = segments.map(encodeURIComponent).join("/");
+    const refQuery = branch ? `?ref=${encodeURIComponent(branch)}` : "";
+    const existing = await call("GET", `/repos/${ownerPath}/${repoPath}/contents/${filePath}${refQuery}`);
+    let sha;
+    if (existing.ok && existing.json && typeof existing.json.sha === "string") sha = existing.json.sha;
+    else if (existing.status !== 404) return fail(existing, "Checking existing file");
+    const payload = {
+      message: String(body.message || `Update ${pathName} via Nexus AI`).slice(0, 500),
+      content: Buffer.from(content, "utf8").toString("base64"),
+    };
+    if (branch) payload.branch = branch;
+    if (sha) payload.sha = sha;
+    const r = await call("PUT", `/repos/${ownerPath}/${repoPath}/contents/${filePath}`, payload);
+    if (!r.ok || !r.json) return fail(r, "Writing file");
+    sendJson(res, 200, { ok: true, created: !sha, path: pathName, url: (r.json.content && r.json.content.html_url) || null });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "GitHub write failed." });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Webhook connector (explicit confirmation required)
 // ---------------------------------------------------------------------------
@@ -3080,6 +3156,7 @@ async function routeRequest(req, res) {
     "/api/auth/password-reset": handlePasswordReset,
     "/api/chat": handleChat,
     "/api/ocr": handleOcr,
+    "/api/github-write": handleGithubWrite,
     "/api/memory": handleMemory,
     "/api/workflows": handleWorkflows,
     "/api/schedules": handleSchedules,

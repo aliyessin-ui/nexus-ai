@@ -260,6 +260,17 @@
           <button type="button" class="ghost-btn" id="rag-clear">Delete all documents</button>
           <p id="rag-status" class="run-status" role="status" aria-live="polite"></p>
         </div>
+        <div class="tool mcp-tool-panel" id="mcp-tool">
+          <h3><span class="tool-icon" aria-hidden="true">⬡</span>MCP connectors · أدوات MCP</h3>
+          <p class="connector-hint">Add your own MCP server (Model Context Protocol, Streamable HTTP — https URL, often ending in /mcp), connect to list its tools, and run calls yourself: every call asks first, showing the exact arguments. Agents never call MCP tools on their own. Stdio/local-process servers are not supported. Log in first. زيد سيرفر MCP تاعك وانت لي تشغّل الأدوات.</p>
+          <input type="text" id="mcp-name" dir="auto" maxlength="80" placeholder="Server name, e.g. My tools" autocomplete="off" aria-label="MCP server name" />
+          <input type="url" id="mcp-url" dir="ltr" maxlength="2048" placeholder="https://example.com/mcp" autocomplete="off" aria-label="MCP server URL" />
+          <input type="password" id="mcp-token" dir="ltr" placeholder="Bearer token (optional, request-only)" autocomplete="off" aria-label="MCP bearer token, optional" />
+          <label class="tool-check"><input type="checkbox" id="mcp-remember-token" /> Remember token on this device (browser storage) — off by default; otherwise it is kept in memory only and never stored on the server</label>
+          <button type="button" class="ghost-btn" id="mcp-add">Add server</button>
+          <div id="mcp-servers"></div>
+          <p id="mcp-status" class="run-status" role="status" aria-live="polite"></p>
+        </div>
         <div class="tool">
           <h3><span class="tool-icon" aria-hidden="true">⌘</span>GitHub</h3>
           <div class="tool-row">
@@ -696,6 +707,7 @@
   <script src="/tools.js?v=skills1"></script>
   <script src="/files.js?v=files1"></script>
   <script src="/rag.js?v=rag1"></script>
+  <script src="/mcp.js?v=mcp1"></script>
   <script src="/coding.js?v=coding1"></script>
   <script src="/google.js?v=google1"></script>
   <script src="/captcha.js?v=captcha1"></script>

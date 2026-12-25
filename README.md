@@ -72,6 +72,7 @@ Answer in English, Arabic, or Darija — all welcome:
 - Chat with your documents (RAG): on-device BM25 keyword search over your
   own files, cited answers, documents never leave the browser except the
   matching excerpts sent with your question
+- MCP connectors: add your own MCP server (Streamable HTTP), list its tools and run calls yourself after a confirmation — agents never call them autonomously
 - Tools: GitHub read-only lookup, RSS/Atom reader (SSRF-guarded),
 - Task history in the browser, search/filter, copy/delete
 - Zero dependencies: Node.js 22+ built-ins only
@@ -305,6 +306,43 @@ first); browser storage is small and per-device, so this is a personal
 document library, not a shared knowledge base. Optional embeddings-based
 semantic search (using your own provider key) is future work, not
 included here.
+
+## MCP connectors (Model Context Protocol)
+
+Tools drawer → **MCP connectors**: add your own MCP server — a name, its
+Streamable HTTP endpoint URL (https, often ending in `/mcp`), and an
+optional bearer token — then **Connect** to run the `initialize`
+handshake and list its tools with descriptions and argument hints.
+Arguments are prefilled from each tool's input schema as JSON you can
+edit. **Every tool call asks first**, showing the server name, URL, tool
+name and the exact JSON arguments; nothing is sent until you confirm,
+and the server also rejects calls without that confirmation. Results
+show as text (non-text content is summarised, long results truncated),
+and **Use in prompt** puts the result into the Chat composer delimited
+as untrusted data for you to ask about.
+
+Honest limits:
+
+- **Streamable HTTP servers only** (JSON-RPC 2.0 POST, JSON or
+  SSE-framed responses, `Mcp-Session-Id` / `MCP-Protocol-Version`
+  honoured). Stdio / local-process MCP servers — the kind desktop apps
+  launch as a command — cannot run here; the server must already be
+  hosted at an https URL you can reach. A loopback http server works
+  only when the operator sets `MCP_ALLOW_LOCAL=true` (local development).
+- **User-driven only.** Agents never discover or call MCP tools on
+  their own; there is no autonomous tool-calling loop. You pick the
+  tool, check the arguments, and confirm each call.
+- **Token handling:** the bearer token is sent per request through the
+  Nexus server to your MCP server only, is never stored or logged
+  server-side, and is scrubbed from anything the MCP server returns.
+  In the browser it is kept in memory only unless you tick "Remember
+  token on this device" (default off), which saves it in localStorage
+  on that device. Server name/URL are saved in localStorage.
+- Login required, CSRF + rate limit (30/min), SSRF-guarded DNS-pinned
+  fetch (private/metadata addresses blocked, redirects not followed),
+  15 s timeout, 1 MB response cap, max 100 tools listed. Only trust MCP
+  servers you would give those arguments to — a tool can do whatever
+  its server allows with them.
 
 ## Files
 

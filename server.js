@@ -42,6 +42,7 @@ const { createSqliteStore } = require("./lib/sqlite-store");
 const { generateSecret: generateMfaSecret, verifyTotp, otpauthUrl } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
+const { MCP_PROTOCOL_VERSION, MCP_TIMEOUT_MS, MCP_MAX_RESPONSE_BYTES, parseMcpResponse, rpcResult, sanitizeTools, sanitizeCallResult } = require("./lib/mcp");
 const { emailConfigured, sendEmail } = require("./lib/email");
 const { captchaConfigured, captchaSiteKey, captchaVerifyEndpoint, verifyCaptcha } = require("./lib/captcha");
 const { GOOGLE_SCOPES, googleConfigured, googleEndpoints, createPkcePair, buildAuthUrl, gmailMessageSummary, extractGmailText, calendarEventSummary, isValidEmail, buildRawEmail } = require("./lib/google");
@@ -579,6 +580,7 @@ function getConnectorStatus() {
       jellykit: "free-rate-limited", metricool: "byok", voicestudio: "byok",
       instagram: "included", engineeringSkills: "included-with-task",
       gmail: "oauth-rate-limited", googleCalendar: "oauth-rate-limited",
+      mcp: "byok-rate-limited",
     },
     connectors: [
       {
@@ -648,6 +650,15 @@ function getConnectorStatus() {
         hint: googleConfigured(env)
           ? "Connect your own Google account in Tools: upcoming events; creating an event always asks first."
           : "Not set up yet: the operator must set GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET (Google OAuth app).",
+      },
+      {
+        id: "mcp",
+        label: "MCP connectors",
+        // Per-user BYOK: each user adds their own MCP server URL + optional
+        // bearer token in Tools; nothing is configured or stored server-side.
+        configured: true,
+        byokOnly: true,
+        hint: "BYOK: add your own MCP server (Streamable HTTP) in Tools. You run every tool call yourself after a confirmation — agents never call MCP tools on their own. Token is request-only, never stored on the server.",
       },
       {
         id: "image",
@@ -3549,6 +3560,148 @@ async function handleGoogleAction(req, res) {
 }
 
 // ---------------------------------------------------------------------------
+// MCP connectors (Model Context Protocol, Streamable HTTP only).
+// The user adds their own MCP server URL + optional bearer token in Tools;
+// both are per-request only: never stored server-side, never logged, and
+// the token is scrubbed from anything the upstream returns. Login + CSRF +
+// rate limit (like Metricool); tools/call additionally requires
+// confirmed:true from the UI confirmation dialog. Calls are user-driven
+// only — agents never invoke MCP tools autonomously. No stdio/local
+// process servers: https public hosts via DNS-pinned fetch, http loopback
+// only when the operator sets MCP_ALLOW_LOCAL=true.
+// ---------------------------------------------------------------------------
+
+async function assertMcpUrl(rawUrl) {
+  let url;
+  try { url = new URL(String(rawUrl || "").trim()); }
+  catch { throw httpError(400, "Enter a valid MCP server URL (for example https://example.com/mcp)."); }
+  if (url.username || url.password || url.hash) {
+    throw httpError(400, "MCP server URL must not contain credentials or a fragment. Put the token in the token field instead.");
+  }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const allowLocal = env("MCP_ALLOW_LOCAL") === "true";
+  if (url.protocol === "http:") {
+    if (allowLocal && isLoopbackHost(host)) return { url, allowLoopback: true };
+    throw httpError(400, "MCP server URL must use https (http is allowed only to a loopback server when the operator sets MCP_ALLOW_LOCAL=true).");
+  }
+  if (url.protocol !== "https:") throw httpError(400, "MCP server URL must start with https://.");
+  if (isLoopbackHost(host)) {
+    if (allowLocal) return { url, allowLoopback: true };
+    throw httpError(400, "Local/private MCP server addresses are blocked. Use a public https URL.");
+  }
+  assertPublicPort(url, "MCP");
+  await assertHostIsPublic(host, "Local/private MCP server addresses are blocked. Use a public https URL.");
+  return { url, allowLoopback: false };
+}
+
+async function mcpRpc(target, token, payload, session) {
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+    "MCP-Protocol-Version": session.protocolVersion || MCP_PROTOCOL_VERSION,
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (session.sessionId) headers["Mcp-Session-Id"] = session.sessionId;
+  const res = await fetchPinned(target.url.toString(), {
+    method: "POST", headers, body: JSON.stringify(payload),
+    timeoutMs: MCP_TIMEOUT_MS, maxBytes: MCP_MAX_RESPONSE_BYTES,
+    allowLoopback: target.allowLoopback,
+  });
+  const upstreamSession = res.headers.get("mcp-session-id");
+  return { res, upstreamSession: typeof upstreamSession === "string" && upstreamSession.length <= 512 && !/[\r\n]/.test(upstreamSession) ? upstreamSession : null };
+}
+
+function mcpHttpError(status) {
+  if (status === 401 || status === 403) return httpError(502, `MCP server rejected the request (HTTP ${status}). Check the bearer token.`);
+  if (status === 404) return httpError(502, "MCP server returned HTTP 404. Check the server URL (it should be the MCP endpoint, often ending in /mcp).");
+  if (status === 405) return httpError(502, "MCP server returned HTTP 405. This endpoint may not support Streamable HTTP POST (stdio/SSE-only servers are not supported).");
+  if (status >= 300 && status < 400) return httpError(502, "MCP server redirected; redirects are not followed. Use the final https URL.");
+  return httpError(502, `MCP server error (HTTP ${status}).`);
+}
+
+async function handleMcp(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!checkRate(req, res, "mcp", 30, 60 * 1000)) return;
+  const actor = requireFeature(req, res, "mcp");
+  if (!actor) return;
+  if (actor.kind !== "user") { sendJson(res, 401, { error: "Log in first to use MCP connectors." }); return; }
+  let body;
+  try { body = await readJsonBody(req, 256 * 1024); }
+  catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const action = body.action;
+  if (action !== "initialize" && action !== "tools/list" && action !== "tools/call") {
+    sendJson(res, 400, { error: "Invalid MCP action. Choose initialize, tools/list, or tools/call." }); return;
+  }
+  if (action === "tools/call" && body.confirmed !== true) {
+    sendJson(res, 400, { error: "Confirmation required before any MCP tool call. Nothing was sent." }); return;
+  }
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  if (token && !/^\S{1,4096}$/.test(token)) { sendJson(res, 400, { error: "Invalid MCP bearer token." }); return; }
+  const session = {
+    sessionId: typeof body.sessionId === "string" && body.sessionId.length <= 512 && !/[\r\n]/.test(body.sessionId) ? body.sessionId : "",
+    protocolVersion: typeof body.protocolVersion === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.protocolVersion) ? body.protocolVersion : "",
+  };
+  try {
+    const target = await assertMcpUrl(typeof body.url === "string" ? body.url.trim() : "");
+    let id = 1, method, params;
+    if (action === "initialize") {
+      method = "initialize";
+      params = {
+        protocolVersion: MCP_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: "Nexus AI", version: VERSION },
+      };
+    } else if (action === "tools/list") {
+      method = "tools/list";
+      params = {};
+      if (typeof body.cursor === "string" && body.cursor && body.cursor.length <= 512) params.cursor = body.cursor;
+    } else {
+      const tool = typeof body.tool === "string" ? body.tool.trim() : "";
+      if (!tool || tool.length > 128 || /[\s\r\n]/.test(tool)) { sendJson(res, 400, { error: "Invalid MCP tool name." }); return; }
+      const args = body.arguments === undefined ? {} : body.arguments;
+      if (!args || typeof args !== "object" || Array.isArray(args)) {
+        sendJson(res, 400, { error: "MCP tool arguments must be a JSON object." }); return;
+      }
+      method = "tools/call";
+      params = { name: tool, arguments: args };
+    }
+    const { res: upstream, upstreamSession } = await mcpRpc(target, token,
+      { jsonrpc: "2.0", id, method, params }, session);
+    if (!upstream.ok) throw mcpHttpError(upstream.status);
+    const message = parseMcpResponse(upstream.text, upstream.headers.get("content-type"), id);
+    const result = rpcResult(message, token);
+    const sessionId = upstreamSession || session.sessionId || null;
+    if (action === "initialize") {
+      const protocolVersion = result && typeof result.protocolVersion === "string" && /^\d{4}-\d{2}-\d{2}$/.test(result.protocolVersion)
+        ? result.protocolVersion : MCP_PROTOCOL_VERSION;
+      // Complete the handshake (best-effort): servers in stateful mode
+      // expect notifications/initialized before tools/list.
+      try {
+        await mcpRpc(target, token, { jsonrpc: "2.0", method: "notifications/initialized" },
+          { sessionId: sessionId || "", protocolVersion });
+      } catch { /* stateless servers may reject it; tools/list will tell */ }
+      const info = result && result.serverInfo && typeof result.serverInfo === "object" ? result.serverInfo : {};
+      sendJson(res, 200, {
+        ok: true, protocolVersion, sessionId,
+        serverInfo: {
+          name: typeof info.name === "string" ? info.name.slice(0, 200) : "",
+          version: typeof info.version === "string" ? info.version.slice(0, 100) : "",
+        },
+        instructions: result && typeof result.instructions === "string" ? result.instructions.slice(0, 1000) : "",
+      });
+      return;
+    }
+    if (action === "tools/list") {
+      sendJson(res, 200, { ok: true, sessionId, ...sanitizeTools(result) });
+      return;
+    }
+    sendJson(res, 200, { ok: true, sessionId, ...sanitizeCallResult(result) });
+  } catch (err) {
+    sendJson(res, err.status || 502, { error: err.message || "MCP request failed." });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
@@ -3598,6 +3751,7 @@ async function routeRequest(req, res) {
     "/api/automation-key": handleAutomationKey,
     "/api/google/disconnect": handleGoogleDisconnect,
     "/api/google/action": handleGoogleAction,
+    "/api/mcp": handleMcp,
   };
 
   if (urlPath === "/api/health" && req.method === "GET") {

@@ -58,7 +58,8 @@ Please do not include real API keys or personal data in a report.
   an error code/name only), and prompts/BYOK keys are not logged.
   **BYOK keys are request-only:** held in memory for that one request
   and never persisted, logged, or returned. That covers provider API
-  keys, the OpenClaw gateway token + base URL, and the Metricool token +
+  keys, the OpenClaw gateway token + base URL, the MCP server URL + bearer
+  token, and the Metricool token +
   userId/blogId. Metricool and OpenClaw have **no operator-shared
   fallback**: their old server-environment token/id/URL variables are
   ignored, so one user's credentials can never be used by everyone.
@@ -79,7 +80,11 @@ Please do not include real API keys or personal data in a report.
   OpenClaw BYOK gateway URL gets the same public-host check (https only,
   private/loopback/metadata blocked after DNS resolution); the single
   exception is http to a loopback gateway when the operator sets
-  `OPENCLAW_ALLOW_LOCAL=true`.
+  `OPENCLAW_ALLOW_LOCAL=true`. User-added MCP server URLs get the same
+  treatment (https public hosts only via DNS-pinned fetch, redirects not
+  followed, login + CSRF + rate limit, `tools/call` requires explicit
+  confirmation; http loopback only with `MCP_ALLOW_LOCAL=true`), and the
+  MCP bearer token is scrubbed from upstream responses.
 webhook sends and image generation require an explicit
   confirmation in the UI plus `confirm: true` in the API call. Nothing
   is sent or generated automatically.

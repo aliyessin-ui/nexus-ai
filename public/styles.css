@@ -1086,4 +1086,6 @@ html[data-theme="light"] .bottom-nav{background:#FFFFFF}
 .rag-item{border:var(--ds-border-width) solid var(--ds-color-border);border-radius:var(--ds-radius-md);padding:8px 10px;background:var(--ds-color-surface);display:flex;gap:8px;align-items:center;justify-content:space-between}
 .rag-item span{overflow-wrap:anywhere;font-size:var(--ds-font-sm)}
 .rag-item .ghost-btn{flex:0 0 auto}
+.mcp-server,.mcp-tool{border:var(--ds-border-width) solid var(--ds-color-border);border-radius:var(--ds-radius-md);padding:8px 10px;background:var(--ds-color-surface);display:grid;gap:8px;margin-top:8px;overflow-wrap:anywhere}
+.mcp-tool textarea{width:100%;box-sizing:border-box}
 .rag-tool textarea,.rag-tool input[type="text"]{width:100%;box-sizing:border-box}

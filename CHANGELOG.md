@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Feedback-ready repo: README "Feedback wanted" section with specific questions (install friction, most useful agent, missing feature, phone UX), Docker quick start, Node 22+ correction, hosted demo link removed from README.
+
 - Short README BYOK note (providers incl. Poe, request-only keys); the full beginner in-app guide lives in the hosted edition only.
 
 - CAPTCHA (Cloudflare Turnstile, env-gated): human check required for registration, password-reset requests and verification resends, and for login after 3 failed attempts, once the operator sets `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (free widget, hostname = site hostname; see README). Disabled and invisible until then (`captchaConfigured: false` in `/api/health`); secret key never leaves the server, tokens verified server-side via DNS-pinned fetch and fail closed. README/RAILWAY-SETUP also document the Resend custom-domain steps (DKIM/SPF verification + `EMAIL_FROM` on your own domain) needed before verification/reset mail reaches anyone but the Resend account owner — requires owning a domain, not yet done.

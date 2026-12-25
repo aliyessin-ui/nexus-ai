@@ -6,7 +6,7 @@ to audit.
 
 ## Ground rules
 
-- **Zero runtime dependencies.** Use Node.js 18+ built-ins only
+- **Zero runtime dependencies.** Use Node.js 22+ built-ins only
   (`http`, `fs`, `path`, global `fetch`, …). If a feature truly needs a
   dependency, open an issue first to discuss it.
 - **Never commit secrets or personal data.** No API keys, tokens, emails, or

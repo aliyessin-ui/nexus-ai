@@ -7,8 +7,27 @@
 Nexus AI is an open-source, phone-first AI agent dashboard you can self-host.
 Everyone gets every feature — there are no paid tiers in this edition.
 
-Live demo: https://nexus-ai-hosted-production.up.railway.app/
-(the demo uses your own API key, BYOK, and never stores it)
+## Feedback wanted / نحتاج آراءكم
+
+Nexus AI is early and actively developed — I will keep developing it
+further, and I welcome any opinions that help it improve.
+مزال غادي نزيد نطور فيه أكثر، ونرحب بأي آراء للتطوير.
+
+The goal: give phone users capabilities close to computer users, even if
+only partly. الهدف: مستخدم التلفون تكون عندو قدرات قريبة من الكومبيوتر، ولو بنسبة قليلة.
+
+If you try it, I would love to hear:
+
+1. Was installing/running it easy, or where did you get stuck?
+2. Which agent is most useful to you — Research, AI Chat, Automation, or Coding?
+3. What feature is missing for your daily phone use?
+4. How is the phone experience (layout, speed, Arabic/RTL)?
+
+Answer in English, Arabic, or Darija — all welcome:
+
+- [First impressions / أول انطباع](https://github.com/aliyessin-ui/nexus-ai/issues) — tell me what you thought
+- [Open an issue](https://github.com/aliyessin-ui/nexus-ai/issues/new/choose) — bug reports and feature requests (English/Darija templates)
+- A ⭐ star helps other people find the project — thank you!
 
 ## Features
 
@@ -27,7 +46,7 @@ Live demo: https://nexus-ai-hosted-production.up.railway.app/
 - Web search for Research (Tavily / Brave) with numbered sources
 - Tools: GitHub read-only lookup, RSS/Atom reader (SSRF-guarded),
 - Task history in the browser, search/filter, copy/delete
-- Zero dependencies: Node.js 18+ built-ins only
+- Zero dependencies: Node.js 22+ built-ins only
 
 ## Quick start
 
@@ -38,7 +57,16 @@ POE_API_KEY=your-key npm start
 # open http://localhost:3000
 ```
 
-Set at least one provider key (see `.env.example` for every variable).
+Or with Docker:
+
+```bash
+docker build -t nexus-ai .
+docker run --rm -p 3000:3000 -e GROQ_API_KEY=your-key-here nexus-ai
+# open http://localhost:3000
+```
+
+Requires Node.js 22+ for the non-Docker route. Set at least one provider
+key (see `.env.example` for every variable), or skip it and use BYOK below.
 The server reads real environment variables; it does not load `.env` itself.
 Never commit real keys.
 
@@ -276,7 +304,7 @@ honestly disabled until both variables are set.
 3. Create an OAuth client ID of type **Web application** and add this exact
    authorized redirect URI: `PUBLIC_BASE_URL` + `/api/google/callback`
    (for the hosted site:
-   `https://nexus-ai-hosted-production.up.railway.app/api/google/callback`).
+   `https://your-domain.example/api/google/callback`).
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server
    environment (Railway Variables for the hosted site; never commit them),
    make sure `PUBLIC_BASE_URL` and `SESSION_SECRET` are set, and redeploy.
@@ -295,7 +323,7 @@ loaded, and `/api/health` reports `captchaConfigured: false`.
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open
    **Turnstile → Add widget**. Name it e.g. `nexus-ai`, set the hostname
    to your site's hostname (hosted site:
-   `nexus-ai-hosted-production.up.railway.app`), widget mode **Managed**,
+   `your-domain.example`), widget mode **Managed**,
    and create it. No Cloudflare-hosted domain is needed — Turnstile works
    on any hostname you list.
 2. Copy the **Site Key** and **Secret Key** into the server environment

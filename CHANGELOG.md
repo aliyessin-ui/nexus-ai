@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- CAPTCHA (Cloudflare Turnstile, env-gated): human check required for registration, password-reset requests and verification resends, and for login after 3 failed attempts, once the operator sets `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (free widget, hostname = site hostname; see README). Disabled and invisible until then (`captchaConfigured: false` in `/api/health`); secret key never leaves the server, tokens verified server-side via DNS-pinned fetch and fail closed. README/RAILWAY-SETUP also document the Resend custom-domain steps (DKIM/SPF verification + `EMAIL_FROM` on your own domain) needed before verification/reset mail reaches anyone but the Resend account owner — requires owning a domain, not yet done.
+
 - Engineering Skills: 27 promoted
   mattpocock/skills workflows (20 engineering + 7 productivity, MIT with
   licence/credit) added as slash commands and a Tools picker. Only the

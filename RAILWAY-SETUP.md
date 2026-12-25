@@ -72,3 +72,17 @@ deploys this folder without GitHub.
   automatic backup on the free plan.
 - Upgrade to Railway Hobby ($5/month) only when real users arrive or the
   sleep/usage limits become a real problem.
+
+## CAPTCHA (Turnstile) + Resend custom domain
+
+- **Turnstile:** dash.cloudflare.com → Turnstile → Add widget, hostname
+  `nexus-ai-hosted-production.up.railway.app`, mode Managed. Put the Site
+  Key / Secret Key in Railway Variables as `TURNSTILE_SITE_KEY` /
+  `TURNSTILE_SECRET_KEY` (never in chat or git). After redeploy,
+  `/api/health` must show `captchaConfigured: true`.
+- **Resend domain:** `onboarding@resend.dev` only delivers to the Resend
+  account owner's email. For real users: Resend → Domains → Add domain
+  (a domain you own) → add the DKIM/SPF DNS records → Verify → set
+  Railway `EMAIL_FROM=Nexus AI <noreply@your-domain>` → redeploy → test
+  registration with a different email. Without your own domain this step
+  stays unfinished; see README "Email (Resend)".

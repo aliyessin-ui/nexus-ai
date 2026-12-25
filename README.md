@@ -276,3 +276,58 @@ honestly disabled until both variables are set.
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server
    environment (Railway Variables for the hosted site; never commit them),
    make sure `PUBLIC_BASE_URL` and `SESSION_SECRET` are set, and redeploy.
+
+## CAPTCHA (Cloudflare Turnstile, env-gated)
+
+Registration, password-reset requests and verification-email resends can
+require a Cloudflare Turnstile human check; login requires it after 3
+failed attempts (per IP + email, 15 minutes). Turnstile is free and
+usually invisible on a phone. The feature is **honestly disabled** until
+both variables are set — auth then works exactly as before, no widget is
+loaded, and `/api/health` reports `captchaConfigured: false`.
+
+**Operator setup:**
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open
+   **Turnstile → Add widget**. Name it e.g. `nexus-ai`, set the hostname
+   to your site's hostname (hosted site:
+   `nexus-ai-hosted-production.up.railway.app`), widget mode **Managed**,
+   and create it. No Cloudflare-hosted domain is needed — Turnstile works
+   on any hostname you list.
+2. Copy the **Site Key** and **Secret Key** into the server environment
+   (Railway Variables for the hosted site; never commit them):
+   `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Redeploy.
+3. Verify: `/api/health` shows `captchaConfigured: true`, and the account
+   box shows the Turnstile widget. The site key is public by design
+   (`GET /api/captcha`); the secret key never leaves the server — tokens
+   are verified server-side against Cloudflare's siteverify endpoint
+   (DNS-pinned fetch) and are single-use. If verification is unreachable,
+   protected actions fail closed with a plain-language error.
+
+## Email (Resend) and custom sender domain
+
+Email verification and password reset use [Resend](https://resend.com/),
+enabled only when `RESEND_API_KEY` and `EMAIL_FROM` are set (plus
+`PUBLIC_BASE_URL` for the links). With the default sender
+`Nexus AI <onboarding@resend.dev>`, Resend **only delivers to the Resend
+account owner's own email address** — other users' verification/reset
+mail will not arrive. That is a Resend restriction, not a Nexus bug.
+
+To email any user you must verify a domain **you own** (this step cannot
+be completed without one):
+
+1. In Resend, open **Domains → Add domain** and enter your domain
+   (a subdomain such as `mail.your-domain.example` also works).
+2. Add the DNS records Resend shows (DKIM `TXT`, SPF `MX`/`TXT`, and
+   optionally DMARC) at your DNS provider, exactly as given.
+3. Back in Resend, click **Verify** and wait until the domain shows
+   **Verified** (DNS can take minutes to hours).
+4. Set `EMAIL_FROM` in the server environment (Railway Variables) to an
+   address on that domain, e.g. `Nexus AI <noreply@your-domain.example>`,
+   keep `RESEND_API_KEY` and `PUBLIC_BASE_URL` set, and redeploy.
+5. Test: register a throwaway account with a different email address and
+   confirm the verification mail arrives.
+
+Until a domain is verified, keep `onboarding@resend.dev` and treat email
+verification/reset as owner-only; accounts still work, but new users
+cannot verify or reset by email.

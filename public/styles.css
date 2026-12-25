@@ -690,6 +690,8 @@ body.drawer-open .composer{animation-play-state:paused !important}
 
 /* flat2: password hint */
 .auth-hint{margin:0;font-size:.78rem;color:var(--muted,#aad2be)}
+.auth-captcha{min-height:65px;max-width:100%;overflow:hidden}
+.auth-captcha iframe{max-width:100%}
 
 /* flat3: header signed-in avatar + short name */
 .top-actions .top-cta{display:inline-flex;align-items:center;gap:7px;max-width:46vw}

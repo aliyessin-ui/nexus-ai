@@ -42,6 +42,7 @@ const { generateSecret: generateMfaSecret, verifyTotp, otpauthUrl } = require(".
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
 const { emailConfigured, sendEmail } = require("./lib/email");
+const { captchaConfigured, captchaSiteKey, captchaVerifyEndpoint, verifyCaptcha } = require("./lib/captcha");
 const { GOOGLE_SCOPES, googleConfigured, googleEndpoints, createPkcePair, buildAuthUrl, gmailMessageSummary, extractGmailText, calendarEventSummary, isValidEmail, buildRawEmail } = require("./lib/google");
 
 const VERSION = "0.3.0";
@@ -209,6 +210,42 @@ async function sendAccountEmail(req, user, kind) {
     : `Reset your Nexus AI password within 1 hour:\n${link}\n\nIf you did not request this, ignore this email. Your password stays unchanged.`;
   return sendEmail(env, { to: user.email, subject, text });
 }
+
+// --- CAPTCHA (Cloudflare Turnstile, env-gated; see lib/captcha.js) -------
+// Disabled until TURNSTILE_SITE_KEY + TURNSTILE_SECRET_KEY are set. When
+// on: required for register, password-reset-request and
+// resend-verification, and for login after 3 failed attempts (15 min,
+// per IP+email). Fails closed; the secret never leaves the server.
+const loginFailures = new Map();
+function loginFailureKey(req, email) { return sha256(`${clientIp(req)}:${email}`); }
+function loginFailureCount(req, email) {
+  const entry = loginFailures.get(loginFailureKey(req, email));
+  if (!entry || entry.expiresAt <= Date.now()) return 0;
+  return entry.count;
+}
+function noteLoginFailure(req, email) {
+  if (loginFailures.size > 5000) loginFailures.clear();
+  loginFailures.set(loginFailureKey(req, email), { count: loginFailureCount(req, email) + 1, expiresAt: Date.now() + 15 * 60 * 1000 });
+}
+async function requireCaptcha(req, res, body) {
+  if (!captchaConfigured(env)) return true;
+  const endpoint = captchaVerifyEndpoint(env);
+  if (!googleUrlSafe(endpoint.url)) {
+    sendJson(res, 503, { error: "CAPTCHA is not configured as a safe URL on the server.", code: "captcha_not_configured" });
+    return false;
+  }
+  const result = await verifyCaptcha(env, body && body.captchaToken, clientIp(req), (url, options) =>
+    fetchUpstream(url, { ...options, timeoutMs: 10000, maxBytes: 64 * 1024, pinned: !endpoint.overridden }));
+  if (!result.ok) {
+    sendJson(res, 400, { error: "Please complete the human check and try again. · كمّل التحقق بلي راك إنسان وعاود جرّب.", code: "captcha_failed" });
+    return false;
+  }
+  return true;
+}
+function handleCaptchaConfig(req, res) {
+  sendJson(res, 200, { configured: captchaConfigured(env), siteKey: captchaSiteKey(env) });
+}
+
 async function handleVerifyEmail(req, res) {
   if (!requireCsrf(req, res)) return;
   let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
@@ -225,6 +262,7 @@ async function handleResendVerification(req, res) {
   if (!requireCsrf(req, res)) return;
   if (!checkRate(req, res, "email-resend", 5, 15 * 60 * 1000)) return;
   let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  if (!(await requireCaptcha(req, res, body))) return;
   const email = String(body.email || "").trim().toLowerCase();
   const user = loadStore().users.find((u) => u.email === email);
   if (user && !user.emailVerified && emailConfigured(env)) await sendAccountEmail(req, user, "verify");
@@ -234,6 +272,7 @@ async function handlePasswordResetRequest(req, res) {
   if (!requireCsrf(req, res)) return;
   if (!checkRate(req, res, "password-reset", 5, 15 * 60 * 1000)) return;
   let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  if (!(await requireCaptcha(req, res, body))) return;
   const email = String(body.email || "").trim().toLowerCase();
   const user = loadStore().users.find((u) => u.email === email);
   if (user && emailConfigured(env)) await sendAccountEmail(req, user, "reset");
@@ -262,6 +301,7 @@ async function handleRegister(req,res){
   const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";const password=typeof body.password==="string"?body.password:"";
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254){sendJson(res,400,{error:"Enter a valid email address."});return;}
   if(passwordProblem(email,password)){sendJson(res,400,{error:"Password must be at least 10 characters and not a common password or your email address."});return;}
+  if(!(await requireCaptcha(req,res,body)))return;
   // Hash before the existence check so timing does not reveal registered emails.
   const passwordHash=hashPassword(password);
   const store=loadStore();
@@ -279,12 +319,14 @@ async function handleLogin(req,res){
   let body;try{body=await readJsonBody(req);}catch(err){sendJson(res,err.status||400,{error:err.message});return;}
   const email=typeof body.email==="string"?body.email.trim().toLowerCase().slice(0,254):"";const password=typeof body.password==="string"?body.password:"";
   if(!checkRate(req,res,`login:${sha256(email)}`,5,15*60*1000))return;
+  if(captchaConfigured(env)&&loginFailureCount(req,email)>=3&&!(await requireCaptcha(req,res,body)))return;
   const user=loadStore().users.find(u=>u.email===email);
   // Always run scrypt (against a dummy hash for unknown emails) and return one
   // generic error, so neither timing nor wording reveals whether an email exists.
   if(!dummyPasswordHash)dummyPasswordHash=hashPassword(randomToken(24));
   const passwordOk=password.length<=200&&verifyPassword(password,user?user.passwordHash:dummyPasswordHash);
-  if(!user||!passwordOk){sendJson(res,401,{error:"Invalid email or password."});return;}
+  if(!user||!passwordOk){noteLoginFailure(req,email);sendJson(res,401,{error:"Invalid email or password."});return;}
+  loginFailures.delete(loginFailureKey(req,email));
   if(emailConfigured(env)&&user.emailVerified===false){sendJson(res,403,{error:"Verify your email first. Check your inbox or resend the link.",code:"email_unverified"});return;}
   if(user.mfa&&user.mfa.enabled&&!verifyMfaCode(user,body.mfaCode)){sendJson(res,401,{error:"Enter the 6-digit code from your authenticator app.",code:"mfa_required"});return;}
   try{ revokeCurrentSession(req);createSession(req,res,user); }catch(err){ console.error("Login failed:",err.code||err.name); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
@@ -889,23 +931,26 @@ const MIME_TYPES = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
-const CSP = [
+function cspHeader() {
+  const turnstile = captchaConfigured(env) ? " https://challenges.cloudflare.com" : "";
+  return [
   "default-src 'self'",
-  "script-src 'self'",
+  `script-src 'self'${turnstile}`,
   "style-src 'self'",
   // data: = inline fennec/favicon/CSS art; https: = provider-hosted generated
   // image URLs returned by /api/image (never user-supplied).
   "img-src 'self' data: https:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  `connect-src 'self'${turnstile}`,
   "object-src 'none'",
-  "frame-src 'self'",
+  `frame-src 'self'${turnstile}`,
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
   "manifest-src 'self'",
   "worker-src 'self'",
-].join("; ");
+  ].join("; ");
+}
 function applySecurityHeaders(req, res) {
   // Code sandbox harness (Phase 4): framed only by Nexus itself, runs user
   // code with network blocked. No server code execution anywhere.
@@ -922,7 +967,7 @@ function applySecurityHeaders(req, res) {
     res.setHeader("Cache-Control", "no-cache, must-revalidate");
     return;
   }
-  res.setHeader("Content-Security-Policy", CSP);
+  res.setHeader("Content-Security-Policy", cspHeader());
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
@@ -3559,7 +3604,7 @@ async function routeRequest(req, res) {
       aiConfigured: Boolean(active),
       provider: active ? active.id : null,
       model: active ? active.defaultModel : null,
-      store: storeStatus(), emailConfigured: emailConfigured(env),
+      store: storeStatus(), emailConfigured: emailConfigured(env), captchaConfigured: captchaConfigured(env),
     });
     return;
   }
@@ -3570,6 +3615,7 @@ async function routeRequest(req, res) {
     return;
   }
 
+  if (urlPath === "/api/captcha" && req.method === "GET") { handleCaptchaConfig(req, res); return; }
   if (urlPath === "/api/google/status" && req.method === "GET") { handleGoogleStatus(req, res); return; }
   if (urlPath === "/api/google/connect" && req.method === "GET") { handleGoogleConnect(req, res); return; }
   if (urlPath === "/api/google/callback" && req.method === "GET") { await handleGoogleCallback(req, res, url); return; }

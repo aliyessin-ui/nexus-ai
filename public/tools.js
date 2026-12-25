@@ -104,12 +104,14 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
   }
   const resetBtn = document.getElementById("auth-reset-request");
   if (resetBtn) resetBtn.addEventListener("click", async () => {
-    const { data } = await post("/api/auth/password-reset-request", { email: els.authEmail.value.trim() });
+    const { data } = await post("/api/auth/password-reset-request", { email: els.authEmail.value.trim(), captchaToken: window.NexusCaptcha ? window.NexusCaptcha.token() : "" });
+    if (window.NexusCaptcha) window.NexusCaptcha.reset();
     els.authStatus.textContent = data.message || data.error || "Done.";
   });
   const resendBtn = document.getElementById("auth-resend-verification");
   if (resendBtn) resendBtn.addEventListener("click", async () => {
-    const { data } = await post("/api/auth/resend-verification", { email: els.authEmail.value.trim() });
+    const { data } = await post("/api/auth/resend-verification", { email: els.authEmail.value.trim(), captchaToken: window.NexusCaptcha ? window.NexusCaptcha.token() : "" });
+    if (window.NexusCaptcha) window.NexusCaptcha.reset();
     els.authStatus.textContent = data.message || data.error || "Done.";
   });
 })();

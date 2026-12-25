@@ -46,6 +46,10 @@ Without a server provider key, visitors can still use the site with their
 own key (BYOK) in Advanced. Anonymous use of an operator-funded provider
 is off unless `DEMO_OPERATOR_FUNDED=true`.
 
+### BYOK
+
+Bring your own provider key (OpenAI/OpenRouter/Groq/DeepSeek/Poe/Ollama/Custom/OpenClaw) in Advanced; keys are request-only and never stored (the scheduled-task automation key is stored encrypted). The hosted edition carries a full beginner in-app guide.
+
 ## Accounts & storage
 
 Accounts are stored in a JSON file (`DATA_FILE`, default

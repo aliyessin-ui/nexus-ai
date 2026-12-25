@@ -868,6 +868,7 @@ const MIME_TYPES = {
   ".gif": "image/gif",
   ".txt": "text/plain; charset=utf-8",
   ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
 const CSP = [
@@ -885,7 +886,7 @@ const CSP = [
   "form-action 'self'",
   "frame-ancestors 'none'",
   "manifest-src 'self'",
-  "worker-src 'none'",
+  "worker-src 'self'",
 ].join("; ");
 function applySecurityHeaders(req, res) {
   // Code sandbox harness (Phase 4): framed only by Nexus itself, runs user
@@ -947,6 +948,21 @@ function serveStatic(req, res, urlPath) {
       headers["Content-Length"] = fennecWebpCache.length;
       res.writeHead(200, headers);
       res.end(req.method === "HEAD" ? undefined : fennecWebpCache);
+    } catch { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end("Not found"); }
+    return;
+  }
+  const iconMatch = decoded.match(/^\/icons\/(icon-192|icon-512|icon-maskable-512)\.png$/);
+  if (iconMatch) {
+    try {
+      const cache = serveStatic.iconCache || (serveStatic.iconCache = {});
+      if (!cache[iconMatch[1]]) cache[iconMatch[1]] = Buffer.from(fs.readFileSync(path.join(PUBLIC_DIR, "icons", `${iconMatch[1]}.png.b64`), "utf8").replace(/\s/g, ""), "base64");
+      const body = cache[iconMatch[1]];
+      const etag = `"${crypto.createHash("sha256").update(body).digest("hex").slice(0, 32)}"`;
+      const headers = { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400", ETag: etag, "X-Content-Type-Options": "nosniff" };
+      if (String(req.headers["if-none-match"] || "").includes(etag)) { res.writeHead(304, headers); res.end(); return; }
+      headers["Content-Length"] = body.length;
+      res.writeHead(200, headers);
+      res.end(req.method === "HEAD" ? undefined : body);
     } catch { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end("Not found"); }
     return;
   }

@@ -97,6 +97,8 @@
 
 ## Unreleased
 
+- PWA: installable manifest + maskable icons, service-worker app shell with offline fallback, install prompt (incl. iOS hint), share target into composer, opt-in local notifications for scheduled results. No Web Push server yet (needs VAPID + subscription storage).
+
 - Removed the Telegram feature entirely (bot, connector, and schedule delivery); scheduled tasks now use a stored encrypted automation provider key and deliver to the in-app inbox.
 
 

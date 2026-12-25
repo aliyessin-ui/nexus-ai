@@ -7,6 +7,12 @@
   <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
   <script src="/theme-init.js?v=skills1"></script>
   <link rel="stylesheet" href="/styles.css?v=skills1" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#4da277" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%234da277'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -567,12 +573,13 @@
         <ul id="history-list" class="history-list"></ul>
       </div>
     </details>
-    <div class="drawer-foot"><span class="foot-mark" aria-hidden="true">N</span><div><strong id="drawer-account-name">Guest</strong><small id="drawer-account-sub">Open source · Nexus AI · Algeria</small></div></div>
+    <div class="drawer-foot"><button type="button" id="pwa-notify-optin" class="ghost-btn">Enable result notifications</button><span class="foot-mark" aria-hidden="true">N</span><div><strong id="drawer-account-name">Guest</strong><small id="drawer-account-sub">Open source · Nexus AI · Algeria</small></div></div>
     </div>
   </aside>
 
 
   <script src="/app.js?v=skills1"></script>
   <script src="/tools.js?v=skills1"></script>
+  <script src="/pwa.js?v=pwa1"></script>
 </body>
 </html>

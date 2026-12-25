@@ -18,9 +18,9 @@
   "name": "nexus-ai",
   "private": false,
   "scripts": {
-    "check": "node --check server.js && node --check lib/store.js && node --check lib/mfa.js && node --check lib/ssrf.js && node --check lib/pinned-fetch.js && node --check lib/email.js && node --check lib/sqlite-store.js && node --check public/tools.js && node --check public/app.js && node --check skills/matt-pocock-skills.js",
+    "check": "node --check server.js && node --check lib/store.js && node --check lib/mfa.js && node --check lib/ssrf.js && node --check lib/pinned-fetch.js && node --check lib/email.js && node --check lib/sqlite-store.js && node --check public/tools.js && node --check public/pwa.js && node --check public/sw.js && node --check public/app.js && node --check skills/matt-pocock-skills.js",
     "start": "node server.js",
-    "test": "node tests/theme.test.js && node tests/homepage.test.js && node tests/app.test.js && node tests/railway.test.js && node tests/security.test.js && node tests/connectors.test.js && node tests/phone-tools.test.js && node tests/memory.test.js && node tests/code-runner.test.js && node tests/design-system.test.js && node tests/workflows.test.js && node tests/schedules.test.js && node tests/voice-studio.test.js && node tests/engineering-skills.test.js && node tests/architecture-fixes.test.js && node tests/browser-smoke.test.js && node tests/mfa.test.js && node tests/pinned-fetch.test.js && node tests/sqlite-store.test.js"
+    "test": "node tests/theme.test.js && node tests/homepage.test.js && node tests/app.test.js && node tests/railway.test.js && node tests/security.test.js && node tests/connectors.test.js && node tests/phone-tools.test.js && node tests/memory.test.js && node tests/code-runner.test.js && node tests/design-system.test.js && node tests/workflows.test.js && node tests/schedules.test.js && node tests/voice-studio.test.js && node tests/engineering-skills.test.js && node tests/architecture-fixes.test.js && node tests/browser-smoke.test.js && node tests/mfa.test.js && node tests/pinned-fetch.test.js && node tests/sqlite-store.test.js && node tests/pwa.test.js"
   },
   "version": "0.3.0"
 }

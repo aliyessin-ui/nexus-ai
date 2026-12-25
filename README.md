@@ -203,3 +203,18 @@ repository, or issue tracker, so steps that would edit files, run tests,
 create tickets, commit, or publish are returned as copy-ready files, diffs,
 commands, or checklists for you to apply. Paste the relevant code/context
 into the prompt when a skill needs it.
+
+## PWA (installable app)
+
+Nexus AI is an installable Progressive Web App: open it on your phone and
+use the in-app Install banner (Android/Chrome) or Share → Add to Home
+Screen (iOS Safari). It ships a web app manifest, maskable icons, a
+service worker that caches the app shell for offline opening (AI tasks
+still need a connection; API responses are never cached), a share target
+(shared text/title/URL lands in the composer, never auto-sent), and
+opt-in local notifications when a scheduled-task result arrives while
+the app is open or backgrounded.
+
+Honest limit: there is no Web Push server yet. True push notifications
+(when the app is fully closed) need VAPID keys and server-side
+subscription storage; that is future work, not claimed here.

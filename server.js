@@ -37,6 +37,7 @@ const os = require("node:os");
 const zlib = require("node:zlib");
 const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 const { createJsonStore } = require("./lib/store");
+const NexusRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
 const { createSqliteStore } = require("./lib/sqlite-store");
 const { generateSecret: generateMfaSecret, verifyTotp, otpauthUrl } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
@@ -1474,6 +1475,7 @@ async function handleChat(req, res) {
       model: run.model,
       searchProvider: run.searchProvider,
       memoryUsed: run.memoryUsed,
+      documentsUsed: run.documentsUsed || 0,
       googleUsed: Boolean(run.googleUsed),
       skillUsed: run.skillUsed || null,
       sources: run.sources,
@@ -1525,6 +1527,10 @@ async function executeAgentRun({ actor, body, agent, prompt, provider, model, se
     if (googleBlock) { userPrompt += googleBlock; googleUsed = true; }
   }
   systemPrompt += memoryContextBlock(memoryNotesUsed);
+  // RAG: client retrieved BM25 excerpts from documents stored only in the
+  // user's browser. Sanitized/capped here and injected as untrusted data.
+  const documentChunks = NexusRag.sanitizeDocumentContext(body && body.documentContext);
+  if (documentChunks !== null) systemPrompt += NexusRag.formatDocumentContextBlock(documentChunks);
 
   const { content, model: usedModel } = await callAiProvider(
     provider,
@@ -1539,7 +1545,7 @@ async function executeAgentRun({ actor, body, agent, prompt, provider, model, se
     const list = sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n");
     result = `${content}\n\nSources:\n${list}`;
   }
-  return { result, sources, searchProvider, memoryUsed: memoryNotesUsed.length, googleUsed, model: usedModel, skillUsed: skill ? skill.command : null };
+  return { result, sources, searchProvider, memoryUsed: memoryNotesUsed.length, documentsUsed: documentChunks ? documentChunks.length : 0, googleUsed, model: usedModel, skillUsed: skill ? skill.command : null };
 }
 
 // ---------------------------------------------------------------------------

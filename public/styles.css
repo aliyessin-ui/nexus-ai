@@ -1078,3 +1078,12 @@ html[data-theme="light"] .bottom-nav{background:#FFFFFF}
 .proj-active{outline:2px solid #4da277;outline-offset:1px}
 #proj-editor{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}
 #proj-name{flex:1;min-width:0}
+
+
+/* My documents (RAG) */
+.rag-tool{display:grid;gap:8px}
+.rag-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rag-item{border:var(--ds-border-width) solid var(--ds-color-border);border-radius:var(--ds-radius-md);padding:8px 10px;background:var(--ds-color-surface);display:flex;gap:8px;align-items:center;justify-content:space-between}
+.rag-item span{overflow-wrap:anywhere;font-size:var(--ds-font-sm)}
+.rag-item .ghost-btn{flex:0 0 auto}
+.rag-tool textarea,.rag-tool input[type="text"]{width:100%;box-sizing:border-box}

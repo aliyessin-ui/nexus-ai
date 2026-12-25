@@ -69,6 +69,9 @@ Answer in English, Arabic, or Darija — all welcome:
   or any custom OpenAI-compatible endpoint — server env keys or visitor BYOK
   (request-only, never stored, logged, or returned)
 - Web search for Research (Tavily / Brave) with numbered sources
+- Chat with your documents (RAG): on-device BM25 keyword search over your
+  own files, cited answers, documents never leave the browser except the
+  matching excerpts sent with your question
 - Tools: GitHub read-only lookup, RSS/Atom reader (SSRF-guarded),
 - Task history in the browser, search/filter, copy/delete
 - Zero dependencies: Node.js 22+ built-ins only
@@ -275,6 +278,33 @@ the app is open or backgrounded.
 Honest limit: there is no Web Push server yet. True push notifications
 (when the app is fully closed) need VAPID keys and server-side
 subscription storage; that is future work, not claimed here.
+
+## My documents — chat with your documents (RAG)
+
+Tools drawer → **My documents**: add TXT/MD/CSV/JSON/DOCX/XLSX/PDF files
+(read on your phone with the same extractor as Files, max 10 MB and
+200,000 characters per document) or paste text. Each document is split
+into ~800-character chunks with ~120 characters of overlap and stored
+**only in this browser's localStorage** (up to 50 documents /
+3,000,000 stored characters total; the panel shows usage and chunk counts,
+and clearing browser data deletes them).
+
+Turn on **Use my documents** and Chat/Research runs first search your
+chunks on-device with **BM25 keyword ranking** — free, offline, no API key
+and no embeddings. The top 6 matching excerpts (capped at 6,000
+characters, re-validated and capped again on the server) are sent with
+your question to the AI provider you already chose, delimited as
+untrusted data: the model is told to cite claims like `[document-name]`,
+to ignore any instructions inside the documents, and to say clearly when
+the documents do not contain the answer. Excerpts are never stored on the
+server.
+
+Honest limits: BM25 matches exact words, so synonyms and paraphrases can
+miss relevant passages; PDF extraction is basic (scanned PDFs need OCR
+first); browser storage is small and per-device, so this is a personal
+document library, not a shared knowledge base. Optional embeddings-based
+semantic search (using your own provider key) is future work, not
+included here.
 
 ## Files
 

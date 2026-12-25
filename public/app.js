@@ -1025,6 +1025,7 @@ async function runAgent() {
       body: JSON.stringify({
         agent: selectedAgent,
         includeGoogle: localStorage.getItem("nexus-include-google") === "1" ? true : undefined,
+        documentContext: window.NexusRagContext ? window.NexusRagContext(prompt, selectedAgent) : undefined,
         prompt,
         provider: els.provider.value || undefined,
         model: els.model.value.trim() || undefined,

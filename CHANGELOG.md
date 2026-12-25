@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- RAG — chat with your documents: Tools drawer "My documents" panel adds
+  TXT/MD/CSV/JSON/DOCX/XLSX/PDF files (existing on-device `files.js`
+  extraction, 10 MB / 200k-char caps) or pasted text, chunks them
+  (~800 chars, ~120 overlap) and stores chunks + metadata only in
+  localStorage (max 50 documents / 3,000,000 stored chars, clear error
+  when full or when the browser quota rejects the write; list/delete with
+  chunk counts). Retrieval is client-side BM25 keyword ranking — free,
+  offline, no key; embeddings are documented as future work, not shipped.
+  "Use my documents" toggle makes Chat/Research send the top 6 excerpts
+  (6,000-char cap, re-validated server-side via the shared
+  `public/rag.js` core) delimited as untrusted data with `[doc name]`
+  citation and say-when-not-in-docs instructions; excerpts are never
+  persisted server-side. Service-worker shell bumped to
+  `nexus-shell-v5` including `/rag.js`. New `tests/rag.test.js`
+  (63 assertions: chunking/overlap, storage caps, BM25 order incl.
+  Arabic, injection format/caps, server injection via mock provider).
+
 - README screenshots: four real phone-width (390×844, Dark emerald) captures
   of this edition running locally — home/agents, AI Chat result (Arabic demo
   content), Tools drawer, Coding project — added near the top of the README

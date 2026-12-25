@@ -241,3 +241,38 @@ fine-grained personal access token limited to a single repository
 (Contents: read/write, plus Issues: write for issues). Requests go only to
 api.github.com through DNS-pinned fetch (unless the operator configured
 `GITHUB_API_BASE_URL` for a GitHub Enterprise/mock endpoint).
+
+## Gmail + Google Calendar (OAuth, per-user)
+
+Tools → **Gmail + Calendar** lets each logged-in user connect their **own**
+Google account: list/search/read Gmail, send email (only after an on-screen
+confirmation), list upcoming Calendar events, and create events (only after
+confirmation). Agents never write to Google; if the user ticks "Include my
+recent email + upcoming events in agent runs", recent message subjects/
+snippets and upcoming events are added read-only to that run as data.
+
+Scopes requested (minimal for the features above): `gmail.readonly`,
+`gmail.send`, `calendar.readonly`, `calendar.events`. The OAuth flow uses
+PKCE + state; each user's refresh token is stored AES-256-GCM encrypted
+(requires `SESSION_SECRET`, at least 32 characters) and is never returned to
+the browser or included in account export. Disconnect revokes access at
+Google and deletes the stored connection.
+
+**Operator setup (required before anyone can connect):** the feature is
+honestly disabled until both variables are set.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a
+   project and enable the **Gmail API** and **Google Calendar API**.
+2. Configure the OAuth consent screen (External). While the app is in
+   **Testing** status, add each user's Google address under **Test users** —
+   only they can connect. Gmail scopes are *restricted* scopes: publishing
+   the app for the general public requires Google's verification (and
+   possibly a security assessment), so keep it in Testing with test users
+   unless you complete verification.
+3. Create an OAuth client ID of type **Web application** and add this exact
+   authorized redirect URI: `PUBLIC_BASE_URL` + `/api/google/callback`
+   (for the hosted site:
+   `https://nexus-ai-hosted-production.up.railway.app/api/google/callback`).
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server
+   environment (Railway Variables for the hosted site; never commit them),
+   make sure `PUBLIC_BASE_URL` and `SESSION_SECRET` are set, and redeploy.

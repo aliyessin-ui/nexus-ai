@@ -427,6 +427,46 @@
           </details>
         </div>
 
+        <div class="tool google-tool" id="google-tool">
+          <h3><span class="tool-icon" aria-hidden="true">✉</span>Gmail + Calendar · البريد والتقويم</h3>
+          <p class="connector-hint" id="google-hint">Connect your own Google account: read/search Gmail, send only after you confirm, see upcoming Calendar events, create events only after you confirm. اربط حساب Google تاعك.</p>
+          <p id="google-status" class="connector-hint" role="status" aria-live="polite">Checking…</p>
+          <div class="phone-btns">
+            <button type="button" class="ghost-btn" id="google-connect">Connect Google</button>
+            <button type="button" class="ghost-btn" id="google-disconnect" hidden>Disconnect</button>
+          </div>
+          <label class="connector-hint"><input type="checkbox" id="google-include" /> Include my recent email + upcoming events in agent runs (read-only, you opt in)</label>
+          <details class="phone-sub"><summary>Gmail · البريد</summary>
+            <div class="tool-row">
+              <input type="text" id="google-gmail-query" dir="auto" placeholder="Search (optional), e.g. from:boss" autocomplete="off" aria-label="Gmail search" />
+              <button type="button" class="ghost-btn" id="google-gmail-list">Inbox</button>
+            </div>
+            <div id="google-gmail-results" aria-live="polite"></div>
+            <pre id="google-gmail-text" class="code-output" dir="auto" aria-live="polite"></pre>
+            <input type="email" id="google-send-to" dir="ltr" placeholder="Recipient email" autocomplete="off" aria-label="Recipient email" />
+            <input type="text" id="google-send-subject" dir="auto" placeholder="Subject" autocomplete="off" aria-label="Email subject" />
+            <textarea id="google-send-text" dir="auto" rows="4" placeholder="Message…"></textarea>
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" id="google-send">Send email (asks first)</button>
+            </div>
+          </details>
+          <details class="phone-sub"><summary>Calendar · التقويم</summary>
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" id="google-cal-list">Upcoming events</button>
+            </div>
+            <div id="google-cal-results" aria-live="polite"></div>
+            <input type="text" id="google-event-title" dir="auto" placeholder="Event title" autocomplete="off" aria-label="Event title" />
+            <div class="tool-row">
+              <input type="datetime-local" id="google-event-start" aria-label="Event start" />
+              <input type="datetime-local" id="google-event-end" aria-label="Event end" />
+            </div>
+            <input type="text" id="google-event-location" dir="auto" placeholder="Location (optional)" autocomplete="off" aria-label="Event location" />
+            <div class="phone-btns">
+              <button type="button" class="ghost-btn" id="google-event-create">Create event (asks first)</button>
+            </div>
+          </details>
+        </div>
+
 <div class="tool ds-tool" id="ds-tool">
           <h3><span class="tool-icon" aria-hidden="true">◐</span>Design System · نظام التصميم</h3>
           <p class="connector-hint">Pick a color, get palette + tokens. يخدم في هاتفك برك.</p>
@@ -637,6 +677,7 @@
   <script src="/tools.js?v=skills1"></script>
   <script src="/files.js?v=files1"></script>
   <script src="/coding.js?v=coding1"></script>
+  <script src="/google.js?v=google1"></script>
   <script src="/pwa.js?v=pwa1"></script>
 </body>
 </html>

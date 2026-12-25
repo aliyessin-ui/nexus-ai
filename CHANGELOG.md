@@ -97,6 +97,9 @@
 
 ## Unreleased
 
+- Gmail + Google Calendar OAuth connectors (per-user, env-gated): PKCE + state flow, refresh token AES-256-GCM encrypted per user and never returned/exported, Gmail list/search/read, send and Calendar event creation only after explicit UI confirmation, upcoming events, disconnect revokes at Google, optional read-only inclusion of recent email/events in agent runs. Honestly disabled (`configured: false`, connect returns 503) until the operator sets `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` from a Google OAuth app (see README setup, incl. test-users/verification warning for restricted Gmail scopes).
+
+
 - Fuller Coding: multi-file project editor on the phone (localStorage, max 50 files), ZIP import/export, send project to the Coding agent, save agent code blocks labelled with a path (```js src/app.js) into the project, HTML preview with sibling CSS/JS inlined in the sandbox, and GitHub file writes + issue creation with the user's own token via `/api/github-write` (confirmation required, token request-only and never stored/logged, api.github.com via DNS-pinned fetch). No terminal, git clone, or server-side code execution beyond the existing browser sandbox.
 
 - Stronger files: client-side TXT/MD/CSV/JSON/DOCX/XLSX/PDF text extraction (PDF limited, scanned PDFs need OCR), AI image transcription (OCR) via the user's vision model/key (`/api/ocr`), and result export as MD/TXT/DOCX/XLSX/PDF (PDF Latin-text best; DOCX for Arabic).

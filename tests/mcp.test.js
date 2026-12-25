@@ -6,10 +6,13 @@ const http = require("node:http"), fs = require("node:fs"), os = require("node:o
 const { spawn } = require("node:child_process");
 const M = require("../lib/mcp.js");
 const UI = require("../public/mcp.js");
+const { isLoopbackHost } = require("../lib/pinned-fetch.js");
 let passed = 0;
 function ok(cond, name) { assert.ok(cond, name); passed++; console.log(`ok ${passed} - ${name}`); }
 
 // ---- Pure: response parsing ----
+ok(isLoopbackHost("127.0.0.2"), "full IPv4 loopback range recognized");
+ok(!isLoopbackHost("127.0.0.999"), "invalid 127-address rejected as loopback");
 const jsonMsg = M.parseMcpResponse(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { ok: 1 } }), "application/json", 1);
 ok(jsonMsg.result.ok === 1, "plain JSON response parsed");
 const sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{}}\n\n" +

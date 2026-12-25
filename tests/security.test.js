@@ -27,7 +27,7 @@ async function main(){
 
   // CSRF on every state-changing endpoint incl. auth + tools + logout + github
   const noCsrf=new Client(port);await noCsrf.req("/api/me");noCsrf.csrf="";
-  for(const [name,p,body] of [["register","/api/auth/register",{email:"x@example.com",password:"correct-horse-123"}],["login","/api/auth/login",{email:"x@example.com",password:"correct-horse-123"}],["chat","/api/chat",{agent:"chat",prompt:"hi"}],["telegram","/api/telegram",{confirm:true,text:"hi"}],["webhook","/api/webhook",{confirm:true,task:{result:"r"}}],["rss","/api/rss",{url:"https://example.com/feed.xml"}],["image","/api/image",{confirm:true,prompt:"cat"}],["logout","/api/auth/logout",undefined]]){
+  for(const [name,p,body] of [["register","/api/auth/register",{email:"x@example.com",password:"correct-horse-123"}],["login","/api/auth/login",{email:"x@example.com",password:"correct-horse-123"}],["chat","/api/chat",{agent:"chat",prompt:"hi"}],["webhook","/api/webhook",{confirm:true,task:{result:"r"}}],["rss","/api/rss",{url:"https://example.com/feed.xml"}],["image","/api/image",{confirm:true,prompt:"cat"}],["logout","/api/auth/logout",undefined]]){
     r=await noCsrf.req(p,{method:"POST",body});ok(r.status===403,`CSRF required: ${name}`);
   }
   r=await noCsrf.req("/api/github?owner=o&repo=r");ok(r.status===403,"CSRF required: github tool");

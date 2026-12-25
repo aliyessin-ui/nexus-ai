@@ -10,7 +10,6 @@ ok(fs.existsSync(path.join(root,".dockerignore")),".dockerignore present");
 ok(fs.readFileSync(path.join(root,"lib/store.js"),"utf8").includes("quarantineCorruptStore"),"store corruption quarantine in adapter");
 ok(server.includes("createJsonStore"),"store adapter seam");
 ok(server.includes("visitSkill(skill)"),"Engineering Skills transitive dependencies");
-ok(server.includes("extraSystem:")&&server.includes("replying inside Telegram"),"Telegram unified agent execution");
 ok(server.includes("scheduled task the user set up"),"schedule unified agent execution");
 ok(server.includes("Claim the slot before spending"),"schedule claim before spend");
 ok(server.includes("zlib.gzipSync")&&server.includes("if-none-match"),"static gzip + ETag");

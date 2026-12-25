@@ -5,9 +5,7 @@
  * History lives in this browser's localStorage only (never keys/tokens).
  * BYOK secrets the user types (provider key, OpenClaw gateway token + URL,
  * Metricool token/ids) are sent per request only and never stored. The
- * per-user Telegram bot token + provider key are sent once on Connect and
  * encrypted server-side. Workflow runs reuse the Advanced provider/BYOK
- * fields per run only. Telegram/webhook/image actions
  * always ask for explicit confirmation first.
  */
 
@@ -116,7 +114,6 @@ const els = {
   resultPrompt: document.getElementById("result-prompt"),
   resultBody: document.getElementById("result-body"),
   copyResult: document.getElementById("copy-result"),
-  sendTelegram: document.getElementById("send-telegram"),
   sendWebhook: document.getElementById("send-webhook"),
   closeResult: document.getElementById("close-result"),
   githubOwner: document.getElementById("github-owner"),
@@ -194,20 +191,6 @@ const els = {
   headerAccount: document.getElementById("header-account"),
   headerAvatar: document.getElementById("header-avatar"),
   headerAccountLabel: document.getElementById("header-account-label"),
-  telegramBotLoginNote: document.getElementById("telegram-bot-login-note"),
-  telegramBotMain: document.getElementById("telegram-bot-main"),
-  telegramBotPublicHint: document.getElementById("telegram-bot-public-hint"),
-  telegramBotToken: document.getElementById("telegram-bot-token"),
-  telegramBotProvider: document.getElementById("telegram-bot-provider"),
-  telegramBotProviderKey: document.getElementById("telegram-bot-provider-key"),
-  telegramBotModel: document.getElementById("telegram-bot-model"),
-  telegramBotConnect: document.getElementById("telegram-bot-connect"),
-  telegramBotDisconnect: document.getElementById("telegram-bot-disconnect"),
-  telegramBotNewCode: document.getElementById("telegram-bot-new-code"),
-  telegramBotLink: document.getElementById("telegram-bot-link"),
-  telegramBotLinkCode: document.getElementById("telegram-bot-link-code"),
-  telegramBotLinkInstruction: document.getElementById("telegram-bot-link-instruction"),
-  telegramBotStatus: document.getElementById("telegram-bot-status"),
   workflowLoginNote: document.getElementById("workflow-login-note"),
   workflowMain: document.getElementById("workflow-main"),
   workflowTemplates: document.getElementById("workflow-templates"),
@@ -338,109 +321,7 @@ async function toggleMemory() {
 }
 
 
-// Per-user Telegram bot (drawer): own BotFather token + own provider key,
 // sent once on Connect and encrypted server-side; never stored in browser.
-function renderTelegramBot(data) {
-  if (!els.telegramBotMain) return;
-  const loggedIn = Boolean(accountData && accountData.authenticated);
-  els.telegramBotLoginNote.hidden = loggedIn;
-  els.telegramBotMain.hidden = !loggedIn;
-  if (!loggedIn || !data) return;
-  const hint = data.publicBaseUrlHint || data.encryptionHint || "";
-  els.telegramBotPublicHint.hidden = !hint;
-  els.telegramBotPublicHint.textContent = hint;
-  const connected = Boolean(data.connected);
-  els.telegramBotConnect.hidden = connected;
-  els.telegramBotDisconnect.hidden = !connected;
-  els.telegramBotNewCode.hidden = !connected;
-  [els.telegramBotToken, els.telegramBotProvider, els.telegramBotProviderKey, els.telegramBotModel]
-    .forEach((field) => { if (field) field.disabled = connected; });
-  if (connected && data.provider) els.telegramBotProvider.value = data.provider;
-  if (connected) {
-    els.telegramBotStatus.textContent =
-      `Connected: @${data.botUsername || "bot"} · ${data.provider || ""}${data.model ? "/" + data.model : ""} · ` +
-      (data.linked ? "chat linked ✓ — message your bot in Telegram." : "not linked yet — send the link code to your bot.");
-  } else if (!els.telegramBotStatus.textContent) {
-    els.telegramBotStatus.textContent = "Not connected yet.";
-  }
-  if (data.linkCode) {
-    els.telegramBotLink.hidden = false;
-    els.telegramBotLinkCode.textContent = data.linkCode;
-    els.telegramBotLinkInstruction.textContent = data.linkInstruction || "";
-  } else if (data.linked) {
-    els.telegramBotLink.hidden = true;
-  }
-}
-async function telegramBotApi(payload) {
-  const response = await apiFetch("/api/telegram-bot", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Telegram bot request failed.");
-  return data;
-}
-async function loadTelegramBot() {
-  if (!(accountData && accountData.authenticated)) { renderTelegramBot(null); return; }
-  try { renderTelegramBot(await telegramBotApi({ action: "status" })); }
-  catch (err) { if (els.telegramBotStatus) els.telegramBotStatus.textContent = err.message; }
-}
-async function connectTelegramBot() {
-  const botToken = els.telegramBotToken.value.trim();
-  const providerApiKey = els.telegramBotProviderKey.value.trim();
-  if (!botToken || !providerApiKey) {
-    els.telegramBotStatus.textContent = "Paste your BotFather bot token and your provider API key first.";
-    (!botToken ? els.telegramBotToken : els.telegramBotProviderKey).focus();
-    return;
-  }
-  els.telegramBotConnect.disabled = true;
-  els.telegramBotStatus.textContent = "Verifying your bot with Telegram…";
-  try {
-    const data = await telegramBotApi({
-      action: "connect",
-      botToken,
-      provider: els.telegramBotProvider.value,
-      providerApiKey,
-      model: els.telegramBotModel.value.trim() || undefined,
-    });
-    // Secrets are encrypted server-side now; clear them from the page.
-    els.telegramBotToken.value = "";
-    els.telegramBotProviderKey.value = "";
-    renderTelegramBot(data);
-  } catch (err) {
-    els.telegramBotStatus.textContent = err.message;
-  } finally {
-    els.telegramBotConnect.disabled = false;
-  }
-}
-async function disconnectTelegramBot() {
-  if (!window.confirm("Disconnect your Telegram bot? The webhook is deleted and your stored bot token + provider key are wiped.")) return;
-  els.telegramBotDisconnect.disabled = true;
-  try {
-    const data = await telegramBotApi({ action: "disconnect" });
-    els.telegramBotToken.value = "";
-    els.telegramBotProviderKey.value = "";
-    els.telegramBotLink.hidden = true;
-    els.telegramBotStatus.textContent = data.warning || "Disconnected ✓ Webhook deleted, secrets wiped.";
-    renderTelegramBot(data);
-    els.telegramBotStatus.textContent = data.warning || "Disconnected ✓ Webhook deleted, secrets wiped.";
-  } catch (err) {
-    els.telegramBotStatus.textContent = err.message;
-  } finally {
-    els.telegramBotDisconnect.disabled = false;
-  }
-}
-async function newTelegramLinkCode() {
-  els.telegramBotNewCode.disabled = true;
-  try {
-    renderTelegramBot(await telegramBotApi({ action: "new-link-code" }));
-  } catch (err) {
-    els.telegramBotStatus.textContent = err.message;
-  } finally {
-    els.telegramBotNewCode.disabled = false;
-  }
-}
 
 
 // Automation workflows (drawer): saved agent chains on the account.
@@ -760,8 +641,8 @@ async function loadAccount() {
       ? accountData.user.email : "";
     els.authBox.hidden = accountData.authenticated; els.authLogout.hidden = !accountData.authenticated;
     const accountControls = document.getElementById("account-controls"); if (accountControls) accountControls.hidden = !accountData.authenticated;
-    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadTelegramBot(); loadWorkflows(); loadSchedules();
-  } catch { accountData = null; renderHeaderAccount(); renderTelegramBot(null); loadWorkflows(); els.accountStatus.hidden = false; els.accountStatus.textContent = "Unavailable."; }
+    renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadAutomationKey(); loadWorkflows(); loadSchedules();
+  } catch {}
 }
 async function authAction(path) {
   els.authStatus.textContent = "Working…";
@@ -1168,26 +1049,6 @@ setStatus("Done ✓", false);
 // Explicit-send connectors (always confirm first)
 // ---------------------------------------------------------------------------
 
-async function sendToTelegram() {
-  if (!currentTask || !(currentTask.result || "").trim()) {
-    setStatus("Open a completed result first.", true);
-    return;
-  }
-  const text = currentTask.result.slice(0, 4000);
-  if (!window.confirm("Send this result to your Telegram chat now?")) return;
-  try {
-    const response = await apiFetch("/api/telegram", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm: true, text }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Telegram send failed.");
-    setStatus("Sent to Telegram ✓", false);
-  } catch (err) {
-    setStatus(err.message, true);
-  }
-}
 
 async function sendToWebhook() {
   if (!currentTask || !(currentTask.result || "").trim()) {
@@ -1540,7 +1401,6 @@ els.prompt.addEventListener("keydown", (event) => {
 els.copyResult.addEventListener("click", () =>
   copyText(currentTask ? currentTask.result || currentTask.error || "" : "", els.copyResult)
 );
-els.sendTelegram.addEventListener("click", sendToTelegram);
 els.sendWebhook.addEventListener("click", sendToWebhook);
 els.closeResult.addEventListener("click", () => {
   els.resultPanel.hidden = true;
@@ -1766,9 +1626,6 @@ els.authLogin.addEventListener("click", () => authAction("/api/auth/login"));
 els.authLogout.addEventListener("click", async () => { await apiFetch("/api/auth/logout", { method: "POST" }); await loadAccount(); });
 if (els.memoryAdd) els.memoryAdd.addEventListener("click", addMemoryNote);
 if (els.memoryEnabled) els.memoryEnabled.addEventListener("change", toggleMemory);
-if (els.telegramBotConnect) els.telegramBotConnect.addEventListener("click", connectTelegramBot);
-if (els.telegramBotDisconnect) els.telegramBotDisconnect.addEventListener("click", disconnectTelegramBot);
-if (els.telegramBotNewCode) els.telegramBotNewCode.addEventListener("click", newTelegramLinkCode);
 if (els.workflowAddStep) els.workflowAddStep.addEventListener("click", () => {
   if (els.workflowSteps.children.length >= 5) { workflowStatus("Max 5 steps per workflow."); return; }
   els.workflowSteps.appendChild(workflowStepRow({ agent: "chat", prompt: "" }));
@@ -2231,7 +2088,35 @@ var NexusDS = (function () {
 })();
 
 // Schedules (Phase 7): CRUD + inbox via /api/schedules.
-let schedulesData = [], scheduleInboxData = [], scheduleEditingId = null, scheduleTelegramReady = false;
+
+// Automation provider key for scheduled tasks (stored encrypted server-side).
+async function automationKeyApi(payload) {
+  const response = await apiFetch("/api/automation-key", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Automation key request failed.");
+  return data;
+}
+function renderAutomationKey(data) {
+  const status = document.getElementById("automation-key-status");
+  const del = document.getElementById("automation-key-delete");
+  if (!status) return;
+  if (data && data.configured) {
+    status.textContent = `Automation key saved (${data.provider}${data.model ? " · " + data.model : ""}) ✓`;
+    if (del) del.hidden = false;
+    const sel = document.getElementById("automation-provider");
+    if (sel && data.provider) sel.value = data.provider;
+  } else {
+    status.textContent = "Automation key: not saved yet — scheduled runs will be skipped.";
+    if (del) del.hidden = true;
+  }
+}
+async function loadAutomationKey() {
+  if (!(accountData && accountData.authenticated)) { renderAutomationKey(null); return; }
+  try { renderAutomationKey(await automationKeyApi({ action: "status" })); } catch {}
+}
+let schedulesData = [], scheduleInboxData = [], scheduleEditingId = null, scheduleAutomationReady = false;
 function scheduleLoggedIn() { return Boolean(accountData && accountData.authenticated); }
 function scheduleStatus(t) { const n = document.getElementById("schedule-status"); if (n) n.textContent = t; }
 function scheduleWhen(iso) { try { return new Date(iso).toLocaleString(); } catch { return iso || ""; } }
@@ -2241,7 +2126,7 @@ async function schedulesApi(payload) {
   if (!r.ok) throw new Error(data.error || "Schedules request failed.");
   if (Array.isArray(data.schedules)) schedulesData = data.schedules;
   if (Array.isArray(data.inbox)) scheduleInboxData = data.inbox;
-  scheduleTelegramReady = Boolean(data.telegramReady);
+  scheduleAutomationReady = Boolean(data.automationReady);
   return data;
 }
 function renderSchedules() {
@@ -2314,7 +2199,7 @@ function renderSchedules() {
     item.appendChild(actions);
     inbox.appendChild(item);
   });
-  scheduleStatus(`${schedulesData.length}/10 schedules · Telegram bot ${scheduleTelegramReady ? "linked ✓" : "not linked — runs will be skipped until you connect it below"}`);
+  scheduleStatus(`${schedulesData.length}/10 schedules · automation key ${scheduleAutomationReady ? "saved ✓" : "not saved — runs will be skipped until you save it above"}`);
 }
 async function loadSchedules() {
   if (!scheduleLoggedIn()) { schedulesData = []; scheduleInboxData = []; renderSchedules(); return; }
@@ -2473,3 +2358,17 @@ async function loadSchedules() {
   apply(pref());
 })();
 
+
+
+const automationSaveBtn = document.getElementById("automation-key-save");
+if (automationSaveBtn) automationSaveBtn.addEventListener("click", async () => {
+  try {
+    const data = await automationKeyApi({ action: "save", provider: document.getElementById("automation-provider").value, providerApiKey: document.getElementById("automation-key").value.trim(), model: document.getElementById("automation-model").value.trim() || undefined });
+    document.getElementById("automation-key").value = "";
+    renderAutomationKey(data); loadSchedules();
+  } catch (err) { const st = document.getElementById("automation-key-status"); if (st) st.textContent = err.message; }
+});
+const automationDeleteBtn = document.getElementById("automation-key-delete");
+if (automationDeleteBtn) automationDeleteBtn.addEventListener("click", async () => {
+  try { renderAutomationKey(await automationKeyApi({ action: "delete" })); loadSchedules(); } catch {}
+});

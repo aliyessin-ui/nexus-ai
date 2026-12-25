@@ -26,18 +26,7 @@ Live demo: https://nexus-ai-hosted-production.up.railway.app/
   (request-only, never stored, logged, or returned)
 - Web search for Research (Tavily / Brave) with numbered sources
 - Tools: GitHub read-only lookup, RSS/Atom reader (SSRF-guarded),
-  image generation, confirmed Telegram send, confirmed webhook send
 - Task history in the browser, search/filter, copy/delete
-- **Automation workflows** (drawer → Workflows · الأتمتة, logged in):
-  save a chain of up to 5 agent steps (10 workflows per account) with
-  `{{input}}` / `{{previous}}` placeholders, start from a one-tap
-  template (Content post, Business idea, Study summary), and run the
-  whole chain server-side with one input — per-step results, stop on
-  error, provider/BYOK key from Advanced (request-only, never stored)
-- **Your own Telegram bot** (drawer → Telegram bot, logged in): connect
-  your BotFather bot + your provider API key, link your chat with a
-  6-digit code, and chat with Nexus from Telegram — unlimited, same
-  language, with your memory notes
 - Zero dependencies: Node.js 18+ built-ins only
 
 ## Quick start
@@ -71,8 +60,6 @@ See `RAILWAY-SETUP.md` for the phone-friendly Railway walkthrough.
 See `.env.example`. Highlights: provider keys (`POE_API_KEY`,
 `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`,
 `AI_API_KEY`, `OLLAMA_MODEL`), search (`TAVILY_API_KEY`,
-`BRAVE_SEARCH_API_KEY`), tools (`GITHUB_TOKEN`, `TELEGRAM_BOT_TOKEN` +
-`TELEGRAM_CHAT_ID`, `WEBHOOK_URL`, `IMAGE_MODEL`), and server settings
 (`PORT`, `DATA_FILE`, `SESSION_SECRET`, `COOKIE_SECURE`, `TRUST_PROXY`,
 `DEMO_OPERATOR_FUNDED`).
 
@@ -88,7 +75,6 @@ secure cookies, and store writability. No real keys or paid calls.
 
 ## Security
 
-Operator keys stay on the server and never reach the browser; BYOK keys/tokens (including Metricool and OpenClaw) are request-only and never stored. Telegram/webhook/image
 actions always ask for confirmation first. If you deploy publicly with an
 operator-funded provider, anyone can spend your provider credits — keep
 `DEMO_OPERATOR_FUNDED=false` unless you accept that. See `SECURITY.md`.
@@ -137,34 +123,15 @@ MIT — see `LICENSE`.
 
 Drawer → **Memory · الذاكرة**: save notes the agents should remember (max 50, 500 chars each) and toggle "Use memory in tasks". Logged in, notes are stored with your account and relevant ones (keyword match, max 5) are added as context to agent runs. Anonymous, notes stay in your browser and are sent per task only, never stored on the server.
 
-## Your own Telegram bot
 
-Drawer → **Telegram bot** (log in first):
-
-1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a
-   username ending in `bot`, and copy the bot token.
-2. In Nexus, paste the bot token, choose a provider (Poe, OpenAI,
-   OpenRouter, Groq or DeepSeek), paste **your own** provider API key,
-   optionally set a model, and tap **Connect**. Nexus verifies the token
-   with Telegram (`getMe`) and registers a webhook.
-3. Open your bot in Telegram and send `/link CODE` with the 6-digit code
-   shown in Nexus (valid 15 minutes, single use). Only that linked chat
-   can use the bot.
-4. Message your bot normally — it answers in your language using your
-   provider key and (if memory is on) your memory notes. `/start` shows
-   help; `/memory on|off` toggles memory. **Disconnect** in the drawer
-   deletes the webhook and wipes the stored secrets.
 
 Operator setup: set `PUBLIC_BASE_URL=https://your-domain` (the public
-https URL of this deployment — Telegram must reach
-`PUBLIC_BASE_URL/api/telegram/webhook/<bot-id>`) and a `SESSION_SECRET`
 of at least 32 characters. Bot tokens and provider keys are stored
 AES-256-GCM-encrypted with a key derived from `SESSION_SECRET`, decrypted
 in memory only per message, and never returned or logged. If you rotate
 `SESSION_SECRET`, connected bots must disconnect and reconnect. Usage is
 unlimited (simple anti-abuse rate limits remain); replies spend each
 user's own provider key/points. This is separate from the operator
-`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` "send result" connector.
 
 ## Automation workflows
 
@@ -194,10 +161,7 @@ workflow, time + IANA timezone, e.g. `Africa/Algiers`) in the drawer under
 **Schedules · الجدولة**. A server checker runs every 60 seconds
 (single-instance only; `SCHEDULE_CHECK_MS` can override the interval) and
 runs due schedules once — missed runs never pile up. Runs use the user's
-connected Telegram bot stored encrypted provider key, so the bot must be
 connected and linked first; otherwise the run is skipped with status
-`needs-telegram` and nothing is charged. Results are sent to the linked
-Telegram chat and saved in the in-app inbox (last 20). Scheduled runs count
 against the plan quota like web runs (open-source edition: unlimited).
 
 ## Voice Studio

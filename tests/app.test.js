@@ -24,7 +24,7 @@ async function main(){
  const children=[];
  async function start(port,env){const child=spawn(process.execPath,["server.js"],{cwd:path.join(__dirname,".."),env:{PATH: process.env.PATH || "", NODE_ENV: "test",PORT:String(port),DATA_FILE:path.join(tmp,`data-${port}.json`),SESSION_SECRET:"test-session-secret",...env},stdio:["ignore","pipe","pipe"]});children.push(child);await waitHealth(port);return child;}
  try{
-  await start(3411,{DEMO_OPERATOR_FUNDED:"true",AI_API_KEY:"dummy-operator",AI_BASE_URL:mockBase+"/v1",AI_MODEL:"mock-model",TAVILY_API_KEY:"dummy-search",TAVILY_BASE_URL:mockBase,GITHUB_API_BASE_URL:mockBase,TELEGRAM_BOT_TOKEN:"dummy-bot",TELEGRAM_CHAT_ID:"123",TELEGRAM_API_BASE_URL:mockBase,WEBHOOK_URL:mockBase+"/hook",IMAGE_MODEL:"mock-image",RSS_ALLOW_PRIVATE:"true"});
+  await start(3411,{DEMO_OPERATOR_FUNDED:"true",AI_API_KEY:"dummy-operator",AI_BASE_URL:mockBase+"/v1",AI_MODEL:"mock-model",TAVILY_API_KEY:"dummy-search",TAVILY_BASE_URL:mockBase,GITHUB_API_BASE_URL:mockBase,WEBHOOK_URL:mockBase+"/hook",IMAGE_MODEL:"mock-image",RSS_ALLOW_PRIVATE:"true"});
   const demo=new Client(3411);
   let r=await demo.req("/api/health");ok(r.status===200&&r.json.version==="0.3.0"&&r.json.store.writable===true,"health version + store writable");
   r=await demo.req("/");ok(r.text.includes("ذكاؤك الاصطناعي")&&r.text.includes("MADE FOR ALGERIA")&&r.text.includes("Ask Nexus anything...")&&!r.text.includes("plans-list")&&!r.text.includes("Pricing")&&r.text.includes("Try the demo")&&!r.text.includes("Sample preview")&&!r.text.includes("Demo uses your own API key")&&r.text.includes("connectors-list")&&r.text.includes("Connectors")&&!r.text.includes("POE_API_KEY"),"UI tagline/no pricing/compact demo");
@@ -33,7 +33,6 @@ async function main(){
   const noCsrf=new Client(3411);await noCsrf.req("/api/me");noCsrf.csrf="";r=await noCsrf.req("/api/chat",{method:"POST",body:{agent:"chat",prompt:"hi"}});ok(r.status===403,"CSRF required for chat");
   r=await demo.req("/api/chat",{method:"POST",body:{agent:"chat",prompt:"x".repeat(8001)}});ok(r.status===400&&r.json.code==="prompt_too_long","demo prompt cap");
   r=await demo.req("/api/chat",{method:"POST",body:{agent:"research",prompt:"topic",searchProvider:"tavily"}});ok(r.status===200&&r.json.sources.length===1,"demo live search available to everyone");
-  r=await demo.req("/api/telegram",{method:"POST",body:{confirm:true,text:"hi"}});ok(r.status===200&&r.json.sent,"demo telegram available");
   r=await demo.req("/api/github?owner=owner&repo=repo");ok(r.status===200,"demo github available");
   r=await demo.req("/api/chat",{method:"POST",body:{agent:"chat",prompt:"one"}});ok(r.status===200&&r.json.result.includes("Mock AI")&&r.json.quota.unlimited===true,"demo chat 1 unlimited");
   r=await demo.req("/api/chat",{method:"POST",body:{agent:"chat",prompt:"two"}});ok(r.status===200&&r.json.quota.usedToday>=2,"demo chat 2 usage tracked");
@@ -51,7 +50,6 @@ async function main(){
   r=await user.req("/api/github?owner=owner&repo=repo");ok(r.status===200&&r.json.repository.fullName==="owner/repo","user github tool");
   r=await user.req("/api/rss",{method:"POST",body:{url:mockBase+"/feed.xml"}});ok(r.status===200&&r.json.items.length===1,"user rss tool");
   r=await user.req("/api/image",{method:"POST",body:{confirm:true,prompt:"cat"}});ok(r.status===200&&r.json.image.includes("image.png"),"user image available");
-  r=await user.req("/api/telegram",{method:"POST",body:{confirm:true,text:"result"}});ok(r.status===200&&r.json.sent,"user telegram send");
   r=await user.req("/api/webhook",{method:"POST",body:{confirm:true,task:{result:"result"}}});ok(r.status===200&&r.json.sent,"user webhook send");
   const saved=fs.readFileSync(path.join(tmp,"data-3411.json"),"utf8");ok(!saved.includes("correct-horse-123")&&saved.includes("scrypt$"),"password stored only as scrypt hash");
   r=await user.req("/api/auth/logout",{method:"POST"});ok(r.status===200,"logout");

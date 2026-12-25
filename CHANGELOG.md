@@ -73,7 +73,6 @@
 
 - Code runner + live preview (Phase 4, local only): drawer "Code · الكود" runs JavaScript / previews HTML in a sandboxed iframe (`sandbox="allow-scripts"`, no allow-same-origin, `/sandbox.html` harness with network-blocking CSP, postMessage source validation, 3s timeout, output cap, examples, copy/download .js/.html); coding results can open in the code tool. No server code execution. Cache-bust `?v=oss8`.
 
-- Per-user Telegram bot (local only): logged-in drawer "Telegram bot" with BotFather steps; each user connects their own bot token + own provider API key (Poe/OpenAI/OpenRouter/Groq/DeepSeek, optional model), verified via `getMe` on the fixed api.telegram.org host (env-only loopback mock override for tests), webhook at `PUBLIC_BASE_URL/api/telegram/webhook/<random-bot-id>` with hashed `secret_token` (timing-safe check). Token + key stored AES-256-GCM-encrypted (HKDF from `SESSION_SECRET`, >=32 chars required in production), never returned/logged, decrypted in memory per webhook. 6-digit link code (hashed, 15-minute expiry, single-use); only the linked private chat gets replies (unlimited usage, anti-abuse rate limits, stored key + memory + same-language), `/start` help, `/memory on|off`. Disconnect deletes the webhook and wipes secrets. `PUBLIC_BASE_URL` hint when unset; mock tests `tests/telegram-bot.test.js`; cache-bust `?v=oss7`.
 
 - Agent memory (Phase 2, local only): per-account memory notes (max 50, title 80/text 500 chars) in the JSON store with CRUD + toggle (`POST /api/memory`, auth + CSRF + per-user rate limit, ownership isolation); drawer "Memory · الذاكرة" UI; relevant notes (keyword scoring, max 5) injected as delimited user-provided context with prompt-injection guard wording, visible prompt/history unchanged. Anonymous memory lives in localStorage only, sent per task capped and never stored server-side. Cache-bust `?v=oss6`.
 
@@ -98,6 +97,9 @@
 
 ## Unreleased
 
+- Removed the Telegram feature entirely (bot, connector, and schedule delivery); scheduled tasks now use a stored encrypted automation provider key and deliver to the in-app inbox.
+
+
 - Legal identity/support contact via `OPERATOR_NAME`/`OPERATOR_COUNTRY`/`SUPPORT_EMAIL` env, templated into legal pages.
 
 - SQLite store adapter (`STORE_ADAPTER=sqlite`, Node 22, WAL, JSON migration on first boot); JSON remains default.
@@ -112,9 +114,7 @@
 
 - Easy-task batch: frontend tools module split (`public/tools.js`), browser smoke test, and persistence extracted behind a store adapter (`lib/store.js`) ready for a future database backend.
 
-- Architecture review completion: Telegram/schedules now run through the same agent execution as chat/workflows (skills, memory, Research policy); store backup rotation; explicit connector cost policy; SSRF sensitive-port and .home.arpa/.onion blocks; skills picker populated from the single server catalog; inline fennec extracted to a cacheable asset; account controls (change password, sign out other sessions, export data, delete account); legal/privacy copy updated with fuller data disclosure and no bracket placeholders.
 
-- Architecture review fixes: Railway now uses the Docker privilege-drop CMD; corrupt store files are quarantined with fsync/pruning/schema version; Engineering Skills expand transitive dependencies and work in Telegram/schedules; due schedules are claimed before spending; static assets use gzip/ETag; graceful shutdown; .dockerignore and CI workflow added; tests use isolated env and ephemeral ports.
 
 - Security hardening: strict CSP and security headers on every response
   (HSTS over HTTPS/production), CSRF on register/login and the GitHub
@@ -136,14 +136,12 @@
   automatic same-language replies, header avatar, accounts with persistent
   storage and the Railway Volume permission fix.
 - Everyone gets every feature: all agents, live search, GitHub, RSS,
-  Telegram, webhook, and image tools, with unlimited task usage
   (simple anti-abuse rate limits remain).
 - Removed the hosted edition's paid-tier code, pages, and setup docs.
 
 ## 0.2.0
 
 - Multi-provider AI, Tavily/Brave web search with sources, GitHub read-only
-  connector, confirmed Telegram/webhook sends, RSS/Atom reader with SSRF
   guard, and optional image generation.
 - Connectors dashboard, history search/filter, Arabic subtitles and RTL.
 
@@ -156,10 +154,9 @@
 - Schedules · الجدولة drawer: daily/weekly prompt or workflow schedules with
   timezone, run-now, pause/resume, edit/delete, and an in-app results inbox.
 - 60s server checker (single-instance, `SCHEDULE_CHECK_MS` override); runs
-  use the user's linked Telegram bot encrypted provider key, send results to
-  Telegram + inbox, skip with `needs-telegram` when no bot is linked, and
   count against plan quota in hosted editions. Cache-bust bumped.
 
 - Green-only purge: all UI colors remapped to Algerian green palette; fennec hue-tinted green; design presets are green variations only.
 
 - Dark/Light/System theme switcher (Emerald family, fennec + zellige kept, persisted, no-flash init) `?v=theme1`.
+

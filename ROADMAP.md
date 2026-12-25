@@ -14,7 +14,6 @@ would help you most.
   Coding agents, local history, Arabic subtitles and RTL support.
 - **v0.2.0** — Connectors: multi-provider AI (Poe, OpenAI, OpenRouter, Groq,
   DeepSeek, Ollama, custom), Tavily/Brave web search with citations,
-  read-only GitHub lookup, confirmed Telegram/webhook sends, RSS/Atom
   reader, optional image generation, and a connectors dashboard.
 
 ## Ideas under consideration

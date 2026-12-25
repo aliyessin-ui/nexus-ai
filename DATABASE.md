@@ -1,7 +1,6 @@
 # Database / persistence
 
 Nexus AI persists accounts, sessions, usage, memory, workflows, schedules,
-schedule inbox, Telegram bot config (encrypted), and billing identifiers
 through one seam: `lib/store.js`.
 
 ## Current adapter: JSON file

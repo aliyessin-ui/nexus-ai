@@ -31,7 +31,6 @@ Please do not include real API keys or personal data in a report.
   sources to https or `data:image/...;base64`, and the CSP blocks inline
   scripts as a second layer.
 - **CSRF:** every state-changing endpoint (register, login, logout, chat,
-  workflows, Telegram, webhook, RSS, image, and the GitHub tool) requires a
   double-submit `X-CSRF-Token` header matching the CSRF cookie
   (timing-safe compare), plus Origin / Sec-Fetch-Site checks when the
   browser sends them. The CSRF token is rotated on register/login/logout.
@@ -46,13 +45,11 @@ Please do not include real API keys or personal data in a report.
   and not a common password or the email address itself.
 - **Rate limits (anti-abuse):** auth 10/15 min per IP (login also
   5/15 min per IP+email), chat and GitHub 30/min, RSS 20/min,
-  Telegram/webhook 10/min, image 5/min, all per IP, with `Retry-After`;
   workflows 120/min per account, workflow runs 10/min per account+IP
   (each run is up to 5 provider calls).
   These are simple abuse brakes, not quotas.
 - **Input limits:** JSON bodies only (`application/json`, JSON object),
   64 KB body cap, 10 s body timeout, prompt cap 8,000 characters,
-  Telegram/webhook/image text caps, model/provider/GitHub name patterns,
   and server header/request timeouts.
 - **Secrets:** connector keys/tokens are read from the server environment
   and used only on the server. They are never sent to the browser
@@ -69,7 +66,6 @@ Please do not include real API keys or personal data in a report.
 - **SSRF:** the browser cannot supply upstream base URLs, with one
   guarded exception: the OpenClaw BYOK gateway base URL (see the
   JellyKit / Metricool / OpenClaw note below). AI, search, GitHub,
-  Telegram, webhook and image endpoints come from the server
   environment only, and the JellyKit/Metricool hosts are fixed in code. Upstream redirects are followed only within the
   original origin (max 3), so keys/secrets are never forwarded to a
   different host; upstream responses are size-capped while streaming
@@ -84,7 +80,7 @@ Please do not include real API keys or personal data in a report.
   private/loopback/metadata blocked after DNS resolution); the single
   exception is http to a loopback gateway when the operator sets
   `OPENCLAW_ALLOW_LOCAL=true`.
-- Telegram sends, webhook sends and image generation require an explicit
+webhook sends and image generation require an explicit
   confirmation in the UI plus `confirm: true` in the API call. Nothing
   is sent or generated automatically.
 - Static files are served only from `public/`, with an extension
@@ -133,7 +129,6 @@ Please do not include real API keys or personal data in a report.
   operator AI/search/image keys and expose the app publicly, anyone who
   registers (or, with `DEMO_OPERATOR_FUNDED=true`, anyone at all) can
   spend those credits within the rate limits, and can trigger the
-  configured Telegram/webhook sends. Keep `DEMO_OPERATOR_FUNDED=false`
   unless you accept anonymous spend, monitor provider usage, and put
   your own authentication/WAF in front for anything serious.
 - **No email verification or password reset.** Anyone can register with
@@ -188,57 +183,19 @@ Please do not include real API keys or personal data in a report.
   enter your token/URL on a Nexus deployment you trust, since that
   deployment's server relays them to your gateway.
 
-## Per-user Telegram bot
-
-- Logged-in only (`POST /api/telegram-bot`, CSRF + per-user rate limit).
-  Each user connects their **own** BotFather bot token and **own**
-  provider API key (Poe/OpenAI/OpenRouter/Groq/DeepSeek, optional model).
-  The token is verified with `getMe` against the fixed
-  `https://api.telegram.org` host (an env-only http loopback override
-  exists for local mock tests and is ignored otherwise; browser input can
-  never set the host, and redirects are never followed so the token in
-  the URL cannot be forwarded).
-- Bot token and provider key are stored **AES-256-GCM-encrypted** (random
-  IV, AAD bound to the account + purpose) with a key derived via HKDF
-  from `SESSION_SECRET`, which must be at least 32 characters in
-  production or Connect is refused with a clear error. Secrets are
-  decrypted in memory only per webhook/disconnect, and are never
-  returned to the browser (status is metadata only), logged, or sent to
-  the Telegram chat. Rotating `SESSION_SECRET` makes stored secrets
-  undecryptable: disconnect (which still wipes locally) and reconnect.
-- Webhooks go to `PUBLIC_BASE_URL/api/telegram/webhook/<random-bot-id>`
-  (operator must set `PUBLIC_BASE_URL` to the public https URL; Connect
-  is refused with a hint otherwise) with a random per-bot
-  `secret_token`; only its SHA-256 hash is stored and the
-  `X-Telegram-Bot-Api-Secret-Token` header is compared timing-safe
-  before the body is processed. Unknown bot and wrong secret get the
-  same generic 403. Bodies are capped at 64 KB, non-message/non-text/
-  non-private updates are ignored, duplicate `update_id`s are dropped,
-  and the webhook always answers 200 after handling so Telegram does not
-  retry and re-spend the user's key.
 - Linking uses a 6-digit code shown once in the drawer, stored hashed,
   expiring after 15 minutes, single-use, with per-chat attempt rate
   limits. Only the one linked private chat can trigger AI replies
   (unlimited usage; anti-abuse rate limits only) or `/memory on|off`;
   everyone else gets link help and spends nothing. One bot can be
   connected to only one Nexus account. Message length is capped and
-  replies are chunked to Telegram's limits; memory notes are injected
   with the same delimited, data-not-instructions guard as web runs.
-- Disconnect calls `deleteWebhook` and wipes the whole stored config
-  even if Telegram is unreachable (with a warning to revoke the token in
-  @BotFather). Anyone who obtains a user's bot token controls that bot:
-  treat it like a password, and only connect it on a Nexus deployment
-  you trust, since that deployment's server holds it (encrypted) and
-  relays your provider key to the provider base URL the operator
-  configured, exactly like BYOK chat.
 
 ## Scheduled tasks
 
 Schedules run server-side on a 60s checker (single-instance; running
 multiple instances could double-run). They use only the account owner's
-connected Telegram bot encrypted provider key — decrypted in memory per run,
 never logged or returned. Without a linked bot, runs are skipped
-(`needs-telegram`) with no provider call and no quota charge. Caps: 10
 schedules/account, prompt/input 2000 chars, inbox last 20 results, run-now
 rate-limited. Missed schedules run once, then jump to the next future slot.
 

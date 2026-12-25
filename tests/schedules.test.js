@@ -47,7 +47,7 @@ async function main() {
   ok(html.includes("Schedules · الجدولة"), "schedules drawer heading");
   for (const id of ["schedule-status", "schedule-list", "schedule-name", "schedule-prompt", "schedule-workflow", "schedule-frequency", "schedule-time", "schedule-timezone", "schedule-save", "schedule-inbox"])
     ok(html.includes(`id="${id}"`), "schedule UI id " + id);
-  ok(/Needs your Telegram bot connected/.test(html), "UI notes Telegram bot required");
+  ok(/Save your automation provider key first/.test(html), "UI notes automation key required");
   ok(app.includes("/api/schedules") && app.includes("loadSchedules"), "app.js wires schedules");
   ok(serverJs.includes("startScheduleChecker") && serverJs.includes("timer.unref"), "60s unref checker present");
 
@@ -64,7 +64,7 @@ async function main() {
   next = computeNextRun({ frequency: "daily", weekday: 1, time: "09:00", timezone: "America/New_York" }, new Date("2026-03-07T15:00:00Z"));
   ok(next.toISOString() === "2026-03-08T13:00:00.000Z", "DST spring-forward handled (EDT)");
 
-  const tgCalls = [], chats = [], sent = [];
+  const chats = [];
   const mock = http.createServer((req, res) => {
     let b = ""; req.on("data", c => (b += c));
     req.on("end", () => {
@@ -73,13 +73,6 @@ async function main() {
       if (req.url.endsWith("/chat/completions")) {
         chats.push({ auth: req.headers.authorization || "", json });
         return send(200, { model: "mock-model", choices: [{ message: { content: "scheduled mock result" } }] });
-      }
-      const m = req.url.match(/^\/bot([^/]+)\/(\w+)$/);
-      if (m) {
-        tgCalls.push({ token: m[1], method: m[2], json });
-        if (m[2] === "getMe") return send(200, { ok: true, result: { id: 123456789, is_bot: true, username: "nexus_sched_bot" } });
-        if (m[2] === "sendMessage") sent.push(json);
-        return send(200, { ok: true, result: true });
       }
       send(404, {});
     });
@@ -92,8 +85,6 @@ async function main() {
     env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), NODE_ENV: "production",
       SESSION_SECRET: "test-session-secret-that-is-at-least-32-chars",
       PUBLIC_BASE_URL: "https://nexus.example.test",
-      TELEGRAM_API_BASE_URL: `http://127.0.0.1:${mockPort}`,
-      TELEGRAM_BOT_API_BASE_URL: `http://127.0.0.1:${mockPort}`,
       POE_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
       GROQ_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
       SCHEDULE_CHECK_MS: "60000" },
@@ -114,7 +105,7 @@ async function main() {
     r = await a.sched({ action: "create", name: "Both", prompt: "hi", workflowId: "x", frequency: "daily", time: "09:00", timezone: "Africa/Algiers" });
     ok(r.status === 400, "prompt+workflow both rejected");
     r = await a.sched({ action: "create", name: "Morning ideas", prompt: "Give me 3 ideas", frequency: "daily", time: "09:00", timezone: "Africa/Algiers" });
-    ok(r.status === 201 && r.json.schedule.nextRun && r.json.telegramReady === false, "create schedule, telegram not ready");
+    ok(r.status === 201 && r.json.schedule.nextRun && r.json.automationReady === false, "create schedule, automation key not saved");
     const schedId = r.json.schedule.id;
 
     r = await b.sched({ action: "list" });
@@ -122,29 +113,19 @@ async function main() {
     r = await b.sched({ action: "delete", id: schedId });
     ok(r.status === 404, "isolation: B cannot delete A's schedule");
 
-    // Run without bot: skipped, inbox entry, no provider call.
+    // Run without automation key: skipped, inbox entry, no provider call.
     r = await a.sched({ action: "run-now", id: schedId });
-    ok(r.status === 200 && r.json.status === "needs-telegram" && chats.length === 0, "no bot: skipped needs-telegram, no AI call");
-    ok(r.json.inbox.length === 1 && r.json.inbox[0].status === "needs-telegram", "skip recorded in inbox");
+    ok(r.status === 200 && r.json.status === "needs-provider-key" && chats.length === 0, "no key: skipped needs-provider-key, no AI call");
+    ok(r.json.inbox.length === 1 && r.json.inbox[0].status === "needs-provider-key", "skip recorded in inbox");
 
-    // Connect + link bot (mocked).
-    const BOT_TOKEN = "123456789:AAEfakefakefakefakefakefakefake12";
-    r = await a.req("/api/telegram-bot", { method: "POST", body: { action: "connect", botToken: BOT_TOKEN, provider: "poe", providerApiKey: "fake-provider-key-123", model: "mock-model" } });
-    ok((r.status === 200 || r.status === 201) && r.json.connected === true, "bot connected (mock): " + r.text);
-    const linkCode = r.json.linkCode;
-    const hook = tgCalls.find(c => c.method === "setWebhook");
-    const botId = hook.json.url.split("/").pop();
-    const secret = hook.json.secret_token;
-    r = await a.req(`/api/telegram/webhook/${botId}`, { method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": secret },
-      body: { update_id: 1, message: { message_id: 1, chat: { id: 555, type: "private" }, text: `/link ${linkCode}` } } });
-    ok(r.status === 200, "bot linked via webhook");
+    // Save automation provider key (stored encrypted).
+    r = await a.req("/api/automation-key", { method: "POST", body: { action: "save", provider: "poe", providerApiKey: "fake-provider-key-123", model: "mock-model" } });
+    ok(r.status === 200 && r.json.configured === true && !JSON.stringify(r.json).includes("fake-provider-key-123"), "automation key saved, never returned");
 
-    // Due run path: provider called with stored key, result to Telegram + inbox.
-    const sentBefore = sent.length;
+    // Due run path: provider called with stored key, result to inbox.
     r = await a.sched({ action: "run-now", id: schedId });
-    ok(r.status === 200 && r.json.status === "completed" && r.json.result.includes("scheduled mock result"), "run-now completes with bot key: " + r.text);
+    ok(r.status === 200 && r.json.status === "completed" && r.json.result.includes("scheduled mock result"), "run-now completes with automation key: " + r.text);
     ok(chats.length === 1 && chats[0].auth.includes("fake-provider-key-123"), "stored encrypted provider key used");
-    ok(sent.length === sentBefore + 1 && String(sent.at(-1).chat_id) === "555" && sent.at(-1).text.includes("Morning ideas"), "result sent to linked Telegram chat");
     ok(r.json.inbox[0].status === "completed" && r.json.schedule.lastStatus === "completed" && Date.parse(r.json.schedule.nextRun) > Date.now(), "inbox + nextRun advanced");
     const inboxId = r.json.inbox[0].id;
     r = await a.sched({ action: "inbox-read", id: inboxId });
@@ -170,7 +151,7 @@ async function main() {
     ok(r.status === 200 && r.json.schedule.name === "Morning ideas 2" && r.json.schedule.timezone === "Europe/Paris", "update schedule");
     r = await a.sched({ action: "delete", id: schedId });
     ok(!r.json.schedules.some(s => s.id === schedId), "delete schedule");
-    ok(!log.includes("fake-provider-key-123") && !log.includes(BOT_TOKEN), "secrets never logged");
+    ok(!log.includes("fake-provider-key-123"), "secrets never logged");
   } finally {
     child.kill(); mock.close();
   }

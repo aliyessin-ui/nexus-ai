@@ -144,6 +144,10 @@
         <h2 id="result-title">Result</h2>
         <div class="result-actions">
           <button type="button" id="copy-result" class="ghost-btn">Copy</button>
+          <button type="button" class="ghost-btn" data-nexus-export="md" data-nexus-export-source="result">.md</button>
+          <button type="button" class="ghost-btn" data-nexus-export="docx" data-nexus-export-source="result">.docx</button>
+          <button type="button" class="ghost-btn" data-nexus-export="xlsx" data-nexus-export-source="result">.xlsx</button>
+          <button type="button" class="ghost-btn" data-nexus-export="pdf" data-nexus-export-source="result">.pdf</button>
           <button type="button" id="send-webhook" class="ghost-btn">Webhook</button>
           <button type="button" id="close-result" class="ghost-btn">Close</button>
         </div>
@@ -410,6 +414,9 @@
               <button type="button" class="ghost-btn" data-phone-act="txt">Download .txt</button>
               <button type="button" class="ghost-btn" data-phone-act="md">Download .md</button>
               <button type="button" class="ghost-btn" data-phone-act="pdf">Print / PDF</button>
+              <button type="button" class="ghost-btn" data-nexus-export="docx">Download .docx</button>
+              <button type="button" class="ghost-btn" data-nexus-export="xlsx">Download .xlsx</button>
+              <button type="button" class="ghost-btn" data-nexus-export="pdf">Download .pdf</button>
               <button type="button" class="ghost-btn" data-phone-act="upper">UPPER</button>
               <button type="button" class="ghost-btn" data-phone-act="lower">lower</button>
               <button type="button" class="ghost-btn" data-phone-act="title">Title Case</button>
@@ -580,6 +587,7 @@
 
   <script src="/app.js?v=skills1"></script>
   <script src="/tools.js?v=skills1"></script>
+  <script src="/files.js?v=files1"></script>
   <script src="/pwa.js?v=pwa1"></script>
 </body>
 </html>

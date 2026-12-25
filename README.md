@@ -218,3 +218,7 @@ the app is open or backgrounded.
 Honest limit: there is no Web Push server yet. True push notifications
 (when the app is fully closed) need VAPID keys and server-side
 subscription storage; that is future work, not claimed here.
+
+## Files
+
+Phone tools → Files reads TXT/MD/CSV/JSON/DOCX/XLSX/PDF on-device (max 10 MB, 200k chars; PDF text extraction is basic and scanned PDFs need OCR). Image OCR sends the image to your selected AI provider with your own key and counts against quota; only vision models work. Results export as MD/TXT/DOCX/XLSX/PDF — generated PDFs are Latin-text best, use DOCX for Arabic.

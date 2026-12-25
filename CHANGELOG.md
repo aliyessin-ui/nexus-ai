@@ -97,6 +97,8 @@
 
 ## Unreleased
 
+- Stronger files: client-side TXT/MD/CSV/JSON/DOCX/XLSX/PDF text extraction (PDF limited, scanned PDFs need OCR), AI image transcription (OCR) via the user's vision model/key (`/api/ocr`), and result export as MD/TXT/DOCX/XLSX/PDF (PDF Latin-text best; DOCX for Arabic).
+
 - PWA: installable manifest + maskable icons, service-worker app shell with offline fallback, install prompt (incl. iOS hint), share target into composer, opt-in local notifications for scheduled results. No Web Push server yet (needs VAPID + subscription storage).
 
 - Removed the Telegram feature entirely (bot, connector, and schedule delivery); scheduled tasks now use a stored encrypted automation provider key and deliver to the in-app inbox.

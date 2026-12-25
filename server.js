@@ -1012,7 +1012,7 @@ function serveStatic(req, res, urlPath) {
   });
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const contentType = String(req.headers["content-type"] || "").toLowerCase();
     if (!/^application\/json(?:\s*;.*)?$/.test(contentType)) {
@@ -1032,7 +1032,7 @@ function readJsonBody(req) {
     const done = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); fn(value); };
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) { tooLarge = true; chunks.length = 0; return; }
+      if (size > maxBytes) { tooLarge = true; chunks.length = 0; return; }
       chunks.push(chunk);
     });
     req.on("end", () => {
@@ -1139,7 +1139,7 @@ function providerErrorHint(status, providerLabel, byok = false) {
 // AI chat + web search
 // ---------------------------------------------------------------------------
 
-async function callAiProvider(provider, model, systemPrompt, userPrompt, maxTokens = 1500) {
+async function callAiProvider(provider, model, systemPrompt, userPrompt, maxTokens = 1500, imageDataUrl = null) {
   const headers = { "Content-Type": "application/json" };
   if (provider.apiKey) {
     headers.Authorization = `Bearer ${provider.apiKey}`;
@@ -1157,7 +1157,7 @@ async function callAiProvider(provider, model, systemPrompt, userPrompt, maxToke
       model,
       messages: [
         { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
+        { role: "user", content: imageDataUrl ? [{ type: "text", text: userPrompt }, { type: "image_url", image_url: { url: imageDataUrl } }] : userPrompt },
       ],
       temperature: 0.7,
       max_tokens: maxTokens,
@@ -1331,6 +1331,30 @@ if (!validateModel(model)) {
 return { provider, model };
 }
 
+
+async function handleOcr(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!rateLimit(req, "ocr", 20, 60 * 1000)) { sendRateLimited(res); return; }
+  let body;
+  try { body = await readJsonBody(req, 2 * 1024 * 1024); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const image = typeof body.imageDataUrl === "string" ? body.imageDataUrl : "";
+  if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1800000) {
+    sendJson(res, 400, { error: "Send a PNG/JPEG/WebP image (downscaled, max about 1.3 MB)." }); return;
+  }
+  const actor = actorFor(req, res);
+  const resolved = await resolveRunProvider(actor, body);
+  if (!resolved.provider) { sendJson(res, resolved.status, resolved.payload); return; }
+  if (!reserveTask(actor)) { sendJson(res, 429, { error: "Daily or monthly task limit reached.", code: "quota_exceeded", quota: actor.quota }); return; }
+  try {
+    const { content, model } = await callAiProvider(resolved.provider, resolved.model,
+      "You transcribe text from images exactly. Output only the transcribed text, preserving line breaks and language. If there is no readable text, say so plainly.",
+      "Transcribe all text in this image exactly.", (actor.plan ? actor.plan.maxTokens : 1500), image);
+    sendJson(res, 200, { text: content, model, provider: resolved.provider.id, quota: actor.quota });
+  } catch (err) {
+    refundTask(actor);
+    sendJson(res, err.status || 502, { error: (err.message || "OCR failed.") + " If the model does not support vision/images, choose a vision model.", quota: actor.quota });
+  }
+}
 async function handleChat(req, res) {
   if (!requireCsrf(req, res)) return;
   if (!checkRate(req, res, "chat", 30, 60 * 1000)) return;
@@ -3055,6 +3079,7 @@ async function routeRequest(req, res) {
     "/api/auth/password-reset-request": handlePasswordResetRequest,
     "/api/auth/password-reset": handlePasswordReset,
     "/api/chat": handleChat,
+    "/api/ocr": handleOcr,
     "/api/memory": handleMemory,
     "/api/workflows": handleWorkflows,
     "/api/schedules": handleSchedules,

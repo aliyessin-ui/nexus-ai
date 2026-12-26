@@ -201,8 +201,10 @@ Drawer → **Memory · الذاكرة**: save notes the agents should remember (
 Operator setup: set `PUBLIC_BASE_URL=https://your-domain` (the public
 of at least 32 characters. Bot tokens and provider keys are stored
 AES-256-GCM-encrypted with a key derived from `SESSION_SECRET`, decrypted
-in memory only per message, and never returned or logged. If you rotate
-`SESSION_SECRET`, connected bots must disconnect and reconnect. Usage is
+in memory only per message, and never returned or logged. To rotate
+`SESSION_SECRET` without breaking stored secrets, set
+`SESSION_SECRET_OLD` to the previous secret first (see SECURITY.md);
+replacing it alone makes stored secrets undecryptable. Usage is
 unlimited (simple anti-abuse rate limits remain); replies spend each
 user's own provider key/points. This is separate from the operator
 

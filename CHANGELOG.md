@@ -12,6 +12,18 @@
 
 ## Unreleased
 
+- Key rotation for encrypted secrets: stored per-user secrets (MFA
+  TOTP, automation provider key, Google refresh token and PKCE verifier) now use `v2:<key-id>:iv:tag:ct`
+  AES-256-GCM ciphertexts (key id = short fingerprint of the
+  HKDF-derived key, bound into the AAD). `SESSION_SECRET` encrypts;
+  optional `SESSION_SECRET_OLD` decrypts only, and values encrypted
+  under the old key — or in the legacy `v1` format, which still
+  decrypts with either secret — are re-encrypted under the current key
+  on use and persisted. Rotation procedure documented in SECURITY.md
+  and `.env.example`. Tampering, wrong keys and unknown key ids fail
+  closed. New `tests/secret-rotation.test.js` (28 assertions) wired
+  into `npm test`.
+
 - Password hashing hardening (#34): scrypt raised to OWASP parameters
   (N=131072, r=8, p=1, 64-byte key; was N=16384) with `maxmem` sized for the
   ~128 MiB working set, and all hashing/verification is now async

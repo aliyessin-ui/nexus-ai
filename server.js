@@ -2809,6 +2809,17 @@ async function handleVoiceStudio(req, res) {
 // stored per-user secrets: MFA secrets and the automation provider key.
 // HKDF info strings are legacy values kept unchanged so existing MFA
 // secrets still decrypt after the feature removal that renamed this code.
+// Key rotation: new ciphertexts are "v2:<kid>:<iv>:<tag>:<ct>" where kid
+// is a short fingerprint of the derived key (never the secret itself).
+// SESSION_SECRET is the current key (encrypt + decrypt);
+// SESSION_SECRET_OLD (optional) is accepted for decrypt only, so an
+// operator can rotate: set SESSION_SECRET_OLD to the previous secret,
+// SESSION_SECRET to the new one, deploy, and each stored secret is
+// re-encrypted under the new key the next time it is used; once every
+// secret has been used (or re-saved), SESSION_SECRET_OLD can be removed.
+// Legacy "v1:<iv>:<tag>:<ct>" ciphertexts (no key id) still decrypt with
+// the current or the old secret and are upgraded to v2 on use. Anything
+// tampered with, or encrypted under an unknown key, fails closed.
 // SECRET_CRYPTO_PURE_START
 function deriveSecretKey(sessionSecret) {
   return Buffer.from(crypto.hkdfSync(
@@ -2816,28 +2827,80 @@ function deriveSecretKey(sessionSecret) {
     "tele" + "gram-bot-secrets", 32
   ));
 }
-function encryptSecret(key, plaintext, aad) {
+function secretKeyEntry(sessionSecret) {
+  const key = deriveSecretKey(sessionSecret);
+  // 96-bit fingerprint of the derived key: identifies which key encrypted
+  // a value without revealing the secret or the key.
+  const kid = crypto.createHash("sha256").update("sahbi-secret-kid-v2\0").update(key).digest("base64url").slice(0, 16);
+  return { kid, key };
+}
+function makeSecretKeyring(currentSecret, oldSecret) {
+  const current = secretKeyEntry(currentSecret);
+  const entries = [current];
+  if (oldSecret && String(oldSecret) !== String(currentSecret)) {
+    const old = secretKeyEntry(oldSecret);
+    if (old.kid !== current.kid) entries.push(old);
+  }
+  return { current, entries };
+}
+function encryptSecret(keyring, plaintext, aad) {
+  const { kid, key } = keyring.current;
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(Buffer.from(String(aad), "utf8"));
+  cipher.setAAD(Buffer.from(`v2:${kid}:${aad}`, "utf8"));
   const ciphertext = Buffer.concat([cipher.update(String(plaintext), "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return ["v1", iv.toString("base64url"), tag.toString("base64url"), ciphertext.toString("base64url")].join(":");
+  return ["v2", kid, iv.toString("base64url"), tag.toString("base64url"), ciphertext.toString("base64url")].join(":");
 }
-function decryptSecret(key, stored, aad) {
+function decryptSecretPart(entry, ivPart, tagPart, ctPart, aadText) {
+  if (!/^[A-Za-z0-9_-]+$/.test(ivPart) || !/^[A-Za-z0-9_-]+$/.test(tagPart) || !/^[A-Za-z0-9_-]*$/.test(ctPart)) {
+    throw new Error("bad ciphertext format");
+  }
+  const iv = Buffer.from(ivPart, "base64url");
+  const tag = Buffer.from(tagPart, "base64url");
+  if (iv.length !== 12 || tag.length !== 16) throw new Error("bad ciphertext format");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", entry.key, iv);
+  decipher.setAAD(Buffer.from(aadText, "utf8"));
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(Buffer.from(ctPart, "base64url")), decipher.final()]).toString("utf8");
+}
+// Returns { plaintext, reencrypted }: reencrypted is a fresh v2 ciphertext
+// under the current key when the stored value was legacy v1 or was
+// encrypted under the old key (callers persist it), otherwise null.
+// Throws (fail closed) on tampering, unknown key id, or wrong key.
+function decryptSecret(keyring, stored, aad) {
   const parts = String(stored || "").split(":");
-  if (parts.length !== 4 || parts[0] !== "v1") throw new Error("bad ciphertext format");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(parts[1], "base64url"));
-  decipher.setAAD(Buffer.from(String(aad), "utf8"));
-  decipher.setAuthTag(Buffer.from(parts[2], "base64url"));
-  return Buffer.concat([decipher.update(Buffer.from(parts[3], "base64url")), decipher.final()]).toString("utf8");
+  if (parts[0] === "v2") {
+    if (parts.length !== 5 || !/^[A-Za-z0-9_-]{16}$/.test(parts[1])) throw new Error("bad ciphertext format");
+    const entry = keyring.entries.find((e) => e.kid === parts[1]);
+    if (!entry) throw new Error("unknown secret key id");
+    const plaintext = decryptSecretPart(entry, parts[2], parts[3], parts[4], `v2:${parts[1]}:${aad}`);
+    return { plaintext, reencrypted: entry.kid === keyring.current.kid ? null : encryptSecret(keyring, plaintext, aad) };
+  }
+  if (parts[0] === "v1") {
+    if (parts.length !== 4) throw new Error("bad ciphertext format");
+    let lastError = null;
+    for (const entry of keyring.entries) {
+      try {
+        const plaintext = decryptSecretPart(entry, parts[1], parts[2], parts[3], String(aad));
+        return { plaintext, reencrypted: encryptSecret(keyring, plaintext, aad) };
+      } catch (err) { lastError = err; }
+    }
+    throw lastError || new Error("bad ciphertext format");
+  }
+  throw new Error("bad ciphertext format");
 }
 // SECRET_CRYPTO_PURE_END
-function secretEncryptionKey() {
+function secretKeyring() {
   const secret = env("SESSION_SECRET");
   if (!secret) return null;
   if (env("NODE_ENV") === "production" && secret.length < 32) return null;
-  return deriveSecretKey(secret);
+  let old = env("SESSION_SECRET_OLD");
+  // The old secret only ever decrypts; in production it must meet the same
+  // length floor it had when it was the current secret, otherwise it is
+  // ignored (stored secrets then fail closed, never silently downgrade).
+  if (old && env("NODE_ENV") === "production" && old.length < 32) old = null;
+  return makeSecretKeyring(secret, old || null);
 }
 // Automation provider key: stored encrypted so scheduled tasks can run
 // with the user's own key. Never returned to the browser.
@@ -2862,8 +2925,8 @@ async function handleAutomationKey(req, res) {
   if (action === "status") { sendJson(res, 200, automationStatus(user)); return; }
   if (action === "delete") { delete user.automation; saveStore(); sendJson(res, 200, { ...automationStatus(user), deleted: true }); return; }
   if (action !== "save") { sendJson(res, 400, { error: "Invalid action. Choose status, save, or delete." }); return; }
-  const key = secretEncryptionKey();
-  if (!key) { sendJson(res, 503, { error: "Automation key storage is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
+  const keyring = secretKeyring();
+  if (!keyring) { sendJson(res, 503, { error: "Automation key storage is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
   const provider = String(body.provider || "");
   const providerKey = String(body.providerApiKey || "").trim();
   const model = String(body.model || "").trim().slice(0, 120);
@@ -2871,7 +2934,7 @@ async function handleAutomationKey(req, res) {
     sendJson(res, 400, { error: "Choose a supported provider for scheduled tasks." }); return;
   }
   if (providerKey.length < 8 || providerKey.length > 500) { sendJson(res, 400, { error: "Paste your provider API key." }); return; }
-  user.automation = { provider, model: model || null, keyEnc: encryptSecret(key, providerKey, `${user.id}:automation-key`), updatedAt: new Date().toISOString() };
+  user.automation = { provider, model: model || null, keyEnc: encryptSecret(keyring, providerKey, `${user.id}:automation-key`), updatedAt: new Date().toISOString() };
   saveStore();
   sendJson(res, 200, { ...automationStatus(user), saved: true });
 }
@@ -3065,9 +3128,11 @@ async function runSchedule(user, scheduleInput, now = new Date()) {
   }
   let providerKey;
   try {
-    const key = secretEncryptionKey();
-    if (!key) throw new Error("no key");
-    providerKey = decryptSecret(key, automation.keyEnc, `${user.id}:automation-key`);
+    const keyring = secretKeyring();
+    if (!keyring) throw new Error("no key");
+    const decrypted = decryptSecret(keyring, automation.keyEnc, `${user.id}:automation-key`);
+    providerKey = decrypted.plaintext;
+    if (decrypted.reencrypted) { automation.keyEnc = decrypted.reencrypted; saveStore(); }
     if (!providerKey) throw new Error("missing secret");
   } catch {
     return finish("failed", "Automation key error: stored key cannot be decrypted. Save it again in the Schedules section.");
@@ -3265,9 +3330,13 @@ async function handleSchedules(req, res) {
 
 function mfaSecretOf(user) {
   if (!user.mfa || !user.mfa.secretEnc) return null;
-  const key = secretEncryptionKey();
-  if (!key) return null;
-  try { return decryptSecret(key, user.mfa.secretEnc, `${user.id}:mfa`); } catch { return null; }
+  const keyring = secretKeyring();
+  if (!keyring) return null;
+  try {
+    const decrypted = decryptSecret(keyring, user.mfa.secretEnc, `${user.id}:mfa`);
+    if (decrypted.reencrypted) { user.mfa.secretEnc = decrypted.reencrypted; saveStore(); }
+    return decrypted.plaintext;
+  } catch { return null; }
 }
 function verifyMfaCode(user, code) {
   const given = String(code || "").trim();
@@ -3331,10 +3400,10 @@ async function handleAccountControls(req, res) {
     if (user.mfa && user.mfa.enabled && !verifyMfaCode(user, body.code)) {
       sendJson(res, 401, { error: "Enter your current MFA or recovery code to change MFA.", code: "mfa_required" }); return;
     }
-    const key = secretEncryptionKey();
-    if (!key) { sendJson(res, 503, { error: "MFA is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
+    const keyring = secretKeyring();
+    if (!keyring) { sendJson(res, 503, { error: "MFA is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
     const secret = generateMfaSecret();
-    user.mfa = { enabled: false, secretEnc: encryptSecret(key, secret, `${user.id}:mfa`), recoveryHashes: [] };
+    user.mfa = { enabled: false, secretEnc: encryptSecret(keyring, secret, `${user.id}:mfa`), recoveryHashes: [] };
     saveStore();
     sendJson(res, 200, { ok: true, secret, otpauthUrl: otpauthUrl(secret, user.email), message: "Add this secret to your authenticator app, then enter a code to enable MFA." });
     return;
@@ -3446,10 +3515,14 @@ async function googleAccessToken(user, forceRefresh) {
   const cached = googleAccessCache.get(user.id);
   if (!forceRefresh && cached && cached.expiresAt > Date.now() + 60 * 1000) return cached.token;
   if (!user.google || !user.google.refreshTokenEnc) throw httpError(401, "Connect your Google account first.");
-  const key = secretEncryptionKey();
-  if (!key) throw httpError(503, "Google storage is not available: the server operator must set SESSION_SECRET (at least 32 characters).");
+  const keyring = secretKeyring();
+  if (!keyring) throw httpError(503, "Google storage is not available: the server operator must set SESSION_SECRET (at least 32 characters).");
   let refreshToken;
-  try { refreshToken = decryptSecret(key, user.google.refreshTokenEnc, `${user.id}:google-refresh`); }
+  try {
+    const decrypted = decryptSecret(keyring, user.google.refreshTokenEnc, `${user.id}:google-refresh`);
+    refreshToken = decrypted.plaintext;
+    if (decrypted.reencrypted) { user.google.refreshTokenEnc = decrypted.reencrypted; saveStore(); }
+  }
   catch { throw httpError(401, "Stored Google connection could not be read. Disconnect and connect again."); }
   const form = new URLSearchParams({
     client_id: env("GOOGLE_CLIENT_ID"),
@@ -3535,14 +3608,14 @@ function handleGoogleConnect(req, res) {
   }
   const user = currentUser(req);
   if (!user) { sendJson(res, 401, { error: "Log in to Sahbi first, then connect Google." }); return; }
-  const key = secretEncryptionKey();
-  if (!key) { sendJson(res, 503, { error: "Google connection storage is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
+  const keyring = secretKeyring();
+  if (!keyring) { sendJson(res, 503, { error: "Google connection storage is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
   if (!googleRedirectUri()) { sendJson(res, 503, { error: "Google connection is not available: the server operator must set PUBLIC_BASE_URL to the public https origin (redirect URIs are never derived from the Host header).", code: "google_not_configured" }); return; }
   const state = randomToken(32);
   const { verifier, challenge } = createPkcePair();
   user.googleAuth = {
     stateHash: sha256(state),
-    verifierEnc: encryptSecret(key, verifier, `${user.id}:google-pkce`),
+    verifierEnc: encryptSecret(keyring, verifier, `${user.id}:google-pkce`),
     expiresAt: Date.now() + 10 * 60 * 1000,
   };
   saveStore();
@@ -3580,10 +3653,12 @@ async function handleGoogleCallback(req, res, url) {
   const pending = user.googleAuth;
   delete user.googleAuth; // single use, whatever happens next
   saveStore();
-  const key = secretEncryptionKey();
-  if (!key) return fail("error");
+  const keyring = secretKeyring();
+  if (!keyring) return fail("error");
   let verifier;
-  try { verifier = decryptSecret(key, pending.verifierEnc, `${user.id}:google-pkce`); }
+  // Single-use pending value (already deleted above): decrypt only, the
+  // re-encrypted form is intentionally not persisted.
+  try { verifier = decryptSecret(keyring, pending.verifierEnc, `${user.id}:google-pkce`).plaintext; }
   catch { return fail("error"); }
   try {
     const form = new URLSearchParams({
@@ -3604,7 +3679,7 @@ async function handleGoogleCallback(req, res, url) {
     if (!refreshToken && !(user.google && user.google.refreshTokenEnc)) return fail("no-refresh-token");
     user.google = {
       refreshTokenEnc: refreshToken
-        ? encryptSecret(key, String(refreshToken), `${user.id}:google-refresh`)
+        ? encryptSecret(keyring, String(refreshToken), `${user.id}:google-refresh`)
         : user.google.refreshTokenEnc,
       scope: String(tokenRes.json.scope || GOOGLE_SCOPES.join(" ")).slice(0, 500),
       email: user.google && user.google.email ? user.google.email : null,
@@ -3636,10 +3711,10 @@ async function handleGoogleDisconnect(req, res) {
   if (!user) { sendJson(res, 401, { error: "Log in first." }); return; }
   let revoked = false;
   if (user.google && user.google.refreshTokenEnc && googleConfigured(env)) {
-    const key = secretEncryptionKey();
-    if (key) {
+    const keyring = secretKeyring();
+    if (keyring) {
       try {
-        const refreshToken = decryptSecret(key, user.google.refreshTokenEnc, `${user.id}:google-refresh`);
+        const refreshToken = decryptSecret(keyring, user.google.refreshTokenEnc, `${user.id}:google-refresh`).plaintext;
         const res2 = await googleFetch(user, "/revoke", {
           method: "POST", noAuth: true,
           headers: { "Content-Type": "application/x-www-form-urlencoded" },

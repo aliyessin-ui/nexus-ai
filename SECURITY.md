@@ -59,6 +59,21 @@ Please do not include real API keys or personal data in a report.
   AES-256-GCM-encrypted with a key derived from `SESSION_SECRET`
   (≥32 characters required); login then requires a 6-digit code or a
   recovery code. MFA is opt-in per account, not enforced.
+- **Rotating `SESSION_SECRET`:** stored per-user secrets (MFA TOTP
+  secrets, the automation provider key, Google refresh token and PKCE verifier) are AES-256-GCM
+  ciphertexts (`v2:<key-id>:…`, key derived from `SESSION_SECRET` via
+  HKDF; the key id is a short fingerprint of the derived key, not the
+  secret). To rotate without breaking them: set `SESSION_SECRET_OLD` to
+  the previous secret and `SESSION_SECRET` to the new one (both at
+  least 32 characters in production), then deploy. The old secret is
+  accepted for decryption only; each stored secret is re-encrypted
+  under the new key the next time it is used (legacy `v1` ciphertexts
+  upgrade the same way). Once every secret has been used or re-saved,
+  remove `SESSION_SECRET_OLD` and redeploy. Do **not** just replace
+  `SESSION_SECRET` on its own: secrets that have not been re-encrypted
+  then cannot be decrypted (MFA recovery codes, being hashes, still
+  work; other secrets must be re-entered / Google reconnected). Tampered
+  ciphertexts and unknown key ids fail closed.
 - **CAPTCHA (env-gated):** Cloudflare Turnstile can be required for
   registration, password-reset requests and verification resends, and
   for login after repeated failures, once the operator sets
@@ -183,7 +198,9 @@ webhook sends and image generation require an explicit
   `localStorage`; anyone with access to that browser profile can read it.
 - Serve over HTTPS when reachable beyond your own machine, set
   `NODE_ENV=production` and `COOKIE_SECURE=true` behind your TLS proxy,
-  and rotate `SESSION_SECRET` if it is exposed.
+  and rotate `SESSION_SECRET` if it is exposed (see the rotation
+  procedure above — set `SESSION_SECRET_OLD` first, or stored secrets
+  become undecryptable).
 
 - **JellyKit / Metricool / OpenClaw:** JellyKit and Metricool upstream
   hosts are fixed in code (loopback overrides exist only as env-only

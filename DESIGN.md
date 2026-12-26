@@ -1,4 +1,4 @@
-# Nexus Design System
+# Sahbi Design System
 
 Flat, phone-first, fennec/zellige identity exactly like the preview
 (exact1): Dark deep emerald background `#0A2A1F`, Light mint
@@ -48,7 +48,7 @@ Dark (`#0A2A1F` bg) / Light (`#EAF7EF` bg, `#0A2A1F` text) / System
 (follows OS, live), in a full-width pill under the header with
 moon/sun/monitor icons and the selected option filled (mint on
 dark, emerald on light). Sitting fennec + zellige arch/sparkles in
-both; choice persisted in localStorage `nexus-ai-theme`;
+both; choice persisted in localStorage `sahbi-ai-theme`;
 `theme-init.js` prevents flash. Homepage: geometric logo, bell,
 circular zellige avatar opening the drawer, MADE FOR ALGERIA badge,
 "Your AI. / Your workforce.", Try-the-demo pill + play circle, New

@@ -49,7 +49,7 @@ function listen(s) { return new Promise((r) => s.listen(0, "127.0.0.1", () => r(
   const mockPort = await listen(mock);
 
   async function boot(port, extraEnv) {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-captcha-"));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-captcha-"));
     const child = spawn(process.execPath, ["server.js"], {
       cwd: path.join(__dirname, ".."),
       env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), SESSION_SECRET: "test-session-secret-0123456789abcdef", PUBLIC_BASE_URL: `http://127.0.0.1:${port}`, ...extraEnv },

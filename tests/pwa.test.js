@@ -5,7 +5,7 @@ const { spawn } = require("node:child_process");
 let passed = 0;
 function ok(cond, name) { if (!cond) throw new Error(`FAIL: ${name}`); passed++; console.log(`ok ${passed} - ${name}`); }
 async function main() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-pwa-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-pwa-"));
   const port = 3437;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
@@ -18,7 +18,7 @@ async function main() {
     let res = await fetch(base + "/manifest.webmanifest");
     ok(res.status === 200 && (res.headers.get("content-type") || "").includes("manifest"), "manifest served with manifest MIME");
     const manifest = await res.json();
-    ok(manifest.name === "Nexus AI" && manifest.display === "standalone" && manifest.start_url === "/" && manifest.scope === "/", "manifest identity/display/scope");
+    ok(manifest.name === "Sahbi AI" && manifest.display === "standalone" && manifest.start_url === "/" && manifest.scope === "/", "manifest identity/display/scope");
     ok(manifest.theme_color === "#4da277" && manifest.icons.length >= 3 && manifest.icons.some((i) => i.purpose === "maskable"), "manifest theme + maskable icon");
     ok(manifest.share_target && manifest.share_target.params.text === "shared_text", "manifest share target");
     for (const icon of manifest.icons) {
@@ -29,8 +29,8 @@ async function main() {
     res = await fetch(base + "/sw.js");
     const sw = await res.text();
     ok(res.status === 200 && sw.includes("SHELL_VERSION") && sw.includes("/api/") && sw.includes("offline.html"), "service worker served with API bypass + offline fallback");
-    ok(sw.includes('const SHELL_VERSION = "v10"') && sw.includes("nexus-shell-${SHELL_VERSION}"), "single version source: cache name derived from SHELL_VERSION v10");
-    ok(!/nexus-shell-v\d/.test(sw), "no hard-coded cache version elsewhere in sw.js");
+    ok(sw.includes('const SHELL_VERSION = "v11"') && sw.includes("sahbi-shell-${SHELL_VERSION}"), "single version source: cache name derived from SHELL_VERSION v11");
+    ok(!/sahbi-shell-v\d/.test(sw), "no hard-coded cache version elsewhere in sw.js");
     ok(sw.includes("isShellNavigation") && sw.includes("res.ok && isShellNavigation"), "navigation caching only caches shell as shell (not legal/404 as home)");
     ok(sw.includes("SHELL_PATHS.has(url.pathname)"), "only shell assets cached");
     const installBlock = sw.slice(sw.indexOf('"install"'), sw.indexOf('"activate"'));
@@ -42,7 +42,7 @@ async function main() {
     ok(pwa.includes("beforeinstallprompt") && pwa.includes("shared_text") && pwa.includes("showNotification"), "pwa.js install + share + notifications");
     ok(pwa.includes("Update ready") && pwa.includes("userIsTyping") && pwa.includes("updateConfirmed"), "update flow: banner + typing guard + confirm before reload");
     ok(pwa.includes("!updateConfirmed"), "controllerchange does not reload unconfirmed/first install");
-    ok(!/nexus-shell-v\d|SHELL_VERSION\s*=/.test(pwa), "pwa.js does not duplicate cache version");
+    ok(!/sahbi-shell-v\d|SHELL_VERSION\s*=/.test(pwa), "pwa.js does not duplicate cache version");
     res = await fetch(base + "/");
     const html = await res.text();
     const csp = res.headers.get("content-security-policy") || "";

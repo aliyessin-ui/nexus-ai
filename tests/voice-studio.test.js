@@ -1,7 +1,7 @@
 "use strict";
 /* Voice Studio tests: browser speech UI + per-user VoiceStudio server
    connector (BYOK). Local mock only: no real token, no live server.
-   Languages must be exactly the 77 Nexus languages — no extras. */
+   Languages must be exactly the 77 Sahbi languages — no extras. */
 const http = require("node:http"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawn } = require("node:child_process");
 let passed = 0;
@@ -41,14 +41,14 @@ async function main() {
   const indexHtml = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
   const serverJs = fs.readFileSync(path.join(root, "server.js"), "utf8");
 
-  // --- Language filter: exactly the Nexus list, reused, no extras ---
+  // --- Language filter: exactly the Sahbi list, reused, no extras ---
   const langBlock = appJs.split("const els = {")[0];
   const codes = [...langBlock.matchAll(/\{ code: "([^"]+)", english:/g)].map((m) => m[1]);
-  ok(codes.length === 77, `Nexus language list has 77 languages (got ${codes.length})`);
+  ok(codes.length === 77, `Sahbi language list has 77 languages (got ${codes.length})`);
   ok(codes[0] === "darija" && codes.includes("ar") && codes.includes("zgh") && codes.includes("fr") && codes.includes("en"), "Darija/Arabic/Tamazight/French/English present");
   ok(appJs.includes("LANGUAGES.forEach((language) => {") && appJs.includes("els.voiceLanguage.appendChild(option)"), "voice language select built only from LANGUAGES");
   ok(appJs.includes('els.voiceLanguage.value = "darija"'), "voice language defaults to Darija");
-  const serverCodes = [...serverJs.match(/NEXUS_LANGUAGE_CODES = new Set\(\[([^\]]+)\]\)/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const serverCodes = [...serverJs.match(/SAHBI_LANGUAGE_CODES = new Set\(\[([^\]]+)\]\)/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   ok(serverCodes.length === 77 && serverCodes.join(",") === codes.join(","), "server accepts exactly the same 77 language codes");
 
   // --- Browser voice UI guards ---
@@ -63,7 +63,7 @@ async function main() {
   ok(appJs.includes("speechSynthesis") && appJs.includes("SpeechSynthesisUtterance"), "browser text-to-speech wired");
   ok(appJs.includes("webkitSpeechRecognition") && appJs.includes("not supported in this browser"), "dictation with honest unsupported message");
   ok(appJs.includes("getUserMedia") && appJs.includes("MediaRecorder"), "microphone recording wired (permission on tap)");
-  ok(!appJs.includes("localStorage.setItem(\"nexus-ai-voice"), "voice token/url never written to localStorage");
+  ok(!appJs.includes("localStorage.setItem(\"sahbi-ai-voice"), "voice token/url never written to localStorage");
 
   // --- Mock VoiceStudio server ---
   const seen = [];
@@ -86,7 +86,7 @@ async function main() {
   });
   const mockPort = await listen(mock);
   const mockBase = `http://127.0.0.1:${mockPort}`;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-voice-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-voice-"));
   const voicePortServer = http.createServer();
   const voicePort = await listen(voicePortServer);
   await new Promise((r) => voicePortServer.close(r));
@@ -122,10 +122,10 @@ async function main() {
     r = await bare.req("/api/voicestudio", { method: "POST", body: { action: "health", baseUrl: mockBase, language: "ar" } });
     ok(r.status === 403, "voicestudio requires CSRF");
 
-    // Language filter enforced server-side: non-Nexus language rejected, nothing sent
+    // Language filter enforced server-side: non-Sahbi language rejected, nothing sent
     const seenBefore = seen.length;
-    r = await c.req("/api/voicestudio", { method: "POST", body: { action: "speech", baseUrl: mockBase, language: "xx-not-nexus", text: "hello" } });
-    ok(r.status === 400 && seen.length === seenBefore, "non-Nexus language rejected, nothing sent upstream");
+    r = await c.req("/api/voicestudio", { method: "POST", body: { action: "speech", baseUrl: mockBase, language: "xx-not-sahbi", text: "hello" } });
+    ok(r.status === 400 && seen.length === seenBefore, "non-Sahbi language rejected, nothing sent upstream");
 
     // SSRF guards
     r = await c.req("/api/voicestudio", { method: "POST", body: { action: "health", baseUrl: "https://169.254.169.254", language: "ar" } });
@@ -153,7 +153,7 @@ async function main() {
     const speechCall = seen.find((x) => x.url === "/v1/audio/speech");
     ok(speechCall && speechCall.body.input === "مرحبا بالعالم" && speechCall.body.language === "ar"
       && speechCall.body.model === "omnivoice" && speechCall.body.response_format === "mp3",
-      "speech payload carries text + Nexus language + model");
+      "speech payload carries text + Sahbi language + model");
     ok(!r.text.includes("user-voice-token"), "token not in speech response");
 
     // Validation

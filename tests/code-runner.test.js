@@ -12,14 +12,14 @@ ok(html.includes('data-code-example="hello"') && html.includes('data-code-exampl
 ok(app.includes('setAttribute("sandbox", "allow-scripts")'), "iframe sandbox=allow-scripts");
 ok(!app.includes("allow-same-origin"), "no allow-same-origin anywhere in app.js");
 ok(app.includes("e.source !== frame.contentWindow"), "postMessage source validated against iframe window");
-ok(app.includes("nexusSandbox !== 1"), "postMessage marker validated");
+ok(app.includes("sahbiSandbox !== 1"), "postMessage marker validated");
 ok(app.includes("TIMEOUT_MS = 3000") && app.includes("frame.remove()"), "3s timeout kills iframe");
 ok(app.includes("OUT_CAP = 20000") && app.includes("CODE_CAP = 50000"), "output/code caps");
 ok(app.includes('frame.src = "/sandbox.html"'), "harness page, no srcdoc/blob inline");
-ok(app.includes("NexusOpenInCode") && app.includes("Open in Code tool"), "coding result opens in code tool");
-ok(app.includes("nexus-code.js") && app.includes("nexus-page.html"), "download .js/.html");
+ok(app.includes("SahbiOpenInCode") && app.includes("Open in Code tool"), "coding result opens in code tool");
+ok(app.includes("sahbi-code.js") && app.includes("sahbi-page.html"), "download .js/.html");
 ok(sandbox.includes("e.source !== parent"), "sandbox only accepts messages from parent");
-ok(sandbox.includes("nexusSandboxRun"), "sandbox run marker");
+ok(sandbox.includes("sahbiSandboxRun"), "sandbox run marker");
 ok(server.includes('"/sandbox.html"') && server.includes("connect-src 'none'"), "sandbox route CSP blocks network");
 ok(server.includes("frame-src 'self'"), "main CSP allows framing only self (sandbox)");
 ok(!server.includes("eval(") || server.includes("no server code execution"), "no server-side eval of user code");

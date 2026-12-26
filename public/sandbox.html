@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nexus code sandbox</title>
+<title>Sahbi code sandbox</title>
 <style>body{font-family:system-ui,sans-serif;margin:12px;color:#111;background:#fff}</style>
 </head><body>
 <script>
@@ -20,7 +20,7 @@
     if (sent >= MAX) return;
     var t = String(text).slice(0, MAX - sent);
     sent += t.length + 1;
-    parent.postMessage({ nexusSandbox: 1, kind: kind, text: t }, "*");
+    parent.postMessage({ sahbiSandbox: 1, kind: kind, text: t }, "*");
   }
   ["log","info","warn","error","debug"].forEach(function(k){
     console[k] = function(){ send(k, Array.prototype.map.call(arguments, fmt).join(" ")); };
@@ -30,7 +30,7 @@
   window.addEventListener("message", function(e){
     if (e.source !== parent) return;
     var d = e.data;
-    if (!d || d.nexusSandboxRun !== 1 || typeof d.code !== "string") return;
+    if (!d || d.sahbiSandboxRun !== 1 || typeof d.code !== "string") return;
     if (d.mode === "html") {
       document.open(); document.write(d.code.slice(0, 50000)); document.close();
       send("done", "");
@@ -48,7 +48,7 @@
       }
     } catch(err){ send("error", fmt(err)); send("done", ""); }
   });
-  parent.postMessage({ nexusSandbox: 1, kind: "ready", text: "" }, "*");
+  parent.postMessage({ sahbiSandbox: 1, kind: "ready", text: "" }, "*");
 })();
 </script>
 </body></html>

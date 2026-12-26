@@ -1,17 +1,17 @@
 "use strict";
-/* Nexus AI UI languages: English / Arabic (MSA) / Algerian Darija.
+/* Sahbi AI UI languages: English / Arabic (MSA) / Algerian Darija.
    Dictionary keys are the English UI strings; agent replies are NOT
    translated here (77-language auto same-language behavior is untouched).
    Dynamic user/agent content is excluded from DOM translation. */
 (function () {
   var DICT = {
- "Nexus AI — Your AI. Your Digital Workforce.": {
-  "ar": "Nexus AI — ذكاؤك الاصطناعي. قوتك العاملة الرقمية.",
-  "dz": "Nexus AI — الذكاء الاصطناعي تاعك. فريق الخدمة الرقمي تاعك."
+ "Sahbi AI — Your smart sahbi, right in your phone": {
+  "ar": "Sahbi AI — صاحبك الذكي يساعدك، في تلفونك",
+  "dz": "Sahbi AI — صاحبك الذكي يساعدك في تلفونك"
  },
- "Nexus": {
-  "ar": "Nexus",
-  "dz": "Nexus"
+ "Sahbi": {
+  "ar": "Sahbi",
+  "dz": "Sahbi"
  },
  "AI": {
   "ar": "AI",
@@ -37,17 +37,17 @@
   "ar": "صُنع للجزائر",
   "dz": "مصنوع للجزائر"
  },
- "Your AI.": {
-  "ar": "ذكاؤك الاصطناعي.",
-  "dz": "الذكاء الاصطناعي تاعك."
+ "Your smart sahbi,": {
+  "ar": "صاحبك الذكي يساعدك،",
+  "dz": "صاحبك الذكي يساعدك"
  },
- "Your": {
-  "ar": "قوّتك",
-  "dz": "الفريق"
+ "right in": {
+  "ar": "في",
+  "dz": "في"
  },
- "workforce.": {
-  "ar": "العاملة.",
-  "dz": "تاعك."
+ "your phone.": {
+  "ar": "تلفونك.",
+  "dz": "تلفونك."
  },
  "Tasks, docs & ideas — done with you, in Arabic and English.": {
   "ar": "المهام والمستندات والأفكار — تُنجز معك، بالعربية والإنجليزية.",
@@ -221,9 +221,9 @@
   "ar": "اللغات",
   "dz": "اللغات"
  },
- "Write in any language — Nexus answers in the same language. Quality depends on the model you choose.": {
-  "ar": "اكتب بأي لغة — يجيب Nexus باللغة نفسها. تعتمد الجودة على النموذج الذي تختاره.",
-  "dz": "اكتب بأي لغة — Nexus يجاوبك بنفس اللغة. الجودة على حساب الموديل اللي تخيّرو."
+ "Write in any language — Sahbi answers in the same language. Quality depends on the model you choose.": {
+  "ar": "اكتب بأي لغة — يجيب Sahbi باللغة نفسها. تعتمد الجودة على النموذج الذي تختاره.",
+  "dz": "اكتب بأي لغة — Sahbi يجاوبك بنفس اللغة. الجودة على حساب الموديل اللي تخيّرو."
  },
  "Account": {
   "ar": "الحساب",
@@ -453,9 +453,9 @@
   "ar": "استوديو الصوت",
   "dz": "استوديو الصوت"
  },
- "Only the 77 languages Nexus already supports. غير اللغات المدعومة في Nexus.": {
-  "ar": "فقط اللغات الـ77 التي يدعمها Nexus أصلًا.",
-  "dz": "غير الـ77 لغة اللي يدعمهم Nexus من قبل."
+ "Only the 77 languages Sahbi already supports. غير اللغات المدعومة في Sahbi.": {
+  "ar": "فقط اللغات الـ77 التي يدعمها Sahbi أصلًا.",
+  "dz": "غير الـ77 لغة اللي يدعمهم Sahbi من قبل."
  },
  "Text to speak": {
   "ar": "النص المراد نطقه",
@@ -521,9 +521,9 @@
   "ar": "الكود",
   "dz": "الكود"
  },
- "Runs only in a sandbox in your browser — no access to your Nexus account or keys, no network. الكود يخدم غير في هاتفك.": {
-  "ar": "يعمل فقط في بيئة معزولة في متصفحك — لا وصول إلى حساب Nexus أو مفاتيحك، ولا شبكة.",
-  "dz": "يخدم غير في بلاصة معزولة في المتصفح تاعك — ما يوصلش لحساب Nexus ولا للمفاتيح تاعك، وبلا شبكة."
+ "Runs only in a sandbox in your browser — no access to your Sahbi account or keys, no network. الكود يخدم غير في هاتفك.": {
+  "ar": "يعمل فقط في بيئة معزولة في متصفحك — لا وصول إلى حساب Sahbi أو مفاتيحك، ولا شبكة.",
+  "dz": "يخدم غير في بلاصة معزولة في المتصفح تاعك — ما يوصلش لحساب Sahbi ولا للمفاتيح تاعك، وبلا شبكة."
  },
  "JavaScript": {
   "ar": "JavaScript",
@@ -1101,13 +1101,13 @@
   "ar": "ضيف",
   "dz": "ضيف"
  },
- "Open source · Nexus AI · Algeria": {
-  "ar": "مفتوح المصدر · Nexus AI · الجزائر",
-  "dz": "مفتوح المصدر · Nexus AI · الجزائر"
+ "Open source · Sahbi AI · Algeria": {
+  "ar": "مفتوح المصدر · Sahbi AI · الجزائر",
+  "dz": "مفتوح المصدر · Sahbi AI · الجزائر"
  },
- "Ask Nexus anything...": {
-  "ar": "اسأل Nexus أي شيء...",
-  "dz": "سقسي Nexus على أي حاجة..."
+ "Ask Sahbi anything...": {
+  "ar": "اسأل Sahbi أي شيء...",
+  "dz": "سقسي Sahbi على أي حاجة..."
  },
  "https://your-gateway.example/v1": {
   "ar": "https://your-gateway.example/v1",
@@ -1213,9 +1213,9 @@
   "ar": "الصوت (الافتراضي)",
   "dz": "الصوت (الافتراضي)"
  },
- "console.log('Hello from Nexus');": {
-  "ar": "console.log('Hello from Nexus');",
-  "dz": "console.log('Hello from Nexus');"
+ "console.log('Hello from Sahbi');": {
+  "ar": "console.log('Hello from Sahbi');",
+  "dz": "console.log('Hello from Sahbi');"
  },
  "repo": {
   "ar": "repo",
@@ -1309,9 +1309,9 @@
   "ar": "بحث…",
   "dz": "حوّس…"
  },
- "Nexus AI home": {
-  "ar": "الصفحة الرئيسية لـ Nexus AI",
-  "dz": "الصفحة الرئيسية تاع Nexus AI"
+ "Sahbi AI home": {
+  "ar": "الصفحة الرئيسية لـ Sahbi AI",
+  "dz": "الصفحة الرئيسية تاع Sahbi AI"
  },
  "Main": {
   "ar": "الرئيسية",
@@ -2149,9 +2149,9 @@
   "ar": "تم حظر النافذة المنبثقة — اسمح بالنوافذ المنبثقة للطباعة/PDF.",
   "dz": "تحبست النافذة المنبثقة — اسمح بالنوافذ المنبثقة للطباعة/PDF."
  },
- "Nexus document": {
-  "ar": "مستند Nexus",
-  "dz": "مستند Nexus"
+ "Sahbi document": {
+  "ar": "مستند Sahbi",
+  "dz": "مستند Sahbi"
  },
  "Done.": {
   "ar": "تم.",
@@ -2201,9 +2201,9 @@
   "ar": "اكتب بعض الكود أولًا.",
   "dz": "اكتب شوية كود قبل."
  },
- "Nexus code sandbox preview": {
-  "ar": "معاينة صندوق رمل كود Nexus",
-  "dz": "معاينة ساندبوكس كود Nexus"
+ "Sahbi code sandbox preview": {
+  "ar": "معاينة صندوق رمل كود Sahbi",
+  "dz": "معاينة ساندبوكس كود Sahbi"
  },
  "--ds-color-primary:": {
   "ar": "--ds-color-primary:",
@@ -2485,9 +2485,9 @@
   "ar": "جارٍ الإرسال…",
   "dz": "راه يبعث…"
  },
- "via Nexus AI": {
-  "ar": "عبر Nexus AI",
-  "dz": "عبر Nexus AI"
+ "via Sahbi AI": {
+  "ar": "عبر Sahbi AI",
+  "dz": "عبر Sahbi AI"
  },
  "GitHub write failed:": {
   "ar": "فشلت الكتابة في GitHub:",
@@ -2617,9 +2617,9 @@
   "ar": "لم يتم الإعداد على هذا الخادم بعد — يجب على المشغّل إضافة تطبيق Google OAuth (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET). لا يتم الوصول إلى أي بيانات Google.",
   "dz": "ما تزال ما تجهّزتش في هذا السيرفر — لازم المشغّل يزيد تطبيق Google OAuth (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET). ما يتم الوصول لحتى بيانات Google."
  },
- "Log in to Nexus first, then connect your Google account.": {
-  "ar": "سجّل الدخول إلى Nexus أولاً، ثم اربط حساب Google الخاص بك.",
-  "dz": "ادخل لـ Nexus أولاً، ومن بعد اربط حساب Google تاعك."
+ "Log in to Sahbi first, then connect your Google account.": {
+  "ar": "سجّل الدخول إلى Sahbi أولاً، ثم اربط حساب Google الخاص بك.",
+  "dz": "ادخل لـ Sahbi أولاً، ومن بعد اربط حساب Google تاعك."
  },
  "Reconnect Google": {
   "ar": "إعادة ربط Google",
@@ -2633,13 +2633,13 @@
   "ar": "تعذّر التحقق من حالة Google.",
   "dz": "ما قدرناش نتحققو من حالة Google."
  },
- "Log in to Nexus first, then connect Google.": {
-  "ar": "سجّل الدخول إلى Nexus أولاً، ثم اربط Google.",
-  "dz": "ادخل لـ Nexus أولاً، ومن بعد اربط Google."
+ "Log in to Sahbi first, then connect Google.": {
+  "ar": "سجّل الدخول إلى Sahbi أولاً، ثم اربط Google.",
+  "dz": "ادخل لـ Sahbi أولاً، ومن بعد اربط Google."
  },
- "Disconnect Google from Nexus? Access is revoked at Google and the stored connection is deleted.": {
-  "ar": "قطع ربط Google عن Nexus؟ يتم إلغاء الوصول لدى Google وحذف الربط المخزّن.",
-  "dz": "تقطع ربط Google على Nexus؟ يتلغى الوصول عند Google ويتحذف الربط المخزّن."
+ "Disconnect Google from Sahbi? Access is revoked at Google and the stored connection is deleted.": {
+  "ar": "قطع ربط Google عن Sahbi؟ يتم إلغاء الوصول لدى Google وحذف الربط المخزّن.",
+  "dz": "تقطع ربط Google على Sahbi؟ يتلغى الوصول عند Google ويتحذف الربط المخزّن."
  },
  "Disconnect failed.": {
   "ar": "فشل قطع الربط.",
@@ -2705,9 +2705,9 @@
   "ar": "فشل ربط Google في فحص أمني. حاول الربط مجددًا.",
   "dz": "فشل ربط Google في فحص أمني. عاود حاول تربط."
  },
- "Google did not return a refresh token. Remove Nexus from your Google account permissions, then connect again.": {
-  "ar": "لم يُرجع Google رمز تحديث. أزل Nexus من أذونات حساب Google الخاص بك، ثم اربط مجددًا.",
-  "dz": "Google ما رجّعش token تاع التحديث. نحّي Nexus من أذونات حساب Google تاعك، ومن بعد عاود اربط."
+ "Google did not return a refresh token. Remove Sahbi from your Google account permissions, then connect again.": {
+  "ar": "لم يُرجع Google رمز تحديث. أزل Sahbi من أذونات حساب Google الخاص بك، ثم اربط مجددًا.",
+  "dz": "Google ما رجّعش token تاع التحديث. نحّي Sahbi من أذونات حساب Google تاعك، ومن بعد عاود اربط."
  },
  "Google connection failed. Try again.": {
   "ar": "فشل ربط Google. حاول مجددًا.",
@@ -2821,9 +2821,9 @@
   "ar": "(نتيجة فارغة)",
   "dz": "(نتيجة فارغة)"
  },
- "…[result truncated by Nexus]": {
-  "ar": "…[تم اقتطاع النتيجة بواسطة Nexus]",
-  "dz": "…[Nexus قصّ النتيجة]"
+ "…[result truncated by Sahbi]": {
+  "ar": "…[تم اقتطاع النتيجة بواسطة Sahbi]",
+  "dz": "…[Sahbi قصّ النتيجة]"
  },
  "Tool returned an error.": {
   "ar": "أعادت الأداة خطأ.",
@@ -2897,17 +2897,17 @@
   "ar": "تجاهل تلميح التثبيت",
   "dz": "نحّي تلميح التثبيت"
  },
- "Install Nexus AI on your phone": {
-  "ar": "ثبّت Nexus AI على هاتفك",
-  "dz": "ثبّت Nexus AI في هاتفك"
+ "Install Sahbi AI on your phone": {
+  "ar": "ثبّت Sahbi AI على هاتفك",
+  "dz": "ثبّت Sahbi AI في هاتفك"
  },
- "Install Nexus AI: tap Share, then Add to Home Screen": {
-  "ar": "ثبّت Nexus AI: انقر مشاركة، ثم إضافة إلى الشاشة الرئيسية",
-  "dz": "ثبّت Nexus AI: اضغط مشاركة، ومن بعد زيد للشاشة الرئيسية"
+ "Install Sahbi AI: tap Share, then Add to Home Screen": {
+  "ar": "ثبّت Sahbi AI: انقر مشاركة، ثم إضافة إلى الشاشة الرئيسية",
+  "dz": "ثبّت Sahbi AI: اضغط مشاركة، ومن بعد زيد للشاشة الرئيسية"
  },
- "Nexus AI — scheduled result ready": {
-  "ar": "Nexus AI — نتيجة مجدولة جاهزة",
-  "dz": "Nexus AI — نتيجة مجدولة واجدة"
+ "Sahbi AI — scheduled result ready": {
+  "ar": "Sahbi AI — نتيجة مجدولة جاهزة",
+  "dz": "Sahbi AI — نتيجة مجدولة واجدة"
  },
  "A scheduled task finished.": {
   "ar": "انتهت مهمة مجدولة.",
@@ -3069,9 +3069,9 @@
   "ar": "تم حذف الحساب.",
   "dz": "تحذف الحساب."
  },
- "Delete your Nexus AI account and its saved data? This cannot be undone.": {
-  "ar": "حذف حساب Nexus AI الخاص بك وبياناته المحفوظة؟ لا يمكن التراجع عن هذا.",
-  "dz": "تحذف حساب Nexus AI تاعك والبيانات المحفوظة تاعو؟ هذا ما يقدرش يتراجع."
+ "Delete your Sahbi AI account and its saved data? This cannot be undone.": {
+  "ar": "حذف حساب Sahbi AI الخاص بك وبياناته المحفوظة؟ لا يمكن التراجع عن هذا.",
+  "dz": "تحذف حساب Sahbi AI تاعك والبيانات المحفوظة تاعو؟ هذا ما يقدرش يتراجع."
  },
  "Email verified.": {
   "ar": "تم التحقق من البريد الإلكتروني.",
@@ -3118,7 +3118,7 @@
   "dz": "خطأ في الشبكة. شوف الاتصال تاعك."
  }
 };
-  var KEY = "nexus-ui-lang";
+  var KEY = "sahbi-ui-lang";
   var LANGS = { en: { html: "en", dir: "ltr" }, ar: { html: "ar", dir: "rtl" }, dz: { html: "ar-DZ", dir: "rtl" } };
   var current = "en";
   try {
@@ -3177,7 +3177,7 @@
       b.setAttribute("aria-pressed", String(b.dataset.uiLang === current));
     });
     translateNode(document.body);
-    document.title = translateString("Nexus AI — Your AI. Your Digital Workforce.");
+    document.title = translateString("Sahbi AI — Your smart sahbi, right in your phone");
   }
   function setLang(lang) {
     if (!LANGS[lang]) return;
@@ -3187,7 +3187,7 @@
   }
   var nativeConfirm = window.confirm.bind(window);
   window.confirm = function (msg) { return nativeConfirm(translateString(String(msg == null ? "" : msg))); };
-  window.NexusI18n = { t: translateString, setLang: setLang, getLang: function () { return current; }, dict: DICT };
+  window.SahbiI18n = { t: translateString, setLang: setLang, getLang: function () { return current; }, dict: DICT };
   function init() {
     document.querySelectorAll("[data-ui-lang]").forEach(function (b) {
       b.addEventListener("click", function () { setLang(b.dataset.uiLang); });

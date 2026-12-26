@@ -1,6 +1,6 @@
-# Contributing to Nexus AI
+# Contributing to Sahbi AI
 
-Thanks for your interest! Nexus AI is intentionally small and
+Thanks for your interest! Sahbi AI is intentionally small and
 zero-dependency, so it stays easy to run on a phone-friendly setup and easy
 to audit.
 

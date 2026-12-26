@@ -1,11 +1,11 @@
-# Nexus AI Roadmap
+# Sahbi AI Roadmap
 
-Nexus AI is still being developed. This roadmap shows the direction, not
+Sahbi AI is still being developed. This roadmap shows the direction, not
 promised dates. Feedback, ideas and suggestions are welcome — open an
-[Issue](https://github.com/aliyessin-ui/nexus-ai/issues) and tell us what
+[Issue](https://github.com/aliyessin-ui/sahbi-ai/issues) and tell us what
 would help you most.
 
-> مازال نطوّرو في Nexus AI. هذي الخطة تبين الاتجاه برك، ماشي وعود بتواريخ.
+> مازال نطوّرو في Sahbi AI. هذي الخطة تبين الاتجاه برك، ماشي وعود بتواريخ.
 > نرحبو بأي آراء ولا اقتراحات للتطوير في GitHub Issues.
 
 ## Done
@@ -64,11 +64,11 @@ These are directions being explored, in no fixed order. None is promised:
 
 ## How to influence this roadmap
 
-- [First impressions / أول انطباع](https://github.com/aliyessin-ui/nexus-ai/issues/1)
+- [First impressions / أول انطباع](https://github.com/aliyessin-ui/sahbi-ai/issues/1)
   — install friction and first look.
-- [Which feature should come next? / واش الميزة الجاية؟](https://github.com/aliyessin-ui/nexus-ai/issues/2)
+- [Which feature should come next? / واش الميزة الجاية؟](https://github.com/aliyessin-ui/sahbi-ai/issues/2)
   — vote or suggest.
-- [Phone UX problems / مشاكل تجربة التلفون](https://github.com/aliyessin-ui/nexus-ai/issues/3)
+- [Phone UX problems / مشاكل تجربة التلفون](https://github.com/aliyessin-ui/sahbi-ai/issues/3)
   — layout, speed, Arabic/RTL issues on your phone.
 - Open a **feature request**, **connector request** or **bug report** for
   anything else.

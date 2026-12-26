@@ -7,7 +7,7 @@ class Client{constructor(port){this.base=`http://127.0.0.1:${port}`;this.cookies
  async req(p,{method="GET",body,headers={},raw}={}){const h={...headers};if(Object.keys(this.cookies).length)h.Cookie=Object.entries(this.cookies).map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join("; ");if(this.csrf&&!h["X-CSRF-Token"])h["X-CSRF-Token"]=this.csrf;let payload=raw;if(body!==undefined){h["Content-Type"]="application/json";payload=JSON.stringify(body);}const res=await fetch(this.base+p,{method,headers:h,body:payload});const set=res.headers.getSetCookie?res.headers.getSetCookie():[];this.lastSetCookie=set;for(const line of set){const[pair]=line.split(";");const i=pair.indexOf("=");const k=pair.slice(0,i),v=decodeURIComponent(pair.slice(i+1));if(v)this.cookies[k]=v;else delete this.cookies[k];}const text=await res.text();let json=null;try{json=JSON.parse(text);}catch{}if(json&&json.csrfToken)this.csrf=json.csrfToken;return{status:res.status,json,text,headers:res.headers};}}
 function rawGet(port,p){return new Promise((resolve,reject)=>{const req=http.request({host:"127.0.0.1",port,path:p,method:"GET"},res=>{let b="";res.on("data",c=>b+=c);res.on("end",()=>resolve({status:res.statusCode,text:b}));});req.on("error",reject);req.end();});}
 async function main(){
- const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"nexus-sec-"));const port=3431;
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"sahbi-sec-"));const port=3431;
  const child=spawn(process.execPath,["server.js"],{cwd:path.join(__dirname,".."),env:{PATH: process.env.PATH || "", NODE_ENV: "test",PORT:String(port),DATA_FILE:path.join(tmp,"data.json"),SESSION_SECRET:"test-session-secret",NODE_ENV:"production",TRUST_PROXY:"true",AI_API_KEY:"dummy-operator-secret"},stdio:["ignore","pipe","pipe"]});
  try{
   await waitHealth(port);
@@ -40,7 +40,7 @@ async function main(){
   ok(r.status===400,"common password rejected");
   r=await c.req("/api/auth/register",{method:"POST",body:{email:"sec@example.com",password:"correct-horse-999"}});
   ok(r.status===201,"register ok");
-  ok(c.lastSetCookie.some(x=>x.startsWith("nexus_session=")&&x.includes("HttpOnly")&&x.includes("SameSite=Strict")&&x.includes("Secure")&&x.includes("Path=/")),"session cookie HttpOnly+Strict+Secure");
+  ok(c.lastSetCookie.some(x=>x.startsWith("sahbi_session=")&&x.includes("HttpOnly")&&x.includes("SameSite=Strict")&&x.includes("Secure")&&x.includes("Path=/")),"session cookie HttpOnly+Strict+Secure");
   r=await c.req("/api/auth/register",{method:"POST",body:{email:"sec@example.com",password:"correct-horse-999"}});
   ok(r.status===400&&!/already exists/.test(r.json.error),"duplicate email generic (no enumeration)");
   const unknown=await c.req("/api/auth/login",{method:"POST",body:{email:"ghost@example.com",password:"correct-horse-999"}});

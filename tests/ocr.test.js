@@ -17,7 +17,7 @@ async function main() {
   });
   await new Promise((r) => mock.listen(0, "127.0.0.1", r));
   const mockBase = `http://127.0.0.1:${mock.address().port}`;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-ocr-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-ocr-"));
   const port = 3421;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),

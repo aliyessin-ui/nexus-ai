@@ -1,5 +1,5 @@
 name: Connector request / طلب Connector جديد
-description: Ask for Nexus AI to connect to another service or app
+description: Ask for Sahbi AI to connect to another service or app
 title: "[Connector] "
 labels: ["enhancement", "connector"]
 body:
@@ -19,7 +19,7 @@ body:
   - type: textarea
     id: use_case
     attributes:
-      label: What should Nexus AI do with it?
+      label: What should Sahbi AI do with it?
       description: Read, search, send, create…? Give a concrete example.
     validations:
       required: true

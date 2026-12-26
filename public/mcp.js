@@ -1,13 +1,13 @@
 "use strict";
-/* Nexus MCP connectors UI. User adds their own MCP server (Streamable
+/* Sahbi MCP connectors UI. User adds their own MCP server (Streamable
    HTTP), connects, and runs tool calls themselves — every call shows a
    confirmation with the exact arguments first. Agents never call MCP
    tools autonomously. Server name/URL are kept in this browser; the
    bearer token is memory-only unless the user explicitly opts in to
    remembering it in localStorage (checkbox, default off). The token is
-   sent per request to Nexus, which proxies it once and never stores it. */
+   sent per request to Sahbi, which proxies it once and never stores it. */
 // MCP_PURE_START
-const NexusMcp = (() => {
+const SahbiMcp = (() => {
   const MAX_SERVERS = 10;
   const MAX_PROMPT_RESULT_CHARS = 6000;
 
@@ -97,7 +97,7 @@ const NexusMcp = (() => {
 
   return { MAX_SERVERS, MAX_PROMPT_RESULT_CHARS, schemaTemplate, schemaHint, collectToolPages, formatPromptBlock, sanitizeStoredServers };
 })();
-if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
+if (typeof module !== "undefined" && module.exports) module.exports = SahbiMcp;
 // MCP_PURE_END
 
 // ---- Browser UI ----
@@ -108,14 +108,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
   if (!listEl) return;
   var nameInput = $("mcp-name"), urlInput = $("mcp-url"), tokenInput = $("mcp-token"),
     rememberInput = $("mcp-remember-token"), addBtn = $("mcp-add"), status = $("mcp-status");
-  var STORAGE_KEY = "nexus-mcp-servers-v1";
+  var STORAGE_KEY = "sahbi-mcp-servers-v1";
   var servers = [];
   var memoryTokens = {}; // id -> token, never persisted unless opted in
   var sessions = {}; // id -> { sessionId, protocolVersion, tools }
 
   function say(m) { if (status) status.textContent = m; }
   function load() {
-    try { servers = NexusMcp.sanitizeStoredServers(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]")); }
+    try { servers = SahbiMcp.sanitizeStoredServers(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]")); }
     catch (e) { servers = []; }
     servers.forEach(function (s) { if (s.token) memoryTokens[s.id] = s.token; });
   }
@@ -168,12 +168,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
       desc.textContent = tool.description || "";
       var hint = document.createElement("p");
       hint.className = "connector-hint"; hint.dir = "ltr";
-      hint.textContent = "Arguments: " + NexusMcp.schemaHint(tool.inputSchema) +
+      hint.textContent = "Arguments: " + SahbiMcp.schemaHint(tool.inputSchema) +
         (tool.schemaTruncated ? " (schema too large to show; write arguments as JSON)" : "");
       var args = document.createElement("textarea");
       args.dir = "ltr"; args.rows = 4; args.spellcheck = false;
       args.setAttribute("aria-label", "Arguments JSON for " + tool.name);
-      args.value = JSON.stringify(NexusMcp.schemaTemplate(tool.inputSchema), null, 2);
+      args.value = JSON.stringify(SahbiMcp.schemaTemplate(tool.inputSchema), null, 2);
       var passwordInput = document.createElement("input");
       passwordInput.type = "password"; passwordInput.autocomplete = "current-password";
       passwordInput.maxLength = 200; passwordInput.placeholder = "Account password (required)";
@@ -222,14 +222,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
           lastText = data.text || "";
           var shown = lastText.length > 8000 ? lastText.slice(0, 8000) + "\n…[truncated for display]" : lastText;
           result.textContent = (data.isError ? "Tool reported an error:\n" : "") +
-            (shown || "(empty result)") + (data.truncated ? "\n…[result truncated by Nexus]" : "");
+            (shown || "(empty result)") + (data.truncated ? "\n…[result truncated by Sahbi]" : "");
           useBtn.hidden = !lastText;
           say(data.isError ? "Tool returned an error." : "Done ✓");
         } catch (err) { say("Error: " + err.message); }
         finally { passwordInput.value = ""; mfaInput.value = ""; callBtn.disabled = false; }
       });
       useBtn.addEventListener("click", function () {
-        var block = NexusMcp.formatPromptBlock(server.name, tool.name, lastText);
+        var block = SahbiMcp.formatPromptBlock(server.name, tool.name, lastText);
         var existing = "";
         try { existing = (document.getElementById("prompt") || {}).value || ""; } catch (e) {}
         var closeBtn = document.getElementById("drawer-close");
@@ -276,7 +276,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
           var init = await mcpPost(server, { action: "initialize" });
           sessions[server.id] = Object.assign({}, sessions[server.id],
             { protocolVersion: init.protocolVersion || "", sessionId: init.sessionId || "" });
-          var listed = await NexusMcp.collectToolPages(function (cursor) {
+          var listed = await SahbiMcp.collectToolPages(function (cursor) {
             return mcpPost(server, { action: "tools/list", cursor: cursor || "" });
           });
           sessions[server.id].tools = listed.tools;
@@ -306,7 +306,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
     var name = (nameInput.value || "").trim().slice(0, 80) || "MCP server";
     var url = (urlInput.value || "").trim();
     if (!url || url.length > 2048) { say("Enter the MCP server URL (https, e.g. https://example.com/mcp)."); return; }
-    if (servers.length >= NexusMcp.MAX_SERVERS) { say("Max " + NexusMcp.MAX_SERVERS + " MCP servers on this device. Remove one first."); return; }
+    if (servers.length >= SahbiMcp.MAX_SERVERS) { say("Max " + SahbiMcp.MAX_SERVERS + " MCP servers on this device. Remove one first."); return; }
     var id = "mcp-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     var remember = Boolean(rememberInput && rememberInput.checked);
     servers.push({ id: id, name: name, url: url, rememberToken: remember, token: "" });

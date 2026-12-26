@@ -27,7 +27,7 @@ async function main() {
     });
   });
   const mockPort = await listen(mock);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-skills-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-skills-"));
   const port = 3421;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
@@ -64,7 +64,7 @@ async function main() {
     let r = await chat("/tdd Build a slugify function");
     ok(r.status === 200 && r.json.skillUsed === "/tdd", "/tdd selects the TDD skill");
     ok(seen.at(-1).includes("ENGINEERING SKILL SELECTED: /tdd") && seen.at(-1).includes("BEGIN SKILL INSTRUCTIONS"), "selected skill instructions sent upstream");
-    ok(seen.at(-1).includes("NEXUS LIMITS OVERRIDE") && seen.at(-1).includes("Never claim that you ran tests"), "Nexus no-local-repo limits sent with skill");
+    ok(seen.at(-1).includes("SAHBI LIMITS OVERRIDE") && seen.at(-1).includes("Never claim that you ran tests"), "Sahbi no-local-repo limits sent with skill");
 
     r = await chat("Write a slugify function");
     ok(r.status === 200 && r.json.skillUsed === null, "ordinary Coding prompt uses no skill");

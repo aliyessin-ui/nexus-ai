@@ -52,7 +52,7 @@ async function main() {
     });
   });
   const mockPort = await listen(mock);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-memory-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-memory-"));
   const dataFile = path.join(tmp, "data.json");
   const port = 3461;
   const child = spawn(process.execPath, ["server.js"], {

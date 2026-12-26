@@ -20,14 +20,14 @@ async function main(){
   if(req.url.endsWith("/hook"))return send({ok:true});
   res.writeHead(404);res.end("{}");});});
  const mockPort=await listen(mock);const mockBase=`http://127.0.0.1:${mockPort}`;
- const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"nexus-hosted-"));
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"sahbi-hosted-"));
  const children=[];
  async function start(port,env){const child=spawn(process.execPath,["server.js"],{cwd:path.join(__dirname,".."),env:{PATH: process.env.PATH || "", NODE_ENV: "test",PORT:String(port),DATA_FILE:path.join(tmp,`data-${port}.json`),SESSION_SECRET:"test-session-secret",...env},stdio:["ignore","pipe","pipe"]});children.push(child);await waitHealth(port);return child;}
  try{
   await start(3411,{DEMO_OPERATOR_FUNDED:"true",AI_API_KEY:"dummy-operator",AI_BASE_URL:mockBase+"/v1",AI_MODEL:"mock-model",TAVILY_API_KEY:"dummy-search",TAVILY_BASE_URL:mockBase,GITHUB_API_BASE_URL:mockBase,WEBHOOK_URL:mockBase+"/hook",IMAGE_MODEL:"mock-image",RSS_ALLOW_PRIVATE:"true"});
   const demo=new Client(3411);
   let r=await demo.req("/api/health");ok(r.status===200&&r.json.version==="0.4.0"&&r.json.store.writable===true,"health version + store writable");
-  r=await demo.req("/");ok(r.text.includes("ذكاؤك الاصطناعي")&&r.text.includes("MADE FOR ALGERIA")&&r.text.includes("Ask Nexus anything...")&&!r.text.includes("plans-list")&&!r.text.includes("Pricing")&&r.text.includes("Try the demo")&&!r.text.includes("Sample preview")&&!r.text.includes("Demo uses your own API key")&&r.text.includes("connectors-list")&&r.text.includes("Connectors")&&!r.text.includes("POE_API_KEY"),"UI tagline/no pricing/compact demo");
+  r=await demo.req("/");ok(r.text.includes("صاحبك الذكي يساعدك")&&r.text.includes("MADE FOR ALGERIA")&&r.text.includes("Ask Sahbi anything...")&&!r.text.includes("plans-list")&&!r.text.includes("Pricing")&&r.text.includes("Try the demo")&&!r.text.includes("Sample preview")&&!r.text.includes("Demo uses your own API key")&&r.text.includes("connectors-list")&&r.text.includes("Connectors")&&!r.text.includes("POE_API_KEY"),"UI tagline/no pricing/compact demo");
   r=await demo.req("/api/plans");ok(r.status===404,"no plans endpoint");
   r=await demo.req("/api/me");ok(r.json.quota.unlimited===true&&r.json.csrfToken,"unlimited usage and csrf issued");
   const noCsrf=new Client(3411);await noCsrf.req("/api/me");noCsrf.csrf="";r=await noCsrf.req("/api/chat",{method:"POST",body:{agent:"chat",prompt:"hi"}});ok(r.status===403,"CSRF required for chat");
@@ -41,7 +41,7 @@ async function main(){
   const user=new Client(3411);await user.req("/api/me");
   r=await user.req("/api/auth/register",{method:"POST",body:{email:"a@example.com",password:"short"}});ok(r.status===400,"weak password rejected");
   r=await user.req("/api/auth/register",{method:"POST",body:{email:"a@example.com",password:"correct-horse-123"}});ok(r.status===201&&r.json.user.email==="a@example.com","register account");
-  ok(user.lastSetCookie.some(x=>x.startsWith("nexus_session=")&&x.includes("HttpOnly")),"session cookie HttpOnly");
+  ok(user.lastSetCookie.some(x=>x.startsWith("sahbi_session=")&&x.includes("HttpOnly")),"session cookie HttpOnly");
   r=await user.req("/api/auth/register",{method:"POST",body:{email:"a@example.com",password:"correct-horse-123"}});ok(r.status===400&&!/already exists/.test(r.json.error),"duplicate email generic (no enumeration)");
   const bad=new Client(3411);await bad.req("/api/me");r=await bad.req("/api/auth/login",{method:"POST",body:{email:"a@example.com",password:"wrong-password"}});ok(r.status===401,"wrong password rejected");
   r=await user.req("/api/me");ok(r.json.authenticated&&r.json.quota.unlimited===true,"me unlimited");

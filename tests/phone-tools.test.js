@@ -11,7 +11,7 @@ const block = js.slice(js.indexOf("\n", js.indexOf("PHONE_TOOLS_PURE_START"))+1,
 ok(!/https?:\/\//.test(block), "pure phone logic has no external URLs");
 const ctx = { btoa:(s)=>Buffer.from(s,"binary").toString("base64"), atob:(s)=>Buffer.from(s,"base64").toString("binary"),
   unescape, escape, console };
-vm.createContext(ctx); vm.runInContext(block + "\nthis.T=NexusPhoneTools;", ctx);
+vm.createContext(ctx); vm.runInContext(block + "\nthis.T=SahbiPhoneTools;", ctx);
 const T = ctx.T;
 ok(T.dedupeLines("a\nb\na")==="a\nb", "dedupe lines");
 ok(T.sortLines("b\na")==="a\nb", "sort lines");

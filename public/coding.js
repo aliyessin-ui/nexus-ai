@@ -1,10 +1,10 @@
 "use strict";
-/* Nexus Coding projects: multi-file editor on the phone (localStorage),
+/* Sahbi Coding projects: multi-file editor on the phone (localStorage),
    ZIP import/export, save agent code blocks to files, run/preview via the
    existing sandbox, and GitHub writes with the user's own token
    (request-only, never stored). Pure core is testable in Node. */
 // CODING_PURE_START
-const NexusCoding = (() => {
+const SahbiCoding = (() => {
   const MAX_FILES = 50, MAX_FILE_CHARS = 100000, MAX_TOTAL_CHARS = 500000;
   const LANG_BY_EXT = { js: "javascript", mjs: "javascript", ts: "typescript", html: "html", htm: "html", css: "css", json: "json", md: "markdown", py: "python", rb: "ruby", go: "go", rs: "rust", java: "java", c: "c", cpp: "cpp", cs: "csharp", php: "php", sh: "bash", yml: "yaml", yaml: "yaml", toml: "toml", sql: "sql", txt: "text", xml: "xml", svg: "xml" };
   const TEXT_EXTS = new Set(Object.keys(LANG_BY_EXT).concat(["gitignore", "env.example", "dockerfile", "license", "readme"]));
@@ -94,7 +94,7 @@ const NexusCoding = (() => {
   }
   return { MAX_FILES, MAX_FILE_CHARS, MAX_TOTAL_CHARS, safePath, langForPath, parseFenceInfo, parseCodeBlocks, packProject, inlineHtml, importZipEntries };
 })();
-if (typeof module !== "undefined" && module.exports) module.exports = NexusCoding;
+if (typeof module !== "undefined" && module.exports) module.exports = SahbiCoding;
 // CODING_PURE_END
 
 // ---- Browser UI ----
@@ -103,7 +103,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
   var $ = function (id) { return document.getElementById(id); };
   var listEl = $("proj-files"); if (!listEl) return;
   var editor = $("proj-editor"), nameEl = $("proj-name"), statusEl = $("proj-status");
-  var KEY = "nexus-coding-project-v1";
+  var KEY = "sahbi-coding-project-v1";
   var project = load() || { files: [
     { path: "index.html", content: "<h1 style='color:#4da277'>Hello from my project</h1>\n<link rel=\"stylesheet\" href=\"style.css\">\n<script src=\"app.js\"></" + "script>" },
     { path: "style.css", content: "body { font-family: sans-serif; padding: 16px; }" },
@@ -123,12 +123,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
       listEl.appendChild(b);
     });
     var f = activeFile();
-    if (f) { project.active = f.path; nameEl.value = f.path; editor.value = f.content; $("proj-lang").textContent = NexusCoding.langForPath(f.path) + " · " + f.content.length + " chars"; }
+    if (f) { project.active = f.path; nameEl.value = f.path; editor.value = f.content; $("proj-lang").textContent = SahbiCoding.langForPath(f.path) + " · " + f.content.length + " chars"; }
   }
-  function syncEditor() { var f = activeFile(); if (f) f.content = editor.value.slice(0, NexusCoding.MAX_FILE_CHARS); }
+  function syncEditor() { var f = activeFile(); if (f) f.content = editor.value.slice(0, SahbiCoding.MAX_FILE_CHARS); }
   editor.addEventListener("input", function () { syncEditor(); save(); });
   $("proj-new").addEventListener("click", function () {
-    if (project.files.length >= NexusCoding.MAX_FILES) return status("Max " + NexusCoding.MAX_FILES + " files.");
+    if (project.files.length >= SahbiCoding.MAX_FILES) return status("Max " + SahbiCoding.MAX_FILES + " files.");
     syncEditor();
     var n = 1, path = "file" + n + ".js";
     while (project.files.some(function (f) { return f.path === path; })) path = "file" + (++n) + ".js";
@@ -136,7 +136,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
   });
   $("proj-rename").addEventListener("click", function () {
     var f = activeFile(); if (!f) return;
-    var path = NexusCoding.safePath(nameEl.value);
+    var path = SahbiCoding.safePath(nameEl.value);
     if (!path) return status("Invalid file name.");
     if (project.files.some(function (x) { return x !== f && x.path === path; })) return status("That file already exists.");
     syncEditor(); f.path = path; project.active = path; save(); render(); status("Renamed to " + path);
@@ -151,10 +151,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
   $("proj-export").addEventListener("click", function () {
     syncEditor();
     var enc = new TextEncoder();
-    var zip = NexusFiles.zipWrite(project.files.map(function (f) { return { name: f.path, data: enc.encode(f.content) }; }));
+    var zip = SahbiFiles.zipWrite(project.files.map(function (f) { return { name: f.path, data: enc.encode(f.content) }; }));
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
-    a.download = "nexus-project.zip"; a.click();
+    a.download = "sahbi-project.zip"; a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
     status("ZIP downloaded (" + project.files.length + " files, stored/uncompressed).");
   });
@@ -167,9 +167,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
         var stream = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
         return new Uint8Array(await new Response(stream).arrayBuffer());
       };
-      var map = await NexusFiles.zipRead(bytes, inflateRaw);
+      var map = await SahbiFiles.zipRead(bytes, inflateRaw);
       var dec = new TextDecoder("utf-8", { fatal: false });
-      var r = NexusCoding.importZipEntries(map, function (b) { return dec.decode(b); });
+      var r = SahbiCoding.importZipEntries(map, function (b) { return dec.decode(b); });
       if (!r.files.length) throw new Error("No text files found in that ZIP.");
       if (!window.confirm("Replace current project with " + r.files.length + " imported files?")) return;
       project = { files: r.files, active: (r.files.find(function (f) { return f.path.endsWith("index.html"); }) || r.files[0]).path };
@@ -179,7 +179,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
   });
   $("proj-send").addEventListener("click", function () {
     syncEditor(); save();
-    var packed = NexusCoding.packProject(project.files);
+    var packed = SahbiCoding.packProject(project.files);
     if (typeof fillComposer === "function") fillComposer("coding", packed.text + "\nMy request: ");
     status(packed.truncated ? "Project packed (some files omitted — prompt limit)." : "Project packed into the Coding composer.");
   });
@@ -187,23 +187,23 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
     syncEditor(); save();
     var f = activeFile();
     if (/\.html?$/.test(f.path)) {
-      var html = NexusCoding.inlineHtml(project.files, f.path);
-      if (window.NexusOpenInCode) window.NexusOpenInCode(html, "html");
+      var html = SahbiCoding.inlineHtml(project.files, f.path);
+      if (window.SahbiOpenInCode) window.SahbiOpenInCode(html, "html");
       status("Previewing " + f.path + " with sibling CSS/JS inlined, in the sandbox.");
     } else if (/\.m?js$/.test(f.path)) {
-      if (window.NexusOpenInCode) window.NexusOpenInCode(f.content, "js");
+      if (window.SahbiOpenInCode) window.SahbiOpenInCode(f.content, "js");
       status("Loaded " + f.path + " into the Code tool — tap Run there.");
     } else status("Only .html preview and .js run are supported; other languages need their own runtime.");
   });
   // Save agent code blocks into the project (called from result rendering).
-  window.NexusSaveToProject = function (path, code) {
-    var p = NexusCoding.safePath(path); if (!p) return false;
+  window.SahbiSaveToProject = function (path, code) {
+    var p = SahbiCoding.safePath(path); if (!p) return false;
     syncEditor();
     var existing = project.files.find(function (f) { return f.path === p; });
-    if (existing) existing.content = String(code).slice(0, NexusCoding.MAX_FILE_CHARS);
+    if (existing) existing.content = String(code).slice(0, SahbiCoding.MAX_FILE_CHARS);
     else {
-      if (project.files.length >= NexusCoding.MAX_FILES) { status("Project full (" + NexusCoding.MAX_FILES + " files)."); return false; }
-      project.files.push({ path: p, content: String(code).slice(0, NexusCoding.MAX_FILE_CHARS) });
+      if (project.files.length >= SahbiCoding.MAX_FILES) { status("Project full (" + SahbiCoding.MAX_FILES + " files)."); return false; }
+      project.files.push({ path: p, content: String(code).slice(0, SahbiCoding.MAX_FILE_CHARS) });
     }
     project.active = p; save(); render();
     status("Saved " + p + " to project.");
@@ -211,9 +211,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
     $("proj-tool").scrollIntoView({ behavior: "smooth", block: "start" });
     return true;
   };
-  window.NexusSaveAllToProject = function (blocks) {
+  window.SahbiSaveAllToProject = function (blocks) {
     var saved = 0;
-    blocks.forEach(function (b) { if (b.path && window.NexusSaveToProject(b.path, b.code)) saved++; });
+    blocks.forEach(function (b) { if (b.path && window.SahbiSaveToProject(b.path, b.code)) saved++; });
     status("Saved " + saved + " files to project.");
   };
 
@@ -228,7 +228,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
   });
   $("gh-write").addEventListener("click", async function () {
     var owner = $("gh-owner").value.trim(), repo = $("gh-repo").value.trim();
-    var branch = $("gh-branch").value.trim(), path = NexusCoding.safePath($("gh-path").value);
+    var branch = $("gh-branch").value.trim(), path = SahbiCoding.safePath($("gh-path").value);
     var token = $("gh-token").value.trim(), message = $("gh-message").value.trim();
     var f = activeFile(); syncEditor();
     if (!owner || !repo || !path) return ghSay("Fill owner, repo and file path.");
@@ -242,7 +242,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusCodin
     try {
       var res = await apiFetch("/api/github-write", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "put-file", confirmed: true, owner: owner, repo: repo, branch: branch, path: path, content: f.content, message: message || ("Update " + path + " via Nexus AI"), token: token }),
+        body: JSON.stringify({ action: "put-file", confirmed: true, owner: owner, repo: repo, branch: branch, path: path, content: f.content, message: message || ("Update " + path + " via Sahbi AI"), token: token }),
       });
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));

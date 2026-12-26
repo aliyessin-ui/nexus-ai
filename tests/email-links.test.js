@@ -24,14 +24,14 @@ function request(port, method, urlPath, { headers = {}, body } = {}) {
 }
 
 async function scenario(label, port, extraEnv, mail, expectSent) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-email-links-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-email-links-"));
   const dataFile = path.join(tmp, "data.json");
   const before = mail.length;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
     env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: dataFile,
       SESSION_SECRET: "test-session-secret-0123456789abcdef",
-      RESEND_API_KEY: "test-resend-key", EMAIL_FROM: "Nexus AI <noreply@example.test>",
+      RESEND_API_KEY: "test-resend-key", EMAIL_FROM: "Sahbi AI <noreply@example.test>",
       RESEND_BASE_URL: mail.base, ...extraEnv },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -58,8 +58,8 @@ async function scenario(label, port, extraEnv, mail, expectSent) {
     } else {
       ok(sent.length === 2, `${label}: verify + reset mail sent`);
       ok(sent.every((m) => !m.text.includes("evil.example")), `${label}: forged Host not in mail links`);
-      ok(sent[0].text.includes("https://nexus.example.test/?verify="), `${label}: verify link uses PUBLIC_BASE_URL`);
-      ok(sent[1].text.includes("https://nexus.example.test/?reset="), `${label}: reset link uses PUBLIC_BASE_URL`);
+      ok(sent[0].text.includes("https://sahbi.example.test/?verify="), `${label}: verify link uses PUBLIC_BASE_URL`);
+      ok(sent[1].text.includes("https://sahbi.example.test/?reset="), `${label}: reset link uses PUBLIC_BASE_URL`);
     }
   } finally { child.kill(); }
 }
@@ -75,9 +75,9 @@ async function main() {
   mail.base = `http://127.0.0.1:${mock.address().port}`;
   try {
     await scenario("unset PUBLIC_BASE_URL", 3431, {}, mail, false);
-    await scenario("invalid PUBLIC_BASE_URL", 3432, { PUBLIC_BASE_URL: "https://user:pass@nexus.example.test/some/path?x=1" }, mail, false);
-    await scenario("http non-loopback PUBLIC_BASE_URL", 3433, { PUBLIC_BASE_URL: "http://nexus.example.test" }, mail, false);
-    await scenario("valid PUBLIC_BASE_URL", 3434, { PUBLIC_BASE_URL: "https://nexus.example.test/" }, mail, true);
+    await scenario("invalid PUBLIC_BASE_URL", 3432, { PUBLIC_BASE_URL: "https://user:pass@sahbi.example.test/some/path?x=1" }, mail, false);
+    await scenario("http non-loopback PUBLIC_BASE_URL", 3433, { PUBLIC_BASE_URL: "http://sahbi.example.test" }, mail, false);
+    await scenario("valid PUBLIC_BASE_URL", 3434, { PUBLIC_BASE_URL: "https://sahbi.example.test/" }, mail, true);
   } finally { mock.close(); }
   console.log(`\n${passed} assertions passed`);
 }

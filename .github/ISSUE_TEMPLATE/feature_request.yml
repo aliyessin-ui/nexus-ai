@@ -1,5 +1,5 @@
 name: Feature request / اقتراح تطوير
-description: Suggest an improvement or a new feature for Nexus AI
+description: Suggest an improvement or a new feature for Sahbi AI
 title: "[Feature] "
 labels: ["enhancement"]
 body:
@@ -13,14 +13,14 @@ body:
     id: problem
     attributes:
       label: What problem would this solve? / واش المشكلة اللي يحلها؟
-      description: Describe the situation where Nexus AI falls short today.
+      description: Describe the situation where Sahbi AI falls short today.
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
       label: Your idea / الفكرة تاعك
-      description: What should Nexus AI do instead, or in addition?
+      description: What should Sahbi AI do instead, or in addition?
     validations:
       required: true
   - type: dropdown

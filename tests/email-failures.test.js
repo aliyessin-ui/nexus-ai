@@ -32,7 +32,7 @@ class Client {
   }
 }
 async function scenario(port, extraEnv) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-email-fail-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-email-fail-"));
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
     env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"),
@@ -51,7 +51,7 @@ async function main() {
   const mockBase = `http://127.0.0.1:${mock.address().port}`;
   try {
     // 1) Provider configured but failing.
-    let s = await scenario(3521, { RESEND_API_KEY: "test-key", EMAIL_FROM: "Nexus <noreply@example.test>", RESEND_BASE_URL: mockBase, PUBLIC_BASE_URL: "https://nexus.example.test" });
+    let s = await scenario(3521, { RESEND_API_KEY: "test-key", EMAIL_FROM: "Sahbi <noreply@example.test>", RESEND_BASE_URL: mockBase, PUBLIC_BASE_URL: "https://sahbi.example.test" });
     try {
       let r = await s.client.req("/api/health");
       ok(r.json.emailConfigured === true && r.json.email.misconfigured === false && r.json.email.lastFailure === null, "health: configured, no failure yet");
@@ -92,7 +92,7 @@ async function main() {
     } finally { s.child.kill(); fs.rmSync(s.tmp, { recursive: true, force: true }); }
 
     // 3) Partial config: only EMAIL_FROM.
-    s = await scenario(3523, { EMAIL_FROM: "Nexus <noreply@example.test>" });
+    s = await scenario(3523, { EMAIL_FROM: "Sahbi <noreply@example.test>" });
     try {
       const r = await s.client.req("/api/health");
       ok(r.json.email.misconfigured === true && r.json.email.missing.includes("RESEND_API_KEY"), "health: from-only misconfigured, names RESEND_API_KEY");

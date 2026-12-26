@@ -12,6 +12,11 @@
 
 ## Unreleased
 
+- Rebrand to **Sahbi AI** — "Your smart sahbi, right in your phone" /
+  "صاحبك الذكي يساعدك، في تلفونك". Every name, storage key, cookie and
+  identifier renamed, with one-time migration so existing accounts,
+  schedules and browser data survive.
+
 - UI languages (#30): full interface in English, Arabic and Algerian
   Darija with a persisted switcher and RTL layout (dictionary in
   `public/i18n.js`, 778 strings; agent replies unchanged).
@@ -66,7 +71,7 @@
   `public/rag.js` core) delimited as untrusted data with `[doc name]`
   citation and say-when-not-in-docs instructions; excerpts are never
   persisted server-side. Service-worker shell bumped to
-  `nexus-shell-v5` including `/rag.js`. New `tests/rag.test.js`
+  `sahbi-shell-v5` including `/rag.js`. New `tests/rag.test.js`
   (63 assertions: chunking/overlap, storage caps, BM25 order incl.
   Arabic, injection format/caps, server injection via mock provider).
 
@@ -88,7 +93,7 @@
 - Engineering Skills: 27 promoted
   mattpocock/skills workflows (20 engineering + 7 productivity, MIT with
   licence/credit) added as slash commands and a Tools picker. Only the
-  selected skill and its delegated skills are injected per request; Nexus
+  selected skill and its delegated skills are injected per request; Sahbi
   limits override local-repo/shell/tracker steps, returning copy-ready
   artifacts instead of claiming execution. New
   tests/engineering-skills.test.js (19 assertions).
@@ -108,7 +113,7 @@
   slightly translucent so it shows through subtly.
 
 - Homepage exactly like preview (local only, exact1): flat emerald
-  Dark `#0A2A1F` / Light `#EAF7EF`; geometric logo + Nexus AI (AI
+  Dark `#0A2A1F` / Light `#EAF7EF`; geometric logo + Sahbi AI (AI
   green), bell, circular zellige avatar (`drawer-toggle`, signed-in
   initial) opening the drawer; full-width Dark/Light/System pill
   (icons, selected filled); "✦ MADE FOR ALGERIA" badge, "Your AI. /
@@ -116,7 +121,7 @@
   "Tasks, docs & ideas — done with you, in Arabic and English.";
   sitting fennec (new embedded crop) right with zellige arch/
   sparkles/pattern; "Try the demo" pill + play circle scroll to the
-  composer; New task card (⌘K, "Ask Nexus anything...", wired
+  composer; New task card (⌘K, "Ask Sahbi anything...", wired
   +/attach/image/mic, green send circle = Run agent) with
   Advanced/BYOK and result below; Summarize/Write/Code/Translate
   chips; fixed bottom nav Home (active)/Tasks/Library/Settings
@@ -125,7 +130,7 @@
   Cache-bust `?v=exact1`.
 
 - Voice Studio tool (local only): drawer "Voice Studio · الصوت" with
-  languages filtered to the 77 Nexus languages only (default Darija) —
+  languages filtered to the 77 Sahbi languages only (default Darija) —
   browser text-to-speech (rate/pitch, voice matched to the selected
   language), dictation where the browser supports it, and microphone
   recording with play/download, all on the phone. Optional per-user
@@ -137,7 +142,7 @@
   allowed for this origin only and asked only on tap. Cache-bust
   `?v=voice1`.
 
-- Emerald night retheme (local only): Nexus UI moved to the exact
+- Emerald night retheme (local only): Sahbi UI moved to the exact
   Emerald night palette (base `#4da277`; 100 `#eaf4ef`, 200 `#cde5d9`,
   300 `#aad2be`, 400 `#82bea0`, 500 `#4da277`, 600 `#3f8562`,
   700 `#31684c`, 800 `#234b37`, 900 `#173124`), bg `#0d1f16`,
@@ -145,7 +150,7 @@
   contrast; Design System tool defaults to Emerald night with the
   exact generated palette. Cache-bust `?v=emerald1`.
 
-- Algerian green retheme (local only): Nexus UI tokens/gradients/
+- Algerian green retheme (local only): Sahbi UI tokens/gradients/
   zellige moved from purple/cyan/fuchsia on navy to the Algerian
   green palette (primary `#007a3d`, bg `#04150c`, surface `#072416`,
   text `#e0efe8`, muted/accent `#85bfa2`, palette 100-900 tokens);

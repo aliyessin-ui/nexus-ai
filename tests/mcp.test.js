@@ -92,7 +92,7 @@ ok(html.includes("Agents never call MCP tools") && html.includes("Stdio/local-pr
 ok(!/id="mcp-remember-token"[^>]*checked/.test(html), "remember-token checkbox default off");
 ok(html.includes("/mcp.js"), "mcp.js loaded");
 const sw = fs.readFileSync(path.join(__dirname, "..", "public/sw.js"), "utf8");
-ok(sw.includes('"/mcp.js"') && sw.includes('SHELL_VERSION = "v10"'), "service worker shell includes mcp.js, v10");
+ok(sw.includes('"/mcp.js"') && sw.includes('SHELL_VERSION = "v11"'), "service worker shell includes mcp.js, v11");
 
 // ---- Server proxy vs mock MCP server ----
 function listen(server) { return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port))); }
@@ -148,7 +148,7 @@ async function main() {
         return reply(result);
       }
       if (json.method === "tools/call") {
-        // Echo the Authorization header back: Nexus must scrub the token.
+        // Echo the Authorization header back: Sahbi must scrub the token.
         return reply({ content: [{ type: "text",
           text: `echo:${json.params.arguments.text} auth=${req.headers.authorization || ""}` }],
           isError: false });
@@ -158,7 +158,7 @@ async function main() {
   });
   const mockPort = await listen(mock);
   const mockUrl = `http://127.0.0.1:${mockPort}/mcp`;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-mcp-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-mcp-"));
   const dataFile = path.join(tmp, "data.json");
   const port = 3507;
   const child = spawn(process.execPath, ["server.js"], {
@@ -232,7 +232,7 @@ async function main() {
       "initialize handshake returns serverInfo + session id");
     ok(r.json.protocolVersion === "2025-03-26", "protocol version negotiated");
     ok(seen.some((x) => x.method === "initialize" && x.params.protocolVersion === "2025-03-26" &&
-      x.params.clientInfo.name === "Nexus AI"), "initialize params sent upstream");
+      x.params.clientInfo.name === "Sahbi AI"), "initialize params sent upstream");
     ok(seen.some((x) => x.method === "notifications/initialized" && x.session === "sess-123"),
       "notifications/initialized sent with session id");
     ok(seen.every((x) => x.accept.includes("text/event-stream")), "Accept advertises JSON + SSE");

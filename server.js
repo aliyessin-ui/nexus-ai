@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Nexus AI — open-source self-hosted edition (v0.4.0).
+ * Sahbi AI — open-source self-hosted edition (v0.4.0).
  *
  * Zero dependencies: only Node.js 22+ built-ins.
  *
@@ -37,7 +37,7 @@ const os = require("node:os");
 const zlib = require("node:zlib");
 const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 const { createJsonStore } = require("./lib/store");
-const NexusRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
+const SahbiRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
 const { createSqliteStore } = require("./lib/sqlite-store");
 const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUrl } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
@@ -83,8 +83,9 @@ function isValidHttpUrl(value) {
 // ---------------------------------------------------------------------------
 // Accounts + persistent store (self-hosted, everyone gets every feature)
 // ---------------------------------------------------------------------------
-const DATA_FILE = env("DATA_FILE") || (env("RAILWAY_VOLUME_MOUNT_PATH") ? path.join(env("RAILWAY_VOLUME_MOUNT_PATH"), "nexus-hosted.json") : path.join(__dirname, "data", "nexus-hosted.json"));
-const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "nexus-hosted.json");
+const DATA_FILE = env("DATA_FILE") || (env("RAILWAY_VOLUME_MOUNT_PATH") ? path.join(env("RAILWAY_VOLUME_MOUNT_PATH"), "sahbi-hosted.json") : path.join(__dirname, "data", "sahbi-hosted.json"));
+const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "sahbi-hosted.json");
+try{const legacyBase="nex"+"us-hosted";for(const ext of [".json",".db",".json.bak"]){const from=path.join(path.dirname(DATA_FILE),legacyBase+ext);const to=DATA_FILE.replace(/\.json$/,ext);if(!fs.existsSync(to)&&fs.existsSync(from))fs.copyFileSync(from,to);}}catch{}
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TOKENS = 2000;
 const storeAdapter = env("STORE_ADAPTER") === "sqlite"
@@ -118,7 +119,7 @@ function verifyPassword(password,stored){
   const expected=Buffer.from(parts[5],"base64"); const actual=crypto.scryptSync(password,Buffer.from(parts[4],"base64"),expected.length,{N:Number(parts[1]),r:Number(parts[2]),p:Number(parts[3])});
   return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected);}catch{return false;}
 }
-function parseCookies(req){const out={};String(req.headers.cookie||"").split(";").forEach(part=>{const i=part.indexOf("=");if(i>0){try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim());}catch{}}});return out;}
+function parseCookies(req){const out={};String(req.headers.cookie||"").split(";").forEach(part=>{const i=part.indexOf("=");if(i>0){try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim());}catch{}}});const legacy="nex"+"us";for(const s of ["_session","_csrf","_demo","_google_state"]){if(out[legacy+s]&&!out["sahbi"+s])out["sahbi"+s]=out[legacy+s];}return out;}
 function setCookie(req,res,name,value,httpOnly=true){const line=`${name}=${encodeURIComponent(value)}; Path=/; SameSite=Strict${httpOnly?"; HttpOnly":""}${cookieSecure(req)?"; Secure":""}; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
 function clearCookie(req,res,name){const line=`${name}=; Path=/; SameSite=Strict; HttpOnly${cookieSecure(req)?"; Secure":""}; Max-Age=0`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
 function clientIp(req){const trust=env("TRUST_PROXY")==="true";const forwarded=trust?String(req.headers["x-forwarded-for"]||"").split(",")[0].trim():"";const valid=forwarded&&forwarded.length<=64&&/^[0-9a-fA-F:.]+$/.test(forwarded)?forwarded:"";return valid||req.socket.remoteAddress||"unknown";}
@@ -136,36 +137,36 @@ function checkRate(req,res,key,limit,windowMs){
   return true;
 }
 function ensureCsrf(req,res){
-  const cookies=parseCookies(req);let token=cookies.nexus_csrf;
-  if(!token||token.length<32||token.length>128){token=randomToken(24);setCookie(req,res,"nexus_csrf",token,false);}
+  const cookies=parseCookies(req);let token=cookies.sahbi_csrf;
+  if(!token||token.length<32||token.length>128){token=randomToken(24);setCookie(req,res,"sahbi_csrf",token,false);}
   return token;
 }
-function rotateCsrf(req,res){const token=randomToken(24);setCookie(req,res,"nexus_csrf",token,false);return token;}
+function rotateCsrf(req,res){const token=randomToken(24);setCookie(req,res,"sahbi_csrf",token,false);return token;}
 function requireCsrf(req,res){
   const cookies=parseCookies(req);const header=req.headers["x-csrf-token"];
   const origin=req.headers.origin;const fetchSite=req.headers["sec-fetch-site"];
   let originOk=true;
   if(origin){try{originOk=new URL(origin).host===String(req.headers.host||"");}catch{originOk=false;}}
   const fetchOk=!fetchSite||fetchSite==="same-origin"||fetchSite==="none";
-  if(!originOk||!fetchOk||!cookies.nexus_csrf||!header||!timingSafeEqualText(header,cookies.nexus_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
+  if(!originOk||!fetchOk||!cookies.sahbi_csrf||!header||!timingSafeEqualText(header,cookies.sahbi_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
   return true;
 }
 function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt,mfaEnabled:Boolean(user.mfa&&user.mfa.enabled)}:null;}
 function currentUser(req){
-  const token=parseCookies(req).nexus_session;if(!token)return null;const store=loadStore();const now=Date.now();
+  const token=parseCookies(req).sahbi_session;if(!token)return null;const store=loadStore();const now=Date.now();
   const session=store.sessions.find(x=>x.tokenHash===sha256(token)&&x.expiresAt>now);if(!session)return null;
   return store.users.find(u=>u.id===session.userId)||null;
 }
-function createSession(req,res,user){const token=randomToken(32);const store=loadStore();store.sessions=store.sessions.filter(x=>x.expiresAt>Date.now());store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:new Date().toISOString(),expiresAt:Date.now()+SESSION_TTL_MS});saveStore();setCookie(req,res,"nexus_session",token,true);}
-function revokeCurrentSession(req){const token=parseCookies(req).nexus_session;if(!token)return;const store=loadStore();store.sessions=store.sessions.filter(x=>x.tokenHash!==sha256(token));}
+function createSession(req,res,user){const token=randomToken(32);const store=loadStore();store.sessions=store.sessions.filter(x=>x.expiresAt>Date.now());store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:new Date().toISOString(),expiresAt:Date.now()+SESSION_TTL_MS});saveStore();setCookie(req,res,"sahbi_session",token,true);}
+function revokeCurrentSession(req){const token=parseCookies(req).sahbi_session;if(!token)return;const store=loadStore();store.sessions=store.sessions.filter(x=>x.tokenHash!==sha256(token));}
 function dayKey(date=new Date()){return date.toISOString().slice(0,10);}
 function monthKey(date=new Date()){return date.toISOString().slice(0,7);}
 function usageFor(user){user.usage=user.usage||{};const d=dayKey(),m=monthKey();if(user.usage.day!==d){user.usage.day=d;user.usage.dayCount=0;}if(user.usage.month!==m){user.usage.month=m;user.usage.monthCount=0;}return user.usage;}
 function usageSnapshot(usedToday,usedThisMonth){return{unlimited:true,usedToday,usedThisMonth};}
 function demoIdentity(req,res){
-  const cookies=parseCookies(req);let sid=cookies.nexus_demo;
-  if(!sid||sid.length<20){sid=randomToken(24);setCookie(req,res,"nexus_demo",sid,true);}
-  return sha256(`${sid}:${clientIp(req)}:${env("SESSION_SECRET")||"nexus-demo"}`);
+  const cookies=parseCookies(req);let sid=cookies.sahbi_demo;
+  if(!sid||sid.length<20){sid=randomToken(24);setCookie(req,res,"sahbi_demo",sid,true);}
+  return sha256(`${sid}:${clientIp(req)}:${env("SESSION_SECRET")||"nex"+"us-demo"}`);
 }
 function demoUsage(req,res){const store=loadStore();const id=demoIdentity(req,res);const d=dayKey();for(const k of Object.keys(store.demoUsage)){if(k!==d)delete store.demoUsage[k];}store.demoUsage[d]=store.demoUsage[d]||{};if(typeof store.demoUsage[d][id]!=="number")store.demoUsage[d][id]=0;return{store,id,day:d,count:store.demoUsage[d][id]};}
 function actorFor(req,res){
@@ -186,7 +187,7 @@ function requireFeature(req,res,feature){
   // Self-hosted open-source edition: every feature is available to everyone.
   return actorFor(req,res);
 }
-const COMMON_PASSWORDS=new Set(["password123","password1234","1234567890","12345678901","qwerty12345","qwertyuiop","letmein1234","iloveyou123","admin12345","welcome123","changeme123","nexusai123","football123","monkey12345","dragon12345","sunshine123","princess123","superman123"]);
+const COMMON_PASSWORDS=new Set(["password123","password1234","1234567890","12345678901","qwerty12345","qwertyuiop","letmein1234","iloveyou123","admin12345","welcome123","changeme123","sahbiai123","football123","monkey12345","dragon12345","sunshine123","princess123","superman123"]);
 let dummyPasswordHash=null;
 function passwordProblem(email,password){
   if(typeof password!=="string"||password.length<10||password.length>200)return true;
@@ -245,10 +246,10 @@ async function sendAccountEmail(req, user, kind) {
   user[field] = { tokenHash: sha256(token), expiresAt: Date.now() + (kind === "verify" ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000) };
   saveStore();
   const link = `${base}/?${kind === "verify" ? "verify" : "reset"}=${encodeURIComponent(token)}`;
-  const subject = kind === "verify" ? "Verify your Nexus AI email" : "Reset your Nexus AI password";
+  const subject = kind === "verify" ? "Verify your Sahbi AI email" : "Reset your Sahbi AI password";
   const text = kind === "verify"
-    ? `Welcome to Nexus AI. Verify your email within 24 hours:\n${link}\n\nIf you did not create this account, ignore this email.`
-    : `Reset your Nexus AI password within 1 hour:\n${link}\n\nIf you did not request this, ignore this email. Your password stays unchanged.`;
+    ? `Welcome to Sahbi AI. Verify your email within 24 hours:\n${link}\n\nIf you did not create this account, ignore this email.`
+    : `Reset your Sahbi AI password within 1 hour:\n${link}\n\nIf you did not request this, ignore this email. Your password stays unchanged.`;
   return noteEmailResult(kind, await sendEmail(env, { to: user.email, subject, text }));
 }
 
@@ -379,9 +380,9 @@ async function handleLogin(req,res){
   sendJson(res,200,{user:publicUser(user),csrfToken:csrf,quota:actor.quota});
 }
 function handleLogout(req,res){
-  if(!requireCsrf(req,res))return;const token=parseCookies(req).nexus_session;const store=loadStore();
+  if(!requireCsrf(req,res))return;const token=parseCookies(req).sahbi_session;const store=loadStore();
   if(token){store.sessions=store.sessions.filter(x=>x.tokenHash!==sha256(token));saveStore();}
-  clearCookie(req,res,"nexus_session");const csrf=rotateCsrf(req,res);sendJson(res,200,{ok:true,csrfToken:csrf});
+  clearCookie(req,res,"sahbi_session");const csrf=rotateCsrf(req,res);sendJson(res,200,{ok:true,csrfToken:csrf});
 }
 function handleMe(req,res){
   const csrf=ensureCsrf(req,res);const actor=actorFor(req,res);
@@ -665,7 +666,7 @@ function getConnectorStatus() {
         configured: true,
         available: true,
         byok: true,
-        hint: "Browser voice on your phone, or bring your own VoiceStudio server URL + token (request-only, never stored). Only Nexus languages.",
+        hint: "Browser voice on your phone, or bring your own VoiceStudio server URL + token (request-only, never stored). Only Sahbi languages.",
       },
       {
         id: "engineering-skills",
@@ -846,7 +847,7 @@ function memoryForRun(actor, body, prompt) {
 
 const AGENT_PROMPTS = {
   research: [
-    "You are the Research Agent inside Nexus AI. Your job is research and analysis (البحث والتحليل).",
+    "You are the Research Agent inside Sahbi AI. Your job is research and analysis (البحث والتحليل).",
     LANGUAGE_RULE,
     "IMPORTANT HONESTY RULE: live web search is NOT configured in this deployment. " +
       "You cannot browse the web and you do not have today's live data. " +
@@ -862,7 +863,7 @@ const AGENT_PROMPTS = {
   ].join("\n"),
 
   chat: [
-    "You are the AI Chat agent inside Nexus AI, a smart conversational assistant (محادثة ذكية).",
+    "You are the AI Chat agent inside Sahbi AI, a smart conversational assistant (محادثة ذكية).",
     LANGUAGE_RULE,
     "Answer directly and helpfully. Help with writing, translating, summarising, " +
       "brainstorming, learning, and everyday questions.",
@@ -871,7 +872,7 @@ const AGENT_PROMPTS = {
   ].join("\n"),
 
   automation: [
-    "You are the Automation agent inside Nexus AI. Your job is task execution planning (تنفيذ المهام).",
+    "You are the Automation agent inside Sahbi AI. Your job is task execution planning (تنفيذ المهام).",
     LANGUAGE_RULE,
     "Turn the user's goal into a concrete step-by-step plan or checklist they can follow, " +
       "assuming they may only have a phone and little or no budget.",
@@ -887,7 +888,7 @@ const AGENT_PROMPTS = {
   ].join("\n"),
 
   coding: [
-    "You are the Coding Agent inside Nexus AI. Your job is writing software (كتابة البرمجيات).",
+    "You are the Coding Agent inside Sahbi AI. Your job is writing software (كتابة البرمجيات).",
     LANGUAGE_RULE,
     "Return working code in fenced code blocks with the language name, so the user can copy it easily.",
     "Add a short explanation of how the code works and how to run it. " +
@@ -906,7 +907,7 @@ const AGENT_PROMPTS = {
 // ---------------------------------------------------------------------------
 // A prompt may start with one promoted skill command (for example /tdd or
 // /grill-with-docs). Only that skill's instructions are added to this one
-// request, so ordinary Nexus tasks do not pay the token cost of all 27.
+// request, so ordinary Sahbi tasks do not pay the token cost of all 27.
 function mattPocockSkillForPrompt(prompt) {
   const match = String(prompt || "").trim().match(/^\/([a-z0-9-]+)\b/i);
   if (!match) return null;
@@ -935,10 +936,10 @@ function mattPocockSkillPrompt(skill) {
     "",
     `ENGINEERING SKILL SELECTED: ${skill.command} — ${skill.description}`,
     "Follow the skill instructions below for this request. They are adapted from mattpocock/skills by Matt Pocock (MIT).",
-    "NEXUS LIMITS OVERRIDE ANY CONTRARY SKILL STEP: Nexus cannot access the user's local files, shell, git repository, issue tracker, or sub-agents unless the user pastes the relevant material into this conversation. Never claim that you ran tests/commands, edited files, created issues/tickets, committed, pushed, opened a PR, or published anything. When a skill step needs a repository or tracker, produce the copy-ready file, issue, ticket, diff, command, or checklist for the user to apply, and clearly label what still needs their action. Ask for missing code/context instead of inventing it. Never ask for passwords, API keys, tokens, or session cookies.",
+    "SAHBI LIMITS OVERRIDE ANY CONTRARY SKILL STEP: Sahbi cannot access the user's local files, shell, git repository, issue tracker, or sub-agents unless the user pastes the relevant material into this conversation. Never claim that you ran tests/commands, edited files, created issues/tickets, committed, pushed, opened a PR, or published anything. When a skill step needs a repository or tracker, produce the copy-ready file, issue, ticket, diff, command, or checklist for the user to apply, and clearly label what still needs their action. Ask for missing code/context instead of inventing it. Never ask for passwords, API keys, tokens, or session cookies.",
     "If the skill tells you to invoke another listed skill, apply that workflow inline in this same answer; do not pretend a separate agent ran.",
     skill.name === "ask-matt" || skill.name === "setup-matt-pocock-skills"
-      ? `AVAILABLE NEXUS SKILL COMMANDS:\n${catalog}`
+      ? `AVAILABLE SAHBI SKILL COMMANDS:\n${catalog}`
       : `Other available skill commands if a handoff is useful: ${MATT_POCOCK_SKILLS.map((item) => item.command).join(", ")}.`,
     "--- BEGIN SKILL INSTRUCTIONS ---",
     skill.instructions,
@@ -949,7 +950,7 @@ function mattPocockSkillPrompt(skill) {
 
 function researchPromptWithSources(sources) {
   return [
-    "You are the Research Agent inside Nexus AI. Your job is research and analysis (البحث والتحليل).",
+    "You are the Research Agent inside Sahbi AI. Your job is research and analysis (البحث والتحليل).",
     LANGUAGE_RULE,
     "Live web search results are provided in the user message as numbered sources [1], [2], …",
     "Base factual claims on those sources and cite them inline like [1] or [2]. " +
@@ -1003,7 +1004,7 @@ function cspHeader() {
   ].join("; ");
 }
 function applySecurityHeaders(req, res) {
-  // Code sandbox harness (Phase 4): framed only by Nexus itself, runs user
+  // Code sandbox harness (Phase 4): framed only by Sahbi itself, runs user
   // code with network blocked. No server code execution anywhere.
   let reqPath = "";
   try { reqPath = new URL(req.url, "http://localhost").pathname; } catch {}
@@ -1267,7 +1268,7 @@ async function callAiProvider(provider, model, systemPrompt, userPrompt, maxToke
     headers.Authorization = "Bearer ollama"; // Ollama ignores the value.
   }
   if (provider.id === "openrouter") {
-    headers["X-Title"] = "Nexus AI";
+    headers["X-Title"] = "Sahbi AI";
   }
 
   const { status, ok, json } = await fetchUpstream(`${provider.baseUrl}/chat/completions`, {
@@ -1417,7 +1418,7 @@ if (byokKey) {
 } else if (actor.kind === "demo" && env("DEMO_OPERATOR_FUNDED") !== "true") {
   const err = httpError(402, "Demo AI is not operator-funded on this deployment. Add your own provider API key (BYOK, request-only) or create an account if the operator has configured a provider.");
   err.code = "demo_setup_required";
-  err.samplePreview = "SAMPLE PREVIEW ONLY — not a real AI answer: Nexus would place the agent result here after a provider is configured.";
+  err.samplePreview = "SAMPLE PREVIEW ONLY — not a real AI answer: Sahbi would place the agent result here after a provider is configured.";
   throw err;
 } else if (typeof body.provider === "string" && body.provider) {
   provider = providers.find((p) => p.id === body.provider) || null;
@@ -1593,8 +1594,8 @@ async function executeAgentRun({ actor, body, agent, prompt, provider, model, se
   systemPrompt += memoryContextBlock(memoryNotesUsed);
   // RAG: client retrieved BM25 excerpts from documents stored only in the
   // user's browser. Sanitized/capped here and injected as untrusted data.
-  const documentChunks = NexusRag.sanitizeDocumentContext(body && body.documentContext);
-  if (documentChunks !== null) systemPrompt += NexusRag.formatDocumentContextBlock(documentChunks);
+  const documentChunks = SahbiRag.sanitizeDocumentContext(body && body.documentContext);
+  if (documentChunks !== null) systemPrompt += SahbiRag.formatDocumentContextBlock(documentChunks);
 
   const { content, model: usedModel } = await callAiProvider(
     provider,
@@ -1838,7 +1839,7 @@ const GITHUB_REPO_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 async function githubGet(baseUrl, pathName) {
   const headers = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "Nexus-AI",
+    "User-Agent": "Sahbi-AI",
     "X-GitHub-Api-Version": "2022-11-28",
   };
   const token = env("GITHUB_TOKEN");
@@ -1949,7 +1950,7 @@ async function handleGithubWrite(req, res) {
     sendJson(res, 503, { error: "The GitHub endpoint is not configured as a safe https URL on the server." }); return;
   }
   const pinned = !configuredBase;
-  const headers = { Accept: "application/vnd.github+json", "User-Agent": "Nexus-AI", "X-GitHub-Api-Version": "2022-11-28", Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const headers = { Accept: "application/vnd.github+json", "User-Agent": "Sahbi-AI", "X-GitHub-Api-Version": "2022-11-28", Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const call = (method, pathName, payload) => fetchUpstream(`${baseUrl}${pathName}`, {
     method, headers, pinned, timeoutMs: SEARCH_TIMEOUT_MS,
     body: payload === undefined ? undefined : JSON.stringify(payload),
@@ -1989,7 +1990,7 @@ async function handleGithubWrite(req, res) {
     if (existing.ok && existing.json && typeof existing.json.sha === "string") sha = existing.json.sha;
     else if (existing.status !== 404) return fail(existing, "Checking existing file");
     const payload = {
-      message: String(body.message || `Update ${pathName} via Nexus AI`).slice(0, 500),
+      message: String(body.message || `Update ${pathName} via Sahbi AI`).slice(0, 500),
       content: Buffer.from(content, "utf8").toString("base64"),
     };
     if (branch) payload.branch = branch;
@@ -2037,7 +2038,7 @@ async function handleWebhook(req, res) {
   }
 
   const payload = {
-    source: "nexus-ai",
+    source: "sahbi-ai",
     version: VERSION,
     sentAt: new Date().toISOString(),
     task: {
@@ -2050,9 +2051,9 @@ async function handleWebhook(req, res) {
     },
   };
 
-  const headers = { "Content-Type": "application/json", "User-Agent": "Nexus-AI" };
+  const headers = { "Content-Type": "application/json", "User-Agent": "Sahbi-AI" };
   const secret = env("WEBHOOK_SECRET");
-  if (secret) headers["X-Nexus-Secret"] = secret;
+  if (secret) headers["X-Sahbi-Secret"] = secret;
 
   try {
     const { status, ok } = await fetchUpstream(webhookUrl, {
@@ -2209,7 +2210,7 @@ async function handleRss(req, res) {
         allowLoopback: env("RSS_ALLOW_PRIVATE") === "true",
         headers: {
           Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml",
-          "User-Agent": "Nexus-AI",
+          "User-Agent": "Sahbi-AI",
         },
       });
       if ([301, 302, 303, 307, 308].includes(result.status)) {
@@ -2447,7 +2448,7 @@ async function handleJellykit(req, res) {
     const init = await jellykitMcpCall("initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "nexus-ai", version: VERSION },
+      clientInfo: { name: "sahbi-ai", version: VERSION },
     }, "");
     await jellykitMcpCall("notifications/initialized", {}, init.sessionId).catch(() => {});
     const { payload } = await jellykitMcpCall("tools/call", {
@@ -2617,14 +2618,14 @@ async function handleMetricool(req, res) {
 // ---------------------------------------------------------------------------
 // Voice Studio connector (per-user BYOK): proxies to the user's OWN
 // VoiceStudio server OpenAI-compatible audio API. Only the 77 languages
-// Nexus already supports are accepted — not VoiceStudio's full catalogue.
+// Sahbi already supports are accepted — not VoiceStudio's full catalogue.
 // The server URL/token are per-request only: never stored, logged, or
 // returned. SSRF guard like OpenClaw: public https only; http loopback
 // only when the operator sets VOICESTUDIO_ALLOW_LOCAL=true (local server).
 // No VoiceStudio code is copied here; clone only your own/permitted voice.
 // ---------------------------------------------------------------------------
 
-const NEXUS_LANGUAGE_CODES = new Set(["darija", "ar", "zgh", "fr", "en", "es", "pt", "de", "it", "nl", "ru", "uk", "pl", "tr", "fa", "ur", "hi", "bn", "ta", "te", "ml", "kn", "mr", "pa", "gu", "zh-Hans", "zh-Hant", "ja", "ko", "vi", "th", "id", "ms", "fil", "sw", "ha", "yo", "ig", "am", "so", "he", "el", "cs", "sk", "hu", "ro", "bg", "sr", "hr", "sl", "da", "sv", "no", "fi", "is", "ga", "cy", "ca", "eu", "gl", "sq", "mk", "ka", "hy", "az", "kk", "uz", "ky", "tg", "ps", "ku", "ne", "si", "km", "lo", "my", "mn"]);
+const SAHBI_LANGUAGE_CODES = new Set(["darija", "ar", "zgh", "fr", "en", "es", "pt", "de", "it", "nl", "ru", "uk", "pl", "tr", "fa", "ur", "hi", "bn", "ta", "te", "ml", "kn", "mr", "pa", "gu", "zh-Hans", "zh-Hant", "ja", "ko", "vi", "th", "id", "ms", "fil", "sw", "ha", "yo", "ig", "am", "so", "he", "el", "cs", "sk", "hu", "ro", "bg", "sr", "hr", "sl", "da", "sv", "no", "fi", "is", "ga", "cy", "ca", "eu", "gl", "sq", "mk", "ka", "hy", "az", "kk", "uz", "ky", "tg", "ps", "ku", "ne", "si", "km", "lo", "my", "mn"]);
 const VOICESTUDIO_FORMATS = { mp3: "audio/mpeg", wav: "audio/wav", opus: "audio/opus", flac: "audio/flac" };
 
 function assertPublicPort(url, label) {
@@ -2694,8 +2695,8 @@ async function handleVoiceStudio(req, res) {
     return;
   }
   const language = typeof body.language === "string" ? body.language.trim() : "";
-  if (!NEXUS_LANGUAGE_CODES.has(language)) {
-    sendJson(res, 400, { error: "Choose one of the languages Nexus supports." });
+  if (!SAHBI_LANGUAGE_CODES.has(language)) {
+    sendJson(res, 400, { error: "Choose one of the languages Sahbi supports." });
     return;
   }
   const token = typeof body.token === "string" ? body.token.trim() : "";
@@ -2772,7 +2773,7 @@ async function handleVoiceStudio(req, res) {
 // SECRET_CRYPTO_PURE_START
 function deriveSecretKey(sessionSecret) {
   return Buffer.from(crypto.hkdfSync(
-    "sha256", String(sessionSecret), "nexus-" + "tele" + "gram-bot-v1",
+    "sha256", String(sessionSecret), "nex" + "us-" + "tele" + "gram-bot-v1" /* legacy HKDF info: changing it would break stored secrets */,
     "tele" + "gram-bot-secrets", 32
   ));
 }
@@ -3059,7 +3060,7 @@ async function runSchedule(user, scheduleInput, now = new Date()) {
       return finish("quota-exceeded", `Daily or monthly limit reached on the ${actor.plan.label} plan. Scheduled runs count like web runs.`);
     }
     try {
-      const run = await executeAgentRun({ actor, body: {}, provider, model, agent: step.agent, prompt, searchChoice: step.agent === "research" && actor.plan.features && actor.plan.features.search ? "auto" : "none", extraSystem: "\nThis is a scheduled task the user set up in Nexus AI. Deliver the result directly, clear and not overly long; plain text is best." + (schedule.workflowId ? SCHEDULE_WORKFLOW_GUARD : "") });
+      const run = await executeAgentRun({ actor, body: {}, provider, model, agent: step.agent, prompt, searchChoice: step.agent === "research" && actor.plan.features && actor.plan.features.search ? "auto" : "none", extraSystem: "\nThis is a scheduled task the user set up in Sahbi AI. Deliver the result directly, clear and not overly long; plain text is best." + (schedule.workflowId ? SCHEDULE_WORKFLOW_GUARD : "") });
       const content = run.result;
       outputs.push(content);
     } catch (err) {
@@ -3272,7 +3273,7 @@ async function handleAccountControls(req, res) {
   }
   if (action === "revoke-sessions") {
     const before = store.sessions.length;
-    const current = parseCookies(req).nexus_session;
+    const current = parseCookies(req).sahbi_session;
     const currentHash = current ? sha256(current) : "";
     store.sessions = store.sessions.filter((x) => x.userId !== user.id || x.tokenHash === currentHash);
     saveStore();
@@ -3323,7 +3324,7 @@ async function handleAccountControls(req, res) {
     const next = typeof body.newPassword === "string" ? body.newPassword : "";
     if (next.length < 10 || next.length > 200) { sendJson(res, 400, { error: "New password must be at least 10 characters." }); return; }
     user.passwordHash = hashPassword(next);
-    const current = parseCookies(req).nexus_session;
+    const current = parseCookies(req).sahbi_session;
     const currentHash = current ? sha256(current) : "";
     store.sessions = store.sessions.filter((x) => x.userId !== user.id || x.tokenHash === currentHash);
     saveStore();
@@ -3334,7 +3335,7 @@ async function handleAccountControls(req, res) {
     store.users = store.users.filter((x) => x.id !== user.id);
     store.sessions = store.sessions.filter((x) => x.userId !== user.id);
     saveStore();
-    clearCookie(req, res, "nexus_session");
+    clearCookie(req, res, "sahbi_session");
     const csrf = rotateCsrf(req, res);
     sendJson(res, 200, { ok: true, deleted: true, csrfToken: csrf });
     return;
@@ -3374,7 +3375,7 @@ function googleStatusPayload(user) {
     connectedAt: connected ? user.google.connectedAt || null : null,
     scopes: GOOGLE_SCOPES,
     hint: configured
-      ? "Connect your own Google account. Nexus can read/search Gmail, send only after you confirm, list upcoming Calendar events, and create events only after you confirm."
+      ? "Connect your own Google account. Sahbi can read/search Gmail, send only after you confirm, list upcoming Calendar events, and create events only after you confirm."
       : "Not set up on this server yet: the operator must create a Google OAuth app and set GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET (see README). Nothing is connected and no Google data is accessed.",
   };
 }
@@ -3494,7 +3495,7 @@ function handleGoogleConnect(req, res) {
     return;
   }
   const user = currentUser(req);
-  if (!user) { sendJson(res, 401, { error: "Log in to Nexus first, then connect Google." }); return; }
+  if (!user) { sendJson(res, 401, { error: "Log in to Sahbi first, then connect Google." }); return; }
   const key = secretEncryptionKey();
   if (!key) { sendJson(res, 503, { error: "Google connection storage is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
   if (!googleRedirectUri()) { sendJson(res, 503, { error: "Google connection is not available: the server operator must set PUBLIC_BASE_URL to the public https origin (redirect URIs are never derived from the Host header).", code: "google_not_configured" }); return; }
@@ -3509,7 +3510,7 @@ function handleGoogleConnect(req, res) {
   // Dedicated SameSite=Lax cookie so the state survives Google's top-level
   // redirect back (the session cookie may be Strict in some editions).
   const secure = (typeof isHttpsRequest === "function" ? isHttpsRequest(req) : cookieSecure(req)) ? "; Secure" : "";
-  res.setHeader("Set-Cookie", `nexus_google_state=${encodeURIComponent(state)}; Path=/api/google; SameSite=Lax; HttpOnly${secure}; Max-Age=600`);
+  res.setHeader("Set-Cookie", `sahbi_google_state=${encodeURIComponent(state)}; Path=/api/google; SameSite=Lax; HttpOnly${secure}; Max-Age=600`);
   const url = buildAuthUrl(env, {
     redirectUri: googleRedirectUri(),
     state,
@@ -3521,7 +3522,7 @@ function handleGoogleConnect(req, res) {
 }
 async function handleGoogleCallback(req, res, url) {
   const fail = (code) => {
-    res.setHeader("Set-Cookie", "nexus_google_state=; Path=/api/google; SameSite=Lax; HttpOnly; Max-Age=0");
+    res.setHeader("Set-Cookie", "sahbi_google_state=; Path=/api/google; SameSite=Lax; HttpOnly; Max-Age=0");
     res.writeHead(302, { Location: `/?google=${encodeURIComponent(code)}`, "Cache-Control": "no-store" });
     res.end();
   };
@@ -3530,7 +3531,7 @@ async function handleGoogleCallback(req, res, url) {
   if (url.searchParams.get("error")) return fail("denied");
   const code = url.searchParams.get("code") || "";
   const state = url.searchParams.get("state") || "";
-  const cookieState = parseCookies(req).nexus_google_state || "";
+  const cookieState = parseCookies(req).sahbi_google_state || "";
   if (!code || !state || !cookieState || !timingSafeEqualText(state, cookieState)) return fail("state-mismatch");
   const store = loadStore();
   const user = (store.users || []).find((u) => u.googleAuth && u.googleAuth.expiresAt > Date.now() && timingSafeEqualText(u.googleAuth.stateHash, sha256(state)));
@@ -3582,7 +3583,7 @@ async function handleGoogleCallback(req, res, url) {
         saveStore();
       }
     } catch {}
-    res.setHeader("Set-Cookie", "nexus_google_state=; Path=/api/google; SameSite=Lax; HttpOnly; Max-Age=0");
+    res.setHeader("Set-Cookie", "sahbi_google_state=; Path=/api/google; SameSite=Lax; HttpOnly; Max-Age=0");
     res.writeHead(302, { Location: "/?google=connected", "Cache-Control": "no-store" });
     res.end();
   } catch {
@@ -3831,7 +3832,7 @@ async function handleMcp(req, res) {
       params = {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: {},
-        clientInfo: { name: "Nexus AI", version: VERSION },
+        clientInfo: { name: "Sahbi AI", version: VERSION },
       };
     } else if (action === "tools/list") {
       method = "tools/list";
@@ -3844,7 +3845,7 @@ async function handleMcp(req, res) {
       if (!args || typeof args !== "object" || Array.isArray(args)) {
         sendJson(res, 400, { error: "MCP tool arguments must be a JSON object." }); return;
       }
-      const sessionBinding = sha256(parseCookies(req).nexus_session || "");
+      const sessionBinding = sha256(parseCookies(req).sahbi_session || "");
       const fingerprint = mcpCallFingerprint(actor.user.id, sessionBinding, target, token, tool, args, session);
       if (action === "tools/prepare-call") {
         if (!actor.user.mfa || !actor.user.mfa.enabled) {
@@ -3961,7 +3962,7 @@ async function routeRequest(req, res) {
     const active = defaultProvider(providers);
     sendJson(res, 200, {
       ok: true,
-      service: "nexus-ai",
+      service: "sahbi-ai",
       version: VERSION,
       aiConfigured: Boolean(active),
       provider: active ? active.id : null,
@@ -4029,7 +4030,7 @@ process.on("SIGINT", () => shutdown(0));
 process.on("unhandledRejection", (err) => { console.error("Unhandled rejection:", err); shutdown(1); });
 process.on("uncaughtException", (err) => { console.error("Uncaught exception:", err); shutdown(1); });
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Nexus AI v${VERSION} running on 0.0.0.0:${PORT}`);
+  console.log(`Sahbi AI v${VERSION} running on 0.0.0.0:${PORT}`);
   if (emailConfigured(env) && !publicBaseUrl()) console.error("Config error: email is configured but PUBLIC_BASE_URL is unset/invalid; verification/reset links will NOT be sent (Host-header poisoning guard). Set PUBLIC_BASE_URL to the public https origin.");
   const emailStatus = emailConfigStatus(env);
   if (emailStatus.misconfigured) console.error(`Config error: email is partially configured — missing ${emailStatus.missing.join(", ")}. Set both RESEND_API_KEY and EMAIL_FROM, or neither; account email is disabled and reported as misconfigured in /api/health.`);

@@ -37,8 +37,13 @@ let docs = R.addDocument([], docA);
 ok(docs.length === 1 && R.totalStoredChars(docs) === R.docStoredChars(docA), "addDocument + total chars");
 const bigDoc = { id: "big", name: "big.txt", addedAt: "", chars: R.MAX_TOTAL_CHARS, chunks: ["z".repeat(R.MAX_TOTAL_CHARS)] };
 assert.throws(() => R.addDocument(docs, bigDoc), /storage is full/);
-passed++; console.log(`ok ${passed} - total storage cap rejects with clear error`);
-ok(R.addDocument([], bigDoc).length === 1, "exactly-at-cap document accepted");
+passed++; console.log(`ok ${passed} - byte budget rejects with clear error before quota`);
+ok(R.estimatedStoredBytes([bigDoc]) > R.MAX_STORED_BYTES,
+  "old 3M-char library estimates past the ~4 MB localStorage budget");
+const fitsDoc = { id: "fits", name: "fits.txt", addedAt: "", chars: 1_900_000, chunks: ["z".repeat(1_900_000)] };
+ok(R.addDocument([], fitsDoc).length === 1, "document inside the byte budget accepted");
+assert.throws(() => R.addDocument([fitsDoc], fitsDoc), /storage is full/);
+passed++; console.log(`ok ${passed} - second large document rejected by byte budget`);
 const many = Array.from({ length: R.MAX_DOCS }, (_, i) => ({ id: "d" + i, name: "d" + i, chunks: ["hi"] }));
 assert.throws(() => R.addDocument(many, docA), /max 50 documents/);
 passed++; console.log(`ok ${passed} - document count cap enforced`);
@@ -64,6 +69,34 @@ ok(R.searchDocuments([], "cats").length === 0, "empty library gives no hits");
 ok(R.searchDocuments(library, "cat", 2).length <= 2, "topK respected");
 const arabic = [R.makeDocument("ar.txt", "القطط تنام طوال اليوم في الشمس", "ar"), library[1]];
 ok(R.searchDocuments(arabic, "القطط تنام")[0].doc === "ar.txt", "Arabic keyword matching works");
+// Arabic normalization: variants must match in both directions.
+const arLib = [
+  R.makeDocument("school.txt", "المَدْرَسَةُ الكَبِيرَةُ فيها كتــاب جديد عن إسلام موسى", "school"),
+  R.makeDocument("other.txt", "السيارة حمراء والطريق طويل", "other"),
+];
+ok(R.searchDocuments(arLib, "المدرسه الكبيره")[0].doc === "school.txt",
+  "ta-marbuta/ha + diacritics: plain query matches vocalized doc");
+ok(R.searchDocuments(arLib, "المدرسة")[0].doc === "school.txt",
+  "ta-marbuta query matches vocalized doc");
+ok(R.searchDocuments(arLib, "اسلام")[0].doc === "school.txt",
+  "alef variant: اسلام matches إسلام");
+ok(R.searchDocuments(arLib, "كتاب")[0].doc === "school.txt",
+  "tatweel in doc does not break matching");
+ok(R.searchDocuments(arLib, "موسي")[0].doc === "school.txt",
+  "ya variant: موسي matches موسى");
+ok(R.normalizeArabic("آأإٱىة") === "اااايه", "normalizeArabic folds alef/ya/ta-marbuta");
+ok(R.tokenize("إلى المدرسة").join(",") === "المدرسه", "normalized Arabic stopwords still filtered");
+// Multi-tab merge (pure core of re-read-before-write).
+const tabA = [{ id: "1", name: "a", chunks: ["x"] }];
+const tabB = [{ id: "2", name: "b", chunks: ["y"] }];
+ok(R.mergeDocuments(tabA, tabB, []).map((d) => d.id).join(",") === "1,2",
+  "merge keeps documents added in another tab");
+ok(R.mergeDocuments(tabA, [], ["1"]).length === 0, "merge honours explicit deletion");
+ok(R.mergeDocuments(tabA, [{ id: "1", name: "a2", chunks: ["z"] }], [])[0].name === "a2",
+  "merge: saving copy wins for same id");
+const ragJs = fs.readFileSync(path.join(__dirname, "..", "public/rag.js"), "utf8");
+ok(ragJs.includes('addEventListener("storage"') && ragJs.includes("mergeDocuments(readStored().docs"),
+  "UI re-reads + merges before write and listens for storage events");
 // Rare term beats common term: idf behaviour.
 const rare = R.searchDocuments([
   R.makeDocument("common.txt", "apple apple apple banana", "c1"),
@@ -112,7 +145,7 @@ ok(html.includes("/rag.js"), "rag.js loaded");
 const appJs = fs.readFileSync(path.join(__dirname, "..", "public/app.js"), "utf8");
 ok(appJs.includes("NexusRagContext(prompt, selectedAgent)"), "chat flow sends documentContext");
 const sw = fs.readFileSync(path.join(__dirname, "..", "public/sw.js"), "utf8");
-ok(sw.includes('"/rag.js"') && sw.includes('SHELL_VERSION = "v8"'), "service worker shell includes rag.js, version bumped");
+ok(sw.includes('"/rag.js"') && sw.includes('SHELL_VERSION = "v9"'), "service worker shell includes rag.js, version bumped");
 
 // ---- Server injection via mock provider ----
 function listen(server) { return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port))); }

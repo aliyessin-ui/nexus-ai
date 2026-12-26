@@ -13,16 +13,34 @@ const NexusRag = (() => {
   const CHUNK_SIZE = 800;
   const CHUNK_OVERLAP = 120;
   const MAX_DOCS = 50;
-  // Total stored chunk characters (overlap included). Deliberately below
-  // typical ~5 MB localStorage quotas so history/memory/project data still
-  // fit; the browser quota can still bite first and is reported honestly.
+  // Storage budget aligned to real localStorage quotas (~4-5 MB per
+  // origin on phones; browsers account strings as UTF-16, so a character
+  // costs ~2 bytes, plus JSON overhead). The old 3,000,000-character cap
+  // could serialize past the quota and fail at save time; now the
+  // estimated serialized size is checked before writing, with a clear
+  // error, and 4 MB leaves room for history/memory/project data.
+  // MAX_TOTAL_CHARS stays as a legacy bound for loading old libraries.
   const MAX_TOTAL_CHARS = 3_000_000;
+  const MAX_STORED_BYTES = 4_000_000;
   const MAX_DOC_TEXT_CHARS = 200_000; // same cap as files.js extraction
   const MAX_DOC_NAME_CHARS = 120;
   const TOP_K = 6;
   const MAX_CONTEXT_CHUNKS = 8;
   const MAX_CONTEXT_CHUNK_CHARS = 1000;
   const MAX_CONTEXT_CHARS = 6000;
+
+  // Arabic normalization for matching only (stored text is untouched):
+  // strip diacritics (harakat/tanwin/shadda, superscript alef, Quranic
+  // marks) and tatweel, and fold alef variants (آ أ إ ٱ -> ا), alef
+  // maksura (ى -> ي) and ta marbuta (ة -> ه), so المدرسة matches
+  // المدرسه and إسلام matches اسلام.
+  function normalizeArabic(text) {
+    return String(text || "")
+      .replace(/[\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+      .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+      .replace(/\u0649/g, "\u064A")
+      .replace(/\u0629/g, "\u0647");
+  }
 
   const STOPWORDS = new Set([
     "the", "and", "for", "with", "that", "this", "from", "what", "when",
@@ -32,10 +50,11 @@ const NexusRag = (() => {
     "que", "sur", "plus", "pas", "من", "إلى", "على", "في", "ما", "لا",
     "أن", "إن", "هو", "هي", "كان", "هذا", "هذه", "مع", "عن", "بعد",
     "قبل", "عند", "لدى", "بين", "غير", "أي", "كل",
-  ]);
+  ].map(normalizeArabic));
 
   function tokenize(text) {
-    const tokens = String(text || "").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
+    const tokens = normalizeArabic(String(text || "").toLowerCase())
+      .match(/[\p{L}\p{N}]{2,}/gu) || [];
     return tokens.filter((t) => !STOPWORDS.has(t));
   }
 
@@ -108,20 +127,42 @@ const NexusRag = (() => {
     return (Array.isArray(docs) ? docs : []).reduce((sum, d) => sum + docStoredChars(d), 0);
   }
 
+  // Estimated localStorage cost of the serialized library: UTF-16
+  // accounting (~2 bytes/char) over the JSON the UI actually writes.
+  function estimatedStoredBytes(docs) {
+    return JSON.stringify({ enabled: true, docs: Array.isArray(docs) ? docs : [] }).length * 2;
+  }
+
+  // Multi-tab merge: re-read storage before writing and union by id, so
+  // a document added in another tab is not lost when this tab saves.
+  // Ids this tab explicitly removed stay removed; for the same id the
+  // copy being saved wins. (A delete in one tab can still be undone by
+  // an add-save from a stale tab that never saw the delete — union is
+  // the safe direction: it never silently destroys documents.)
+  function mergeDocuments(storedDocs, nextDocs, removedIds) {
+    const removed = new Set(Array.isArray(removedIds) ? removedIds : []);
+    const next = (Array.isArray(nextDocs) ? nextDocs : []).filter((d) => d && !removed.has(d.id));
+    const nextIds = new Set(next.map((d) => d.id));
+    const kept = (Array.isArray(storedDocs) ? storedDocs : [])
+      .filter((d) => d && !removed.has(d.id) && !nextIds.has(d.id));
+    return [...kept, ...next];
+  }
+
   // Returns a new docs array, or throws with a clear, user-facing reason.
   function addDocument(docs, doc) {
     const current = Array.isArray(docs) ? docs : [];
     if (current.length >= MAX_DOCS) {
       throw new Error(`Document library is full (max ${MAX_DOCS} documents). Delete a document first.`);
     }
-    const total = totalStoredChars(current) + docStoredChars(doc);
-    if (total > MAX_TOTAL_CHARS) {
+    const next = [...current, doc];
+    if (estimatedStoredBytes(next) > MAX_STORED_BYTES) {
       throw new Error(
-        `Document storage is full (${MAX_TOTAL_CHARS.toLocaleString("en-US")} characters in this browser). ` +
-        "Delete a document first — documents stay on this device, so browser storage is the limit."
+        `Document storage is full (about ${(MAX_STORED_BYTES / 1_000_000).toFixed(0)} MB in this browser, ` +
+        "the localStorage limit). Delete a document first — documents stay on this device, " +
+        "so browser storage is the limit. التخزين ممتلئ، احذف وثيقة أولاً."
       );
     }
-    return [...current, doc];
+    return next;
   }
 
   function removeDocument(docs, id) {
@@ -250,10 +291,11 @@ const NexusRag = (() => {
   }
 
   return {
-    CHUNK_SIZE, CHUNK_OVERLAP, MAX_DOCS, MAX_TOTAL_CHARS, MAX_DOC_TEXT_CHARS,
-    MAX_DOC_NAME_CHARS, TOP_K, MAX_CONTEXT_CHUNKS, MAX_CONTEXT_CHUNK_CHARS,
-    MAX_CONTEXT_CHARS, tokenize, chunkText, cleanDocName, makeDocument,
-    docStoredChars, totalStoredChars, addDocument, removeDocument,
+    CHUNK_SIZE, CHUNK_OVERLAP, MAX_DOCS, MAX_TOTAL_CHARS, MAX_STORED_BYTES,
+    MAX_DOC_TEXT_CHARS, MAX_DOC_NAME_CHARS, TOP_K, MAX_CONTEXT_CHUNKS,
+    MAX_CONTEXT_CHUNK_CHARS, MAX_CONTEXT_CHARS, normalizeArabic, tokenize,
+    chunkText, cleanDocName, makeDocument, docStoredChars, totalStoredChars,
+    estimatedStoredBytes, mergeDocuments, addDocument, removeDocument,
     sanitizeStoredDocs, searchDocuments, sanitizeDocumentContext,
     formatDocumentContextBlock,
   };
@@ -273,32 +315,49 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
   var docs = [], enabled = false;
 
   function say(m) { if (status) status.textContent = m; }
-  function load() {
+  function readStored() {
     try {
       var raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      docs = NexusRag.sanitizeStoredDocs(raw.docs);
-      enabled = raw.enabled === true;
-    } catch (e) { docs = []; enabled = false; }
+      return { docs: NexusRag.sanitizeStoredDocs(raw.docs), enabled: raw.enabled === true };
+    } catch (e) { return { docs: [], enabled: false }; }
   }
-  // Returns false (and keeps the previous state) when the browser quota
-  // rejects the write, so the UI never claims a document was saved.
-  function save(nextDocs, nextEnabled) {
+  function load() {
+    var stored = readStored();
+    docs = stored.docs; enabled = stored.enabled;
+  }
+  // Re-reads storage and merges before writing, so documents added in
+  // another tab survive this tab's save (no last-tab-wins loss).
+  // removedIds are deletions this tab made on purpose. Returns false
+  // (and keeps the previous state) when the size budget or the browser
+  // quota rejects the write, so the UI never claims a document saved.
+  function save(nextDocs, nextEnabled, removedIds) {
+    var merged = NexusRag.mergeDocuments(readStored().docs, nextDocs, removedIds || []);
+    if (NexusRag.estimatedStoredBytes(merged) > NexusRag.MAX_STORED_BYTES) {
+      say("Document storage is full (about 4 MB in this browser) — not saved. Delete a document first. التخزين ممتلئ.");
+      return false;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled: nextEnabled, docs: nextDocs }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled: nextEnabled, docs: merged }));
     } catch (e) {
       say("Browser storage is full — document not saved. Delete a document or clear old browser data, then try again. التخزين ممتلئ.");
       return false;
     }
-    docs = nextDocs; enabled = nextEnabled;
+    docs = merged; enabled = nextEnabled;
     return true;
   }
+  // Another tab changed the library: pick it up instead of overwriting.
+  window.addEventListener("storage", function (e) {
+    if (e.key !== STORAGE_KEY) return;
+    load(); render();
+    say("Document library updated in another tab.");
+  });
   function render() {
     if (toggle) toggle.checked = enabled;
     var totalChunks = docs.reduce(function (s, d) { return s + d.chunks.length; }, 0);
     if (usage) {
-      usage.textContent = docs.length + " document(s) · " + totalChunks + " chunks · " +
-        NexusRag.totalStoredChars(docs).toLocaleString("en-US") + " / " +
-        NexusRag.MAX_TOTAL_CHARS.toLocaleString("en-US") + " characters stored on this device";
+      usage.textContent = docs.length + " document(s) · " + totalChunks + " chunks · about " +
+        (NexusRag.estimatedStoredBytes(docs) / 1_000_000).toFixed(1) + " / " +
+        (NexusRag.MAX_STORED_BYTES / 1_000_000).toFixed(0) + " MB stored on this device";
     }
     listEl.textContent = "";
     if (!docs.length) {
@@ -320,7 +379,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
       del.setAttribute("aria-label", "Delete document " + doc.name);
       del.addEventListener("click", function () {
         if (!window.confirm("Delete \"" + doc.name + "\" from this device?")) return;
-        if (save(NexusRag.removeDocument(docs, doc.id), enabled)) {
+        if (save(NexusRag.removeDocument(docs, doc.id), enabled, [doc.id])) {
           render(); say("Deleted " + doc.name + ".");
         }
       });
@@ -376,7 +435,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
   if (clearBtn) clearBtn.addEventListener("click", function () {
     if (!docs.length) { say("No documents to delete."); return; }
     if (!window.confirm("Delete all " + docs.length + " document(s) from this device?")) return;
-    if (save([], enabled)) { render(); say("All documents deleted from this device."); }
+    if (save([], enabled, docs.map(function (d) { return d.id; }))) { render(); say("All documents deleted from this device."); }
   });
 
   if (toggle) toggle.addEventListener("change", function () {

@@ -286,9 +286,13 @@ Tools drawer → **My documents**: add TXT/MD/CSV/JSON/DOCX/XLSX/PDF files
 (read on your phone with the same extractor as Files, max 10 MB and
 200,000 characters per document) or paste text. Each document is split
 into ~800-character chunks with ~120 characters of overlap and stored
-**only in this browser's localStorage** (up to 50 documents /
-3,000,000 stored characters total; the panel shows usage and chunk counts,
-and clearing browser data deletes them).
+**only in this browser's localStorage** (up to 50 documents, about 4 MB
+total — aligned to the ~4-5 MB localStorage quota, checked before saving
+with a clear error instead of failing at the browser quota; the panel
+shows usage and chunk counts, and clearing browser data deletes them).
+Tabs merge instead of overwriting each other, and Arabic search ignores
+diacritics/tatweel and folds alef/ya/ta-marbuta variants (المدرسة matches
+المدرسه).
 
 Turn on **Use my documents** and Chat/Research runs first search your
 chunks on-device with **BM25 keyword ranking** — free, offline, no API key

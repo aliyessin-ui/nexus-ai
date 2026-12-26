@@ -12,6 +12,19 @@
 
 ## Unreleased
 
+- No fallback demo secret (#42): removed the hard-coded public
+  string that demo identity/quota-cookie HMAC fell back to when
+  `SESSION_SECRET` was unset. Production now means
+  `NODE_ENV=production` **or** an https `PUBLIC_BASE_URL` for secret
+  policy — missing/short `SESSION_SECRET` refuses to start under either
+  signal (store encryption, per-secret encryption, demo signing).
+  Development without a secret uses an ephemeral per-process random
+  demo secret with a loud warning (never a known string, never used
+  for store/per-secret encryption). Demo cookies are HMAC-signed in
+  both editions; cookies forged with the old public string are
+  rejected. New `lib/session-secret.js` + `tests/demo-secret.test.js`
+  (19 assertions) wired into `npm run check` / `npm test`.
+
 - MFA recovery codes hardened (#40): new codes carry 80 bits of
   entropy (10 random bytes, grouped base32 `XXXX-XXXX-XXXX-XXXX`)
   instead of 48 bits, and are stored as HMAC-SHA256 under a pepper

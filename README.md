@@ -127,8 +127,11 @@ Accounts are stored in a JSON file (`DATA_FILE`, default
 `STORE_ADAPTER=sqlite`. The whole store is encrypted at rest
 (AES-256-GCM envelope, key HKDF-derived from `SESSION_SECRET`); a legacy
 plaintext store migrates automatically on first boot, and production
-(`NODE_ENV=production`) refuses to start without a `SESSION_SECRET` of
-at least 32 characters rather than store user data in plaintext.
+(`NODE_ENV=production` or an https `PUBLIC_BASE_URL`) refuses to
+start without a `SESSION_SECRET` of at least 32 characters rather
+than store user data in plaintext or sign demo identity with a
+fallback secret (there is none; development without a secret uses an
+ephemeral per-process demo secret with a loud warning).
 Passwords are scrypt-hashed, sessions are hashed tokens in HttpOnly
 cookies, and forms are CSRF-protected. Keep `SESSION_SECRET` backed up:
 without it (or `SESSION_SECRET_OLD` during rotation) the store cannot

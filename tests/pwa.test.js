@@ -28,12 +28,21 @@ async function main() {
     }
     res = await fetch(base + "/sw.js");
     const sw = await res.text();
-    ok(res.status === 200 && sw.includes("CACHE_VERSION") && sw.includes("/api/") && sw.includes("offline.html"), "service worker served with API bypass + offline fallback");
+    ok(res.status === 200 && sw.includes("SHELL_VERSION") && sw.includes("/api/") && sw.includes("offline.html"), "service worker served with API bypass + offline fallback");
+    ok(sw.includes('const SHELL_VERSION = "v8"') && sw.includes("nexus-shell-${SHELL_VERSION}"), "single version source: cache name derived from SHELL_VERSION v8");
+    ok(!/nexus-shell-v\d/.test(sw), "no hard-coded cache version elsewhere in sw.js");
+    ok(sw.includes("isShellNavigation") && sw.includes("res.ok && isShellNavigation"), "navigation caching only caches shell as shell (not legal/404 as home)");
+    ok(sw.includes("SHELL_PATHS.has(url.pathname)"), "only shell assets cached");
+    const installBlock = sw.slice(sw.indexOf('"install"'), sw.indexOf('"activate"'));
+    ok(!installBlock.includes("self.skipWaiting"), "install does not skipWaiting (no forced takeover while typing)");
     res = await fetch(base + "/offline.html");
     ok(res.status === 200 && (await res.text()).includes("offline"), "offline page served");
     res = await fetch(base + "/pwa.js");
     const pwa = await res.text();
     ok(pwa.includes("beforeinstallprompt") && pwa.includes("shared_text") && pwa.includes("showNotification"), "pwa.js install + share + notifications");
+    ok(pwa.includes("Update ready") && pwa.includes("userIsTyping") && pwa.includes("updateConfirmed"), "update flow: banner + typing guard + confirm before reload");
+    ok(pwa.includes("!updateConfirmed"), "controllerchange does not reload unconfirmed/first install");
+    ok(!/nexus-shell-v\d|SHELL_VERSION\s*=/.test(pwa), "pwa.js does not duplicate cache version");
     res = await fetch(base + "/");
     const html = await res.text();
     const csp = res.headers.get("content-security-policy") || "";

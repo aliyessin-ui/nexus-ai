@@ -39,7 +39,7 @@ const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 const { createJsonStore } = require("./lib/store");
 const NexusRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
 const { createSqliteStore } = require("./lib/sqlite-store");
-const { generateSecret: generateMfaSecret, verifyTotp, otpauthUrl } = require("./lib/mfa");
+const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUrl } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
 const { MCP_PROTOCOL_VERSION, MCP_TIMEOUT_MS, MCP_MAX_RESPONSE_BYTES, parseMcpResponse, rpcResult, sanitizeTools, sanitizeCallResult } = require("./lib/mcp");
@@ -3146,7 +3146,16 @@ function verifyMfaCode(user, code) {
   const given = String(code || "").trim();
   if (!given || !user.mfa || !user.mfa.enabled) return false;
   const secret = mfaSecretOf(user);
-  if (secret && verifyTotp(secret, given)) return true;
+  if (secret) {
+    const step = verifyTotpStep(secret, given);
+    if (step !== null) {
+      // Replay prevention: each TOTP step may be used only once, ever.
+      if (Number.isInteger(user.mfa.lastUsedStep) && step <= user.mfa.lastUsedStep) return false;
+      user.mfa.lastUsedStep = step;
+      saveStore();
+      return true;
+    }
+  }
   // One-time recovery codes (stored hashed, consumed on use).
   const hash = sha256(given.toUpperCase());
   const idx = (user.mfa.recoveryHashes || []).indexOf(hash);
@@ -3189,6 +3198,12 @@ async function handleAccountControls(req, res) {
   }
 
   if (action === "mfa-setup") {
+    // Changing MFA (setup while enabled) needs the current TOTP or a
+    // recovery code in addition to the password checked above;
+    // otherwise a stolen password/session could silently replace MFA.
+    if (user.mfa && user.mfa.enabled && !verifyMfaCode(user, body.code)) {
+      sendJson(res, 401, { error: "Enter your current MFA or recovery code to change MFA.", code: "mfa_required" }); return;
+    }
     const key = secretEncryptionKey();
     if (!key) { sendJson(res, 503, { error: "MFA is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
     const secret = generateMfaSecret();
@@ -3200,9 +3215,11 @@ async function handleAccountControls(req, res) {
   if (action === "mfa-enable") {
     if (!user.mfa || user.mfa.enabled) { sendJson(res, 400, { error: "Start MFA setup first." }); return; }
     const secret = mfaSecretOf(user);
-    if (!secret || !verifyTotp(secret, body.code)) { sendJson(res, 401, { error: "That code did not match. Try again." }); return; }
+    const step = secret ? verifyTotpStep(secret, body.code) : null;
+    if (step === null) { sendJson(res, 401, { error: "That code did not match. Try again." }); return; }
     const recoveryCodes = Array.from({ length: 8 }, () => randomToken(6).toUpperCase());
     user.mfa.enabled = true;
+    user.mfa.lastUsedStep = step;
     user.mfa.recoveryHashes = recoveryCodes.map((c) => sha256(c));
     saveStore();
     sendJson(res, 200, { ok: true, recoveryCodes, message: "MFA enabled. Save these one-time recovery codes somewhere safe." });

@@ -216,6 +216,9 @@ async function main() {
     r = await req("/api/account", { action: "mfa-enable", password: "test-password-123",
       code: totpCode(mfaSecret) });
     ok(r.status === 200, "MFA enabled for MCP tests");
+    // TOTP replay prevention: the enabling code cannot be reused, and each
+    // prepare-call consumes its code, so use one-time recovery codes here.
+    const mfaRecovery = r.json.recoveryCodes.slice();
 
     // Registry entry.
     const conn = await (await fetch(`http://127.0.0.1:${port}/api/connectors`)).json();
@@ -280,7 +283,7 @@ async function main() {
       "invalid MFA code rejected");
     r = await req("/api/mcp", { action: "tools/prepare-call", url: mockUrl, token: TOKEN,
       tool: "echo", arguments: { text: "hi" }, sessionId: "sess-123",
-      password: "test-password-123", mfaCode: totpCode(mfaSecret) });
+      password: "test-password-123", mfaCode: mfaRecovery.shift() });
     const mismatchedApproval = r.json.approvalId;
     ok(r.status === 200 && typeof mismatchedApproval === "string" &&
       seen.filter((x) => x.method === "tools/call").length === before,
@@ -292,7 +295,7 @@ async function main() {
 
     r = await req("/api/mcp", { action: "tools/prepare-call", url: mockUrl, token: TOKEN,
       tool: "echo", arguments: { text: "hi" }, sessionId: "sess-123",
-      password: "test-password-123", mfaCode: totpCode(mfaSecret) });
+      password: "test-password-123", mfaCode: mfaRecovery.shift() });
     const approvalId = r.json.approvalId;
     r = await req("/api/mcp", { action: "tools/call", url: mockUrl, token: TOKEN,
       tool: "echo", arguments: { text: "hi" }, approvalId, sessionId: "sess-123" });
@@ -327,7 +330,7 @@ async function main() {
 
     // Response size cap.
     r = await req("/api/mcp", { action: "tools/prepare-call", url: `http://127.0.0.1:${mockPort}/mcp-big`,
-      tool: "echo", arguments: {}, password: "test-password-123", mfaCode: totpCode(mfaSecret) });
+      tool: "echo", arguments: {}, password: "test-password-123", mfaCode: mfaRecovery.shift() });
     r = await req("/api/mcp", { action: "tools/call", url: `http://127.0.0.1:${mockPort}/mcp-big`,
       tool: "echo", arguments: {}, approvalId: r.json.approvalId });
     ok(r.status === 502 && /too large/.test(r.json.error), "oversized upstream response capped");

@@ -12,6 +12,12 @@
 
 ## Unreleased
 
+- Docs (#28): ROADMAP refreshed — Done now runs through 0.4.0 plus the
+  Unreleased fixes (it previously stopped at v0.2.0 and listed shipped
+  auth/OAuth work as ideas); next candidates stated honestly (embeddings,
+  Web Push, e2e tests, store scaling deferred) with feedback links to
+  issues #1-#3.
+
 - Dead code cleanup (#26): removed unused `findProvider` from `server.js`
   (zero callers; audit of server/lib/public found no other unused
   top-level functions/constants or unreachable branches). Regression

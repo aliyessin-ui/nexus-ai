@@ -47,7 +47,7 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Account action failed.");
       if (data.csrfToken) csrfToken = data.csrfToken;
-      current.value = ""; next.value = "";
+      current.value = ""; next.value = ""; const mfaCodeEl = document.getElementById("account-mfa-code"); if (mfaCodeEl) mfaCodeEl.value = "";
       if (action === "export") {
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
         const link = document.createElement("a");

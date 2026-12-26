@@ -12,6 +12,8 @@
 
 ## Unreleased
 
+- Security fix (#15): MFA hardening — changing MFA (setup while enabled) now requires the current TOTP or a recovery code in addition to the password (previously password alone silently replaced an enabled MFA), and TOTP replay is prevented by remembering the last used step per user and rejecting reuse inside the validity window (the enabling code cannot be replayed at login). `tests/mfa.test.js` extended (25 assertions).
+
 - Docs (#13): SECURITY.md now describes the email verification, password reset, and opt-in TOTP MFA that actually exist (env-gated, `PUBLIC_BASE_URL`-only links), instead of claiming none exist.
 
 - Security fix (#11): account-email verification/reset links no longer fall back to the request `Host` header (reset-link poisoning). Links use only a validated `PUBLIC_BASE_URL` https origin (http allowed for loopback only; no credentials/path/query/fragment); if email is configured but `PUBLIC_BASE_URL` is unset/invalid, no token is minted and no mail is sent, a clear config error is logged, API responses stay generic, and registration/login do not lock users out. New `tests/email-links.test.js` wired into `npm test`.

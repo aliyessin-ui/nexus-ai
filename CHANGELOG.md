@@ -12,6 +12,10 @@
 
 ## Unreleased
 
+- UI languages (#30): full interface in English, Arabic and Algerian
+  Darija with a persisted switcher and RTL layout (dictionary in
+  `public/i18n.js`, 778 strings; agent replies unchanged).
+
 - Docs (#28): ROADMAP refreshed — Done now runs through 0.4.0 plus the
   Unreleased fixes (it previously stopped at v0.2.0 and listed shipped
   auth/OAuth work as ideas); next candidates stated honestly (embeddings,

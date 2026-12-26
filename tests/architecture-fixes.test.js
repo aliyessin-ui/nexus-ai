@@ -9,7 +9,7 @@ ok(fs.readFileSync(path.join(root,"Dockerfile"),"utf8").includes("su-exec node")
 ok(fs.existsSync(path.join(root,".dockerignore")),".dockerignore present");
 ok(fs.readFileSync(path.join(root,"lib/store.js"),"utf8").includes("quarantineCorruptStore"),"store corruption quarantine in adapter");
 ok(server.includes("createJsonStore"),"store adapter seam");
-ok(server.includes("visitSkill(skill)"),"Engineering Skills transitive dependencies");
+ok(fs.readFileSync(path.join(root,"lib/prompts.js"),"utf8").includes("visitSkill(skill)"),"Engineering Skills transitive dependencies");
 ok(server.includes("scheduled task the user set up"),"schedule unified agent execution");
 ok(server.includes("Claim the slot before spending"),"schedule claim before spend");
 ok(server.includes("zlib.gzipSync")&&server.includes("if-none-match"),"static gzip + ETag");
@@ -20,6 +20,6 @@ ok(!server.includes("findProvider"),"dead findProvider removed (#26)");
 console.log(`\n${passed} assertions passed`);
 ok(server.includes("handleAccountControls")&&server.includes('"/api/account"'),"account controls endpoint");
 ok(fs.readFileSync(path.join(root,"lib/store.js"),"utf8").includes(".bak"),"store backup rotation");
-ok(server.includes("costPolicy"),"connector cost policy explicit");
-ok(server.includes("assertPublicPort"),"SSRF sensitive-port policy");
+ok(fs.readFileSync(path.join(root,"lib/providers.js"),"utf8").includes("costPolicy"),"connector cost policy explicit");
+ok(fs.readFileSync(path.join(root,"lib/ssrf.js"),"utf8").includes("assertPublicPort"),"SSRF sensitive-port policy");
 ok(!fs.readFileSync(path.join(root,"public/index.html"),"utf8").includes("data:image/webp"),"inline image extracted");

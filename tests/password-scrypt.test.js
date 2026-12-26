@@ -14,9 +14,9 @@ async function waitHealth(port){for(let i=0;i<80;i++){try{const r=await fetch(`h
 class Client{constructor(port){this.base=`http://127.0.0.1:${port}`;this.cookies={};this.csrf="";}
  async req(p,{method="GET",body}={}){const h={};if(Object.keys(this.cookies).length)h.Cookie=Object.entries(this.cookies).map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join("; ");if(this.csrf)h["X-CSRF-Token"]=this.csrf;let payload;if(body!==undefined){h["Content-Type"]="application/json";payload=JSON.stringify(body);}const res=await fetch(this.base+p,{method,headers:h,body:payload});for(const line of (res.headers.getSetCookie?res.headers.getSetCookie():[])){const[pair]=line.split(";");const i=pair.indexOf("=");const k=pair.slice(0,i),v=decodeURIComponent(pair.slice(i+1));if(v)this.cookies[k]=v;else delete this.cookies[k];}const text=await res.text();let json=null;try{json=JSON.parse(text);}catch{}if(json&&json.csrfToken)this.csrf=json.csrfToken;return{status:res.status,json,text};}}
 async function main(){
- const serverSrc=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
- ok(!serverSrc.includes("scryptSync"),"no scryptSync left (hashing never blocks the event loop)");
- ok(serverSrc.includes("SCRYPT_N=131072"),"new hashes use OWASP scrypt N=131072");
+ const serverSrc=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");const passwordsSrc=fs.readFileSync(path.join(__dirname,"..","lib","passwords.js"),"utf8");
+ ok(!serverSrc.includes("scryptSync")&&!passwordsSrc.includes("scryptSync"),"no scryptSync left (hashing never blocks the event loop)");
+ ok(passwordsSrc.includes("SCRYPT_N=131072"),"new hashes use OWASP scrypt N=131072");
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"sahbi-scrypt-"));const port=3477;
  const dataFile=path.join(tmp,"data.json");
  const salt16=crypto.randomBytes(16).toString("base64");

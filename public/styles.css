@@ -1089,3 +1089,17 @@ html[data-theme="light"] .bottom-nav{background:#FFFFFF}
 .mcp-server,.mcp-tool{border:var(--ds-border-width) solid var(--ds-color-border);border-radius:var(--ds-radius-md);padding:8px 10px;background:var(--ds-color-surface);display:grid;gap:8px;margin-top:8px;overflow-wrap:anywhere}
 .mcp-tool textarea{width:100%;box-sizing:border-box}
 .rag-tool textarea,.rag-tool input[type="text"]{width:100%;box-sizing:border-box}
+
+/* UI languages (EN / Arabic / Darija) + RTL */
+.lang-switch{display:flex;gap:4px;padding:5px;margin:0 0 14px;border:1px solid var(--border);border-radius:999px;background:var(--panel)}
+.lang-btn{flex:1;border:0;background:transparent;color:var(--muted);font-weight:700;font-size:.85rem;padding:8px 6px;border-radius:999px;cursor:pointer;min-height:40px}
+.lang-btn[aria-pressed="true"]{background:var(--exact-selected,var(--accent));color:var(--exact-selected-text,#fff)}
+[dir="rtl"] body{text-align:right}
+[dir="rtl"] .composer-kbd{margin-left:0;margin-inline-start:auto}
+[dir="rtl"] .cta-arrow{display:inline-block;transform:scaleX(-1)}
+[dir="rtl"] .primary-link:hover .cta-arrow{transform:scaleX(-1) translateX(4px)}
+[dir="rtl"] .side-drawer{border-radius:0 26px 26px 0}
+[dir="rtl"] .fennec-wrap{right:auto;left:-6px}
+[dir="rtl"] .play-btn svg{margin-left:0;margin-right:3px;transform:scaleX(-1)}
+[dir="rtl"] input,[dir="rtl"] textarea,[dir="rtl"] select{unicode-bidi:plaintext}
+[dir="rtl"] .code-output,[dir="rtl"] pre,[dir="rtl"] code{direction:ltr;text-align:left;unicode-bidi:isolate}

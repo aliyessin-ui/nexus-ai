@@ -77,6 +77,16 @@ Answer in English, Arabic, or Darija — all welcome:
 - Task history in the browser, search/filter, copy/delete
 - Zero dependencies: Node.js 22+ built-ins only
 
+## UI languages
+
+The interface is available in **English**, **Arabic (العربية)** and
+**Algerian Darija (الدارجة)** — use the language switcher above the hero.
+The choice is saved in your browser; Arabic and Darija switch the layout
+to RTL. This is the UI only: agent replies still answer in the language
+you write in (77 languages), and Voice Studio keeps its language list.
+Interpolated status messages and server errors without a known mapping
+may stay in English.
+
 ## Quick start
 
 ```bash

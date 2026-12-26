@@ -17,6 +17,17 @@
   }
 
   let registration = null;
+  // Update flow: never reload while the user may be typing. The new
+  // worker waits; we show an "Update ready" banner and only activate +
+  // reload after the user confirms. Dismissing defers to next visit.
+  // (Cache version lives only in sw.js SHELL_VERSION.)
+  let updateConfirmed = false;
+  function userIsTyping() {
+    const el = document.activeElement;
+    if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.isContentEditable)) return true;
+    const prompt = document.getElementById("prompt");
+    return Boolean(prompt && prompt.value && prompt.value.trim());
+  }
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).then((reg) => {
       registration = reg;
@@ -25,21 +36,28 @@
         if (!worker) return;
         worker.addEventListener("statechange", () => {
           if (worker.state === "installed" && navigator.serviceWorker.controller) {
-            worker.postMessage({ type: "SKIP_WAITING" });
+            banner(userIsTyping() ? "Update ready — reload when you finish typing" : "Update ready", "Reload", () => {
+              updateConfirmed = true;
+              worker.postMessage({ type: "SKIP_WAITING" });
+            }, true);
           }
         });
       });
     }).catch(() => {});
     let reloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloaded) return; reloaded = true; location.reload();
+      if (reloaded || !updateConfirmed) return; // first install / unconfirmed: no reload
+      reloaded = true; location.reload();
     });
   }
 
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const dismissed = () => { try { return localStorage.getItem("nexus-install-dismissed") === "1"; } catch { return false; } };
-  function banner(text, actionLabel, onAction) {
-    if (standalone || dismissed() || document.getElementById("pwa-install-banner")) return;
+  function banner(text, actionLabel, onAction, force) {
+    // Update banners (force) ignore install-banner dismissal/standalone:
+    // an installed app still needs its update prompt.
+    if (!force && (standalone || dismissed())) return;
+    if (document.getElementById("pwa-install-banner")) return;
     const bar = document.createElement("div");
     bar.id = "pwa-install-banner";
     bar.className = "pwa-banner";
@@ -55,7 +73,7 @@
     close.type = "button"; close.className = "pwa-banner-close"; close.textContent = "✕";
     close.setAttribute("aria-label", "Dismiss install hint");
     close.addEventListener("click", () => {
-      try { localStorage.setItem("nexus-install-dismissed", "1"); } catch {}
+      if (!force) { try { localStorage.setItem("nexus-install-dismissed", "1"); } catch {} }
       bar.remove();
     });
     bar.appendChild(close);

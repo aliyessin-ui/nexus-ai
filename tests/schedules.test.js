@@ -64,7 +64,7 @@ async function main() {
   next = computeNextRun({ frequency: "daily", weekday: 1, time: "09:00", timezone: "America/New_York" }, new Date("2026-03-07T15:00:00Z"));
   ok(next.toISOString() === "2026-03-08T13:00:00.000Z", "DST spring-forward handled (EDT)");
 
-  const chats = [];
+  const chats = []; let mockActive = 0, mockMaxActive = 0;
   const mock = http.createServer((req, res) => {
     let b = ""; req.on("data", c => (b += c));
     req.on("end", () => {
@@ -72,7 +72,9 @@ async function main() {
       const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
       if (req.url.endsWith("/chat/completions")) {
         chats.push({ auth: req.headers.authorization || "", json });
-        return send(200, { model: "mock-model", choices: [{ message: { content: "scheduled mock result" } }] });
+        mockActive++; mockMaxActive = Math.max(mockMaxActive, mockActive);
+        const slow = JSON.stringify(json).includes("SLOW");
+        return setTimeout(() => { mockActive--; send(200, { model: "mock-model", choices: [{ message: { content: "scheduled mock result" } }] }); }, slow ? 500 : 0);
       }
       send(404, {});
     });
@@ -152,6 +154,79 @@ async function main() {
     r = await a.sched({ action: "delete", id: schedId });
     ok(!r.json.schedules.some(s => s.id === schedId), "delete schedule");
     ok(!log.includes("fake-provider-key-123"), "secrets never logged");
+
+    // Concurrent run-now on the same schedule: one runs, one gets busy,
+    // provider is charged once.
+    r = await a.sched({ action: "create", name: "Slow one", prompt: "SLOW prompt", frequency: "daily", time: "09:00", timezone: "UTC" });
+    const slowId = r.json.schedule.id;
+    const chatsBeforeSlow = chats.length;
+    const [r1, r2] = await Promise.all([a.sched({ action: "run-now", id: slowId }), a.sched({ action: "run-now", id: slowId })]);
+    const statuses = [r1.status, r2.status].sort();
+    ok(statuses[0] === 200 && statuses[1] === 409, "concurrent run-now: one 200, one 409 busy");
+    ok([r1, r2].some(x => x.json.code === "schedule_busy"), "busy response has schedule_busy code");
+    ok(chats.length === chatsBeforeSlow + 1, "concurrent run-now charged provider once");
+
+    // Downtime restart: seed due/invalid/missed schedules in the store,
+    // restart, checker (initial + 1s interval) must handle all visibly.
+    child.kill();
+    await new Promise(r => child.once("exit", r));
+    const dataFile = path.join(tmp, "data.json");
+    const stored = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    const userA = stored.users.find(u => u.email === "sched-a@example.com");
+    const template = userA.schedules[0];
+    const mk = (name, prompt, nextRun) => ({ ...template, id: "seed-" + name, name, prompt, workflowId: null, enabled: true, nextRun, lastStatus: null, lastError: null });
+    userA.schedules = [
+      mk("due1", "SLOW due1", new Date(Date.now() - 60000).toISOString()),
+      mk("due2", "SLOW due2", new Date(Date.now() - 60000).toISOString()),
+      mk("due3", "SLOW due3", new Date(Date.now() - 60000).toISOString()),
+      mk("due4", "SLOW due4", new Date(Date.now() - 60000).toISOString()),
+      mk("broken", "never runs", "not-a-date"),
+      mk("missedone", "catch up please", new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString()),
+    ];
+    userA.scheduleInbox = [];
+    fs.writeFileSync(dataFile, JSON.stringify(stored));
+    mockActive = 0; mockMaxActive = 0;
+    const chatsBeforeDue = chats.length;
+    const child2 = spawn(process.execPath, ["server.js"], {
+      cwd: root,
+      env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: dataFile,
+        SESSION_SECRET: "test-session-secret-that-is-at-least-32-chars",
+        PUBLIC_BASE_URL: "https://nexus.example.test",
+        POE_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
+        OPENAI_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
+        SCHEDULE_CHECK_MS: "1000" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let log2 = ""; child2.stdout.on("data", d => (log2 += d)); child2.stderr.on("data", d => (log2 += d));
+    try {
+      await waitHealth(port);
+      let payload = null;
+      for (let i = 0; i < 80; i++) {
+        const rr = await a.sched({ action: "list" });
+        payload = rr.json;
+        const broken = payload.schedules.find(x => x.id === "seed-broken");
+        const missed = payload.inbox.find(x => x.scheduleId === "seed-missedone" && x.status === "missed");
+        const done = payload.schedules.filter(x => x.id.startsWith("seed-due") && x.lastStatus === "completed").length;
+        const missedDone = payload.schedules.find(x => x.id === "seed-missedone" && x.lastStatus === "completed");
+        if (broken && broken.enabled === false && missed && done === 4 && missedDone) break;
+        await new Promise(r => setTimeout(r, 250));
+      }
+      const broken = payload.schedules.find(x => x.id === "seed-broken");
+      ok(broken.enabled === false && broken.lastStatus === "invalid-next-run" && /Invalid nextRun/.test(broken.lastError || ""), "invalid nextRun: disabled visibly with lastError");
+      ok(payload.inbox.some(x => x.scheduleId === "seed-broken" && x.status === "invalid-next-run"), "invalid nextRun recorded in inbox");
+      ok(log2.includes("invalid nextRun"), "invalid nextRun logged");
+      const missedEntry = payload.inbox.find(x => x.scheduleId === "seed-missedone" && x.status === "missed");
+      ok(Boolean(missedEntry) && /Missed 3 scheduled runs/.test(missedEntry.result), "missed runs during downtime recorded in inbox with count");
+      const missedSched = payload.schedules.find(x => x.id === "seed-missedone");
+      ok(Boolean(missedSched.lastMissedAt) && missedSched.lastStatus === "completed", "missed schedule caught up once, lastMissedAt set: " + JSON.stringify(missedSched) + " inbox=" + JSON.stringify(payload.inbox.filter(x=>x.scheduleId==="seed-missedone")));
+      ok(payload.schedules.filter(x => x.id.startsWith("seed-due") && x.lastStatus === "completed").length === 4, "all due schedules completed after restart");
+      ok(mockMaxActive >= 2 && mockMaxActive <= 3, `due runs parallel with cap 3 (max concurrent ${mockMaxActive})`);
+      ok(chats.length === chatsBeforeDue + 5, "due+missed catch-up charged once each, broken never charged");
+      // Resume fixes the broken schedule visibly.
+      r = await a.sched({ action: "toggle", id: "seed-broken", enabled: true });
+      ok(r.json.schedule.enabled === true && !r.json.schedule.lastError && Date.parse(r.json.schedule.nextRun) > Date.now(), "resume recomputes nextRun and clears lastError");
+    } finally { child2.kill(); }
+
   } finally {
     child.kill(); mock.close();
   }

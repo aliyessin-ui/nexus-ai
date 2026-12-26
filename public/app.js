@@ -2165,7 +2165,8 @@ function renderSchedules() {
   schedulesData.forEach(s => {
     const item = el("li", "workflow-item");
     item.appendChild(el("strong", "", (s.enabled ? "⏰ " : "⏸ ") + s.name));
-    item.appendChild(el("p", "", `${s.frequency} ${s.time} ${s.timezone} · next: ${scheduleWhen(s.nextRun)}${s.lastStatus ? " · last: " + s.lastStatus : ""}`));
+    item.appendChild(el("p", "", `${s.frequency} ${s.time} ${s.timezone} · next: ${scheduleWhen(s.nextRun)}${s.lastStatus ? " · last: " + s.lastStatus : ""}${s.running ? " · running…" : ""}`));
+    if (s.lastError) item.appendChild(el("p", "", "⚠ " + s.lastError));
     item.appendChild(el("p", "", s.workflowId ? "Workflow run" : s.prompt));
     const actions = el("div", "workflow-item-actions");
     const run = el("button", "solid-btn", "Run now ▶"); run.type = "button";

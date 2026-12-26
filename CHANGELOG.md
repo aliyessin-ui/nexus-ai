@@ -12,6 +12,8 @@
 
 ## Unreleased
 
+- Scheduler hardening (#17): per-schedule run lock (concurrent run-now/checker overlap cannot double-spend; second run-now gets 409 `schedule_busy`), due runs run in parallel with a cap of 3, invalid `nextRun` disables the schedule visibly (`lastStatus`/`lastError`, inbox entry, log; resume/edit recomputes and clears), and runs missed during downtime (>5 min late) are recorded in the inbox with a missed count + `lastMissedAt` before one catch-up run; the checker also runs once at boot. `normalizeSchedules` now preserves object identity so parallel updates cannot be lost and double-run. Mock-provider tests in `tests/schedules.test.js` (52 assertions).
+
 - Security fix (#15): MFA hardening — changing MFA (setup while enabled) now requires the current TOTP or a recovery code in addition to the password (previously password alone silently replaced an enabled MFA), and TOTP replay is prevented by remembering the last used step per user and rejecting reuse inside the validity window (the enabling code cannot be replayed at login). `tests/mfa.test.js` extended (25 assertions).
 
 - Docs (#13): SECURITY.md now describes the email verification, password reset, and opt-in TOTP MFA that actually exist (env-gated, `PUBLIC_BASE_URL`-only links), instead of claiming none exist.

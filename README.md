@@ -172,7 +172,20 @@ never post API keys, tokens, or personal data.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT — see `LICENSE`. The MIT licence covers the code only, not the
+Sahbi AI name, fennec logo or branding — see `NOTICE.md` (forks should
+rename and must not imply endorsement).
+
+## Legal pages (operators)
+
+`/legal/terms.html`, `/legal/privacy.html` and `/legal/support.html`
+are drafts (sources in `legal/`). Set `OPERATOR_NAME` and
+`SUPPORT_CONTACT` in the environment and they are substituted
+(HTML-escaped) into the pages at serve time; unset, safe defaults are
+shown instead of raw placeholders. `SUPPORT_EMAIL` still works as a
+fallback for `SUPPORT_CONTACT`. Publish your real legal identity and
+a private support contact before selling subscriptions, and have the
+drafts reviewed for your jurisdiction.
 
 
 ## JellyKit, Metricool and OpenClaw connectors

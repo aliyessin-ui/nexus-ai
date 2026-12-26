@@ -110,14 +110,54 @@ function randomToken(bytes=32){return crypto.randomBytes(bytes).toString("base64
 function timingSafeEqualText(a,b){const x=crypto.createHash("sha256").update(String(a)).digest();const y=crypto.createHash("sha256").update(String(b)).digest();return crypto.timingSafeEqual(x,y);}
 function isHttps(req){if(req&&req.socket&&req.socket.encrypted)return true;if(env("TRUST_PROXY")==="true"&&String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim()==="https")return true;return false;}
 function cookieSecure(req){return env("COOKIE_SECURE")==="true"||env("NODE_ENV")==="production"||isHttps(req);}
-function hashPassword(password){
-  const salt=crypto.randomBytes(16); const hash=crypto.scryptSync(password,salt,64,{N:16384,r:8,p:1});
-  return `scrypt$16384$8$1$${salt.toString("base64")}$${hash.toString("base64")}`;
+// Password hashing: scrypt at OWASP-recommended parameters (N=131072, r=8,
+// p=1). Async crypto.scrypt so hashing never blocks the event loop; maxmem
+// is sized for the ~128 MiB working set (Node's 32 MiB default would throw).
+const SCRYPT_N=131072,SCRYPT_R=8,SCRYPT_P=1,SCRYPT_KEYLEN=64,SCRYPT_SALT_BYTES=16;
+const SCRYPT_MAXMEM=256*1024*1024;
+function scryptAsync(password,salt,keylen,options){return new Promise((resolve,reject)=>{crypto.scrypt(password,salt,keylen,options,(err,derived)=>err?reject(err):resolve(derived));});}
+async function hashPassword(password){
+  const salt=crypto.randomBytes(SCRYPT_SALT_BYTES);
+  const hash=await scryptAsync(password,salt,SCRYPT_KEYLEN,{N:SCRYPT_N,r:SCRYPT_R,p:SCRYPT_P,maxmem:SCRYPT_MAXMEM});
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt.toString("base64")}$${hash.toString("base64")}`;
 }
-function verifyPassword(password,stored){
-  try{const parts=String(stored).split("$"); if(parts.length!==6||parts[0]!=="scrypt")return false;
-  const expected=Buffer.from(parts[5],"base64"); const actual=crypto.scryptSync(password,Buffer.from(parts[4],"base64"),expected.length,{N:Number(parts[1]),r:Number(parts[2]),p:Number(parts[3])});
-  return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected);}catch{return false;}
+// Bounds-check stored parameters before verifying: a corrupt or hostile
+// stored hash must not force huge CPU/memory work. Older hashes (lower N)
+// stay within bounds and remain verifiable.
+function parsePasswordHash(stored){
+  try{const parts=String(stored).split("$");if(parts.length!==6||parts[0]!=="scrypt")return null;
+  const N=Number(parts[1]),r=Number(parts[2]),p=Number(parts[3]);
+  if(!Number.isInteger(N)||!Number.isInteger(r)||!Number.isInteger(p))return null;
+  if(N<1024||N>262144||(N&(N-1))!==0||r<1||r>16||p<1||p>4)return null;
+  if(128*N*r*p>SCRYPT_MAXMEM)return null;
+  const salt=Buffer.from(parts[4],"base64"),expected=Buffer.from(parts[5],"base64");
+  if(salt.length<8||salt.length>64||expected.length<16||expected.length>128)return null;
+  return {N,r,p,salt,expected};}catch{return null;}
+}
+async function verifyPassword(password,stored){
+  const parsed=parsePasswordHash(stored);if(!parsed)return false;
+  try{const actual=await scryptAsync(password,parsed.salt,parsed.expected.length,{N:parsed.N,r:parsed.r,p:parsed.p,maxmem:SCRYPT_MAXMEM});
+  return actual.length===parsed.expected.length&&crypto.timingSafeEqual(actual,parsed.expected);}catch{return false;}
+}
+function passwordHashNeedsUpgrade(stored){
+  const parsed=parsePasswordHash(stored);
+  return Boolean(parsed&&(parsed.N<SCRYPT_N||parsed.r<SCRYPT_R||parsed.p<SCRYPT_P||parsed.expected.length<SCRYPT_KEYLEN));
+}
+// Verified against when the email is unknown, so login timing does not
+// reveal whether an account exists. Generated lazily (async) at current
+// parameters and cached as a promise so concurrent logins share one hash.
+let dummyPasswordHashPromise=null;
+function dummyPasswordHash(){
+  if(!dummyPasswordHashPromise)dummyPasswordHashPromise=hashPassword(randomToken(24));
+  return dummyPasswordHashPromise;
+}
+// Transparent upgrade: after a fully successful login, rehash a
+// below-current stored hash at current parameters and persist it. A
+// failure here must never block the login itself.
+async function upgradePasswordHashIfNeeded(user,password){
+  if(!passwordHashNeedsUpgrade(user.passwordHash))return;
+  try{user.passwordHash=await hashPassword(password);saveStore();}
+  catch(err){console.error("Password hash upgrade failed:",err.code||err.name);}
 }
 function parseCookies(req){const out={};String(req.headers.cookie||"").split(";").forEach(part=>{const i=part.indexOf("=");if(i>0){try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim());}catch{}}});const legacy="nex"+"us";for(const s of ["_session","_csrf","_demo","_google_state"]){if(out[legacy+s]&&!out["sahbi"+s])out["sahbi"+s]=out[legacy+s];}return out;}
 function setCookie(req,res,name,value,httpOnly=true){const line=`${name}=${encodeURIComponent(value)}; Path=/; SameSite=Strict${httpOnly?"; HttpOnly":""}${cookieSecure(req)?"; Secure":""}; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
@@ -188,7 +228,6 @@ function requireFeature(req,res,feature){
   return actorFor(req,res);
 }
 const COMMON_PASSWORDS=new Set(["password123","password1234","1234567890","12345678901","qwerty12345","qwertyuiop","letmein1234","iloveyou123","admin12345","welcome123","changeme123","sahbiai123","football123","monkey12345","dragon12345","sunshine123","princess123","superman123"]);
-let dummyPasswordHash=null;
 function passwordProblem(email,password){
   if(typeof password!=="string"||password.length<10||password.length>200)return true;
   const lower=password.toLowerCase();const local=email.split("@")[0];
@@ -329,7 +368,7 @@ async function handlePasswordReset(req, res) {
   const store = loadStore();
   const user = store.users.find((u) => u.passwordReset && u.passwordReset.tokenHash === sha256(token) && u.passwordReset.expiresAt > Date.now());
   if (!user) { sendJson(res, 400, { error: "Reset link is invalid or expired. Request a new one." }); return; }
-  user.passwordHash = hashPassword(password);
+  user.passwordHash = await hashPassword(password);
   user.emailVerified = true;
   delete user.passwordReset;
   store.sessions = store.sessions.filter((x) => x.userId !== user.id);
@@ -345,7 +384,7 @@ async function handleRegister(req,res){
   if(passwordProblem(email,password)){sendJson(res,400,{error:"Password must be at least 10 characters and not a common password or your email address."});return;}
   if(!(await requireCaptcha(req,res,body)))return;
   // Hash before the existence check so timing does not reveal registered emails.
-  const passwordHash=hashPassword(password);
+  const passwordHash=await hashPassword(password);
   const store=loadStore();
   if(store.users.some(u=>u.email===email)){sendJson(res,400,{error:"Could not create an account with those details. If you already have an account, log in instead."});return;}
   const user={id:crypto.randomUUID(),email,passwordHash,createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0},memory:{enabled:true,notes:[]},workflows:[],schedules:[],scheduleInbox:[]};
@@ -369,12 +408,12 @@ async function handleLogin(req,res){
   const user=loadStore().users.find(u=>u.email===email);
   // Always run scrypt (against a dummy hash for unknown emails) and return one
   // generic error, so neither timing nor wording reveals whether an email exists.
-  if(!dummyPasswordHash)dummyPasswordHash=hashPassword(randomToken(24));
-  const passwordOk=password.length<=200&&verifyPassword(password,user?user.passwordHash:dummyPasswordHash);
+  const passwordOk=(await verifyPassword(password,user?user.passwordHash:await dummyPasswordHash()))&&password.length<=200;
   if(!user||!passwordOk){noteLoginFailure(req,email);sendJson(res,401,{error:"Invalid email or password."});return;}
   loginFailures.delete(loginFailureKey(req,email));
   if(accountEmailConfigured()&&user.emailVerified===false){sendJson(res,403,{error:"Verify your email first. Check your inbox or resend the link.",code:"email_unverified"});return;}
   if(user.mfa&&user.mfa.enabled&&!verifyMfaCode(user,body.mfaCode)){sendJson(res,401,{error:"Enter the 6-digit code from your authenticator app.",code:"mfa_required"});return;}
+  await upgradePasswordHashIfNeeded(user,password);
   try{ revokeCurrentSession(req);createSession(req,res,user); }catch(err){ console.error("Login failed:",err.code||err.name); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
   const csrf=rotateCsrf(req,res);const actor=actorFor(req,res);
   sendJson(res,200,{user:publicUser(user),csrfToken:csrf,quota:actor.quota});
@@ -3281,7 +3320,7 @@ async function handleAccountControls(req, res) {
     return;
   }
   const password = typeof body.password === "string" ? body.password : "";
-  if (!password || password.length > 200 || !verifyPassword(password, user.passwordHash)) {
+  if (!password || password.length > 200 || !(await verifyPassword(password, user.passwordHash))) {
     sendJson(res, 401, { error: "Current password is incorrect." }); return;
   }
 
@@ -3323,7 +3362,7 @@ async function handleAccountControls(req, res) {
   if (action === "change-password") {
     const next = typeof body.newPassword === "string" ? body.newPassword : "";
     if (next.length < 10 || next.length > 200) { sendJson(res, 400, { error: "New password must be at least 10 characters." }); return; }
-    user.passwordHash = hashPassword(next);
+    user.passwordHash = await hashPassword(next);
     const current = parseCookies(req).sahbi_session;
     const currentHash = current ? sha256(current) : "";
     store.sessions = store.sessions.filter((x) => x.userId !== user.id || x.tokenHash === currentHash);
@@ -3852,7 +3891,7 @@ async function handleMcp(req, res) {
           sendJson(res, 403, { error: "Enable MFA before calling MCP tools." }); return;
         }
         const password = typeof body.password === "string" ? body.password : "";
-        if (!password || password.length > 200 || !verifyPassword(password, actor.user.passwordHash)) {
+        if (!password || password.length > 200 || !(await verifyPassword(password, actor.user.passwordHash))) {
           sendJson(res, 401, { error: "Password or MFA code is incorrect." }); return;
         }
         if (!verifyMfaCode(actor.user, body.mfaCode)) {

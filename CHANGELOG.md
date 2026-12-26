@@ -12,6 +12,16 @@
 
 ## Unreleased
 
+- Password hashing hardening (#34): scrypt raised to OWASP parameters
+  (N=131072, r=8, p=1, 64-byte key; was N=16384) with `maxmem` sized for the
+  ~128 MiB working set, and all hashing/verification is now async
+  `crypto.scrypt` (register, login incl. dummy-hash timing, reset,
+  change-password/account controls) so it never blocks the event loop.
+  Stored parameters are bounds-checked before verifying (N/r/p/key/salt and
+  total-memory caps), old hashes remain verifiable and are transparently
+  rehashed to current parameters on successful login. New
+  `tests/password-scrypt.test.js` (16 assertions) wired into `npm test`.
+
 - Rebrand to **Sahbi AI** — "Your smart sahbi, right in your phone" /
   "صاحبك الذكي يساعدك، في تلفونك". Every name, storage key, cookie and
   identifier renamed, with one-time migration so existing accounts,

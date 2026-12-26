@@ -12,6 +12,8 @@
 
 ## Unreleased
 
+- Bug fix (#8): OCR now spends the user's BYOK key, not the operator's — the client sends `byok: { apiKey }` (plus OpenClaw `baseUrl`) like chat instead of a flat `apiKey` the server ignored, and `handleOcr` calls `resolveRunProvider(body, actor)` in the defined order with chat-style error mapping, so anonymous demo OCR without BYOK hits the demo gate. New `tests/ocr.test.js` wired into `npm test`.
+
 - RAG — chat with your documents: Tools drawer "My documents" panel adds
   TXT/MD/CSV/JSON/DOCX/XLSX/PDF files (existing on-device `files.js`
   extraction, 10 MB / 200k-char caps) or pasted text, chunks them

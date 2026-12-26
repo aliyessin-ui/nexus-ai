@@ -1423,8 +1423,16 @@ async function handleOcr(req, res) {
     sendJson(res, 400, { error: "Send a PNG/JPEG/WebP image (downscaled, max about 1.3 MB)." }); return;
   }
   const actor = actorFor(req, res);
-  const resolved = await resolveRunProvider(actor, body);
-  if (!resolved.provider) { sendJson(res, resolved.status, resolved.payload); return; }
+  let resolved;
+  try {
+    resolved = await resolveRunProvider(body, actor);
+  } catch (err) {
+    const payload = { error: err.message || "AI request failed." };
+    if (err.code) { payload.code = err.code; payload.quota = actor.quota; }
+    if (err.samplePreview) payload.samplePreview = err.samplePreview;
+    sendJson(res, err.status || 502, payload);
+    return;
+  }
   if (!reserveTask(actor)) { sendJson(res, 429, { error: "Daily or monthly task limit reached.", code: "quota_exceeded", quota: actor.quota }); return; }
   try {
     const { content, model } = await callAiProvider(resolved.provider, resolved.model,

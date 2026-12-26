@@ -272,7 +272,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusFiles
       var res = await apiFetch("/api/ocr", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: $("provider") ? $("provider").value : "", apiKey: $("byok-key") ? $("byok-key").value : "", model: $("model") ? $("model").value : "", imageDataUrl: dataUrl }),
+        body: JSON.stringify({ provider: $("provider") ? $("provider").value : "", byok: ($("byok-key") && $("byok-key").value.trim()) ? { apiKey: $("byok-key").value.trim(), baseUrl: ($("provider") && $("provider").value === "openclaw" && $("openclaw-base-url")) ? $("openclaw-base-url").value.trim() : undefined } : undefined, model: $("model") ? $("model").value : "", imageDataUrl: dataUrl }),
       });
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) throw new Error(data.error || ("OCR failed (HTTP " + res.status + ")"));

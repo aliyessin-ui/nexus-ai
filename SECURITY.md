@@ -43,6 +43,27 @@ Please do not include real API keys or personal data in a report.
   registration returns a generic error, so responses do not reveal
   whether an email is registered. Passwords must be 10–200 characters
   and not a common password or the email address itself.
+- **Email verification & password reset (env-gated):** when
+  `RESEND_API_KEY` + `EMAIL_FROM` + a valid `PUBLIC_BASE_URL` https
+  origin are set, registration sends a verification link (24 h) and
+  password reset sends a reset link (1 h); tokens are random, hashed at
+  rest, single-use, and links are built only from `PUBLIC_BASE_URL`,
+  never from the request `Host` header (unset/invalid `PUBLIC_BASE_URL`
+  fails closed: no token minted, no mail sent). Reset revokes existing
+  sessions. Without that configuration, accounts are created unverified
+  and there is no in-app recovery. With Resend's default sender, mail
+  only reaches the Resend account owner until a custom domain is
+  verified (see README).
+- **MFA (TOTP):** users can enable authenticator-app MFA with one-time
+  recovery codes (hashed at rest). The TOTP secret is stored
+  AES-256-GCM-encrypted with a key derived from `SESSION_SECRET`
+  (≥32 characters required); login then requires a 6-digit code or a
+  recovery code. MFA is opt-in per account, not enforced.
+- **CAPTCHA (env-gated):** Cloudflare Turnstile can be required for
+  registration, password-reset requests and verification resends, and
+  for login after repeated failures, once the operator sets
+  `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`; verification fails
+  closed. It is off until configured.
 - **Rate limits (anti-abuse):** auth 10/15 min per IP (login also
   5/15 min per IP+email), chat and GitHub 30/min, RSS 20/min,
   workflows 120/min per account, workflow runs 10/min per account+IP
@@ -130,15 +151,18 @@ webhook sends and image generation require an explicit
 ## Residual risks / operator responsibilities
 
 - **Public deployment + operator keys:** accounts are open registration
-  with no email verification, and anonymous demo use exists. If you set
+  (email verification only when Resend + `PUBLIC_BASE_URL` are
+  configured, see above), and anonymous demo use exists. If you set
   operator AI/search/image keys and expose the app publicly, anyone who
   registers (or, with `DEMO_OPERATOR_FUNDED=true`, anyone at all) can
   spend those credits within the rate limits, and can trigger the
   unless you accept anonymous spend, monitor provider usage, and put
   your own authentication/WAF in front for anything serious.
-- **No email verification or password reset.** Anyone can register with
-  an email they do not own, and a forgotten password cannot be
-  recovered in-app (the operator would have to edit the store).
+- **Email verification/reset depend on operator configuration.**
+  Without Resend + a valid `PUBLIC_BASE_URL` (and, for non-owner
+  recipients, a verified Resend sender domain), anyone can register
+  with an email they do not own and a forgotten password cannot be
+  recovered in-app. MFA is likewise opt-in per account.
 - **In-memory rate limits** reset on restart and are per-instance; they
   do not stop distributed abuse. `TRUST_PROXY=true` must only be set
   behind a proxy you control that overwrites `X-Forwarded-For` /

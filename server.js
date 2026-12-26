@@ -40,6 +40,7 @@ const { createJsonStore } = require("./lib/store");
 const SahbiRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
 const { createSqliteStore } = require("./lib/sqlite-store");
 const { resolveStoreCrypto, isEncryptedStorePayload, encryptStorePayload } = require("./lib/store-crypto");
+const { isProductionEnv, resolveDemoSecret } = require("./lib/session-secret");
 const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUrl, generateRecoveryCode, hashRecoveryCode, recoveryHashesOutdated, verifyRecoveryCodeHash } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
@@ -89,18 +90,36 @@ const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "sahbi-hosted.json");
 try{const legacyBase="nex"+"us-hosted";for(const ext of [".json",".db",".json.bak"]){const from=path.join(path.dirname(DATA_FILE),legacyBase+ext);const to=DATA_FILE.replace(/\.json$/,ext);if(!fs.existsSync(to)&&fs.existsSync(from))fs.copyFileSync(from,to);}}catch{}
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TOKENS = 2000;
+// Production = NODE_ENV=production OR an https PUBLIC_BASE_URL, so a
+// public https deployment that forgot NODE_ENV still refuses to run
+// without a >=32-char SESSION_SECRET (no plaintext store, no known
+// fallback demo secret). See lib/session-secret.js.
+const IS_PRODUCTION = isProductionEnv({ nodeEnv: env("NODE_ENV"), publicBaseUrl: env("PUBLIC_BASE_URL") });
 let storeCrypto;
 try {
   storeCrypto = resolveStoreCrypto({
     secret: env("SESSION_SECRET"),
     oldSecret: env("SESSION_SECRET_OLD"),
-    production: env("NODE_ENV") === "production",
+    production: IS_PRODUCTION,
   });
 } catch (err) {
   console.error(`Store: ${err.message}`);
   process.exit(1);
 }
 if (storeCrypto.warning) console.error(storeCrypto.warning);
+// Demo cookie HMAC + quota fingerprint secret. No hard-coded fallback:
+// production without a valid SESSION_SECRET already refused above and
+// resolveDemoSecret throws again as defence in depth; development
+// without one gets an ephemeral per-process random secret + warning.
+let demoSecretValue;
+try {
+  const resolvedDemo = resolveDemoSecret({ secret: env("SESSION_SECRET"), production: IS_PRODUCTION });
+  demoSecretValue = resolvedDemo.secret;
+  if (resolvedDemo.warning) console.error(resolvedDemo.warning);
+} catch (err) {
+  console.error(`Demo secret: ${err.message}`);
+  process.exit(1);
+}
 const storeAdapter = env("STORE_ADAPTER") === "sqlite"
   ? createSqliteStore({ dataFile: DATA_FILE.replace(/\.json$/, ".db"), jsonFile: DATA_FILE, keyring: storeCrypto.keyring })
   : createJsonStore({ dataFile: DATA_FILE, fallbackFile: FALLBACK_DATA_FILE, keyring: storeCrypto.keyring });
@@ -162,7 +181,7 @@ function sha256(value){return crypto.createHash("sha256").update(String(value)).
 function randomToken(bytes=32){return crypto.randomBytes(bytes).toString("base64url");}
 function timingSafeEqualText(a,b){const x=crypto.createHash("sha256").update(String(a)).digest();const y=crypto.createHash("sha256").update(String(b)).digest();return crypto.timingSafeEqual(x,y);}
 function isHttps(req){if(req&&req.socket&&req.socket.encrypted)return true;if(env("TRUST_PROXY")==="true"&&String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim()==="https")return true;return false;}
-function cookieSecure(req){return env("COOKIE_SECURE")==="true"||env("NODE_ENV")==="production"||isHttps(req);}
+function cookieSecure(req){return env("COOKIE_SECURE")==="true"||IS_PRODUCTION||isHttps(req);}
 // Password hashing: scrypt at OWASP-recommended parameters (N=131072, r=8,
 // p=1). Async crypto.scrypt so hashing never blocks the event loop; maxmem
 // is sized for the ~128 MiB working set (Node's 32 MiB default would throw).
@@ -256,10 +275,18 @@ function dayKey(date=new Date()){return date.toISOString().slice(0,10);}
 function monthKey(date=new Date()){return date.toISOString().slice(0,7);}
 function usageFor(user){user.usage=user.usage||{};const d=dayKey(),m=monthKey();if(user.usage.day!==d){user.usage.day=d;user.usage.dayCount=0;}if(user.usage.month!==m){user.usage.month=m;user.usage.monthCount=0;}return user.usage;}
 function usageSnapshot(usedToday,usedThisMonth){return{unlimited:true,usedToday,usedThisMonth};}
+// Demo cookie is HMAC-signed (id.signature) under the resolved demo
+// secret, like the hosted edition: a forged cookie -- including one
+// signed with the old hard-coded public string -- is rotated, never
+// trusted. Identity also binds the client IP.
+function signDemoId(sid){return crypto.createHmac("sha256",demoSecretValue).update(`demo:${sid}`).digest("base64url");}
 function demoIdentity(req,res){
-  const cookies=parseCookies(req);let sid=cookies.sahbi_demo;
-  if(!sid||sid.length<20){sid=randomToken(24);setCookie(req,res,"sahbi_demo",sid,true);}
-  return sha256(`${sid}:${clientIp(req)}:${env("SESSION_SECRET")||"nex"+"us-demo"}`);
+  const cookies=parseCookies(req);const raw=String(cookies.sahbi_demo||"");
+  const dot=raw.lastIndexOf(".");let sid=dot>0?raw.slice(0,dot):"";const sig=dot>0?raw.slice(dot+1):"";
+  if(!sid||sid.length<20||!sig||!timingSafeEqualText(sig,signDemoId(sid))){
+    sid=randomToken(24);setCookie(req,res,"sahbi_demo",`${sid}.${signDemoId(sid)}`,true);
+  }
+  return sha256(`${sid}:${clientIp(req)}:${demoSecretValue}`);
 }
 function demoUsage(req,res){const store=loadStore();const id=demoIdentity(req,res);const d=dayKey();for(const k of Object.keys(store.demoUsage)){if(k!==d)delete store.demoUsage[k];}store.demoUsage[d]=store.demoUsage[d]||{};if(typeof store.demoUsage[d][id]!=="number")store.demoUsage[d][id]=0;return{store,id,day:d,count:store.demoUsage[d][id]};}
 function actorFor(req,res){
@@ -1121,7 +1148,7 @@ function applySecurityHeaders(req, res) {
   res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
   // HSTS only makes sense over HTTPS (or production behind a TLS proxy);
   // browsers ignore it over plain HTTP, and local dev stays usable.
-  if (isHttps(req) || env("NODE_ENV") === "production") {
+  if (isHttps(req) || IS_PRODUCTION) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
 }
@@ -2947,12 +2974,12 @@ function decryptSecret(keyring, stored, aad) {
 function secretKeyring() {
   const secret = env("SESSION_SECRET");
   if (!secret) return null;
-  if (env("NODE_ENV") === "production" && secret.length < 32) return null;
+  if (IS_PRODUCTION && secret.length < 32) return null;
   let old = env("SESSION_SECRET_OLD");
   // The old secret only ever decrypts; in production it must meet the same
   // length floor it had when it was the current secret, otherwise it is
   // ignored (stored secrets then fail closed, never silently downgrade).
-  if (old && env("NODE_ENV") === "production" && old.length < 32) old = null;
+  if (old && IS_PRODUCTION && old.length < 32) old = null;
   return makeSecretKeyring(secret, old || null);
 }
 // Automation provider key: stored encrypted so scheduled tasks can run

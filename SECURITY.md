@@ -78,14 +78,25 @@ Please do not include real API keys or personal data in a report.
   WAL checkpointed and vacuumed). Tampering, an unknown key id, or a
   wrong/missing secret **fails closed**: the server refuses to start
   and leaves the store untouched — it never quarantines-and-starts-empty
-  over existing accounts. `NODE_ENV=production` without a
-  `SESSION_SECRET` of at least 32 characters refuses to start rather
-  than write user data in plaintext; development without a secret runs
-  in plaintext with a loud warning (an already-encrypted store still
-  fails closed). The per-user account **export** is deliberately still
+  over existing accounts. Production — `NODE_ENV=production` **or** an https
+  `PUBLIC_BASE_URL` — without a `SESSION_SECRET` of at least 32
+  characters refuses to start rather than write user data in plaintext
+  or sign demo identity with a fallback; development without a secret
+  runs in plaintext with a loud warning (an already-encrypted store
+  still fails closed). The per-user account **export** is deliberately still
   readable JSON — it is the user's own data, returned only to them.
   Losing `SESSION_SECRET` (and `SESSION_SECRET_OLD`) means the store
   cannot be decrypted: back the secret up like a database password.
+- **No fallback demo secret:** demo cookie HMAC and demo quota
+  fingerprinting are keyed by `SESSION_SECRET`; there is no hard-coded
+  fallback string anywhere (CSRF/session tokens are random, MFA/webhook
+  HMACs use guarded env secrets). Production (as defined above)
+  without a >=32-character secret refuses to start. Development
+  without a secret signs demo cookies with an ephemeral per-process
+  random secret and a loud warning — demo identity resets on restart,
+  and the ephemeral secret is never used for store/per-secret
+  encryption. A demo cookie forged with the old public fallback string
+  is rejected/rotated.
 - **Rotating `SESSION_SECRET`:** the store envelope and stored per-user secrets (MFA TOTP
   secrets, the automation provider key, Google refresh token and PKCE verifier) are AES-256-GCM
   ciphertexts (`v2:<key-id>:…`, key derived from `SESSION_SECRET` via

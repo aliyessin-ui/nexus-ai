@@ -53,6 +53,7 @@ const { emailConfigured, emailConfigStatus, sendEmail } = require("./lib/email")
 const { captchaConfigured, captchaSiteKey, captchaVerifyEndpoint, verifyCaptcha } = require("./lib/captcha");
 const { GOOGLE_SCOPES, googleConfigured, googleEndpoints, createPkcePair, buildAuthUrl, gmailMessageSummary, extractGmailText, calendarEventSummary, isValidEmail, buildRawEmail } = require("./lib/google");
 const { env, cleanBaseUrl, isValidHttpUrl } = require("./lib/env");
+const { renderLegalPage } = require("./lib/legal");
 const { MEMORY_MAX_NOTES, normalizeMemory, publicMemory, validateMemoryNote, memoryContextBlock, memoryForRun } = require("./lib/memory");
 const { MAX_PROMPT_CHARS, WORKFLOW_MAX_PER_USER, WORKFLOW_MAX_INPUT_CHARS, normalizeWorkflows, publicWorkflows, validateWorkflow, fillWorkflowTemplate } = require("./lib/workflows");
 const { parseFeed } = require("./lib/feed");
@@ -878,7 +879,14 @@ function serveStatic(req, res, urlPath) {
         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
         res.end("Not found");
         return;
-      }      const etag = `"${crypto.createHash("sha256").update(data).digest("hex").slice(0, 32)}"`;
+      }
+      // Legal pages carry {{OPERATOR_NAME}}/{{SUPPORT_CONTACT}}
+      // placeholders; substitute (HTML-escaped) from env at serve time
+      // so visitors never see raw markers. See lib/legal.js.
+      if (/^legal\/[a-z]+\.html$/.test(relative)) {
+        data = Buffer.from(renderLegalPage(data.toString("utf8")), "utf8");
+      }
+      const etag = `"${crypto.createHash("sha256").update(data).digest("hex").slice(0, 32)}"`;
       const headers = {
         "Content-Type": type,
         "X-Content-Type-Options": "nosniff",

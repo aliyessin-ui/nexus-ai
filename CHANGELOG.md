@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Legal gaps (easy set): `OPERATOR_NAME`/`SUPPORT_CONTACT` env values
+  are substituted (HTML-escaped, safe defaults, `SUPPORT_EMAIL`
+  fallback) into the legal pages at serve time instead of showing raw
+  `{{...}}` placeholders; Terms/Privacy/Support drafts expanded
+  (minimum age, AI-output ownership, content licence, indemnity,
+  copyright/repeat-infringer, changes notice, termination/export;
+  retention matching actual counters/sessions/logs, sub-processors,
+  international transfers, breach notification, private-channel
+  privacy requests) with HTML and `legal/*-DRAFT.md` in sync and an
+  effective date; `NOTICE.md` added (MIT covers code, not the Sahbi AI
+  name/fennec logo/branding). New `tests/legal.test.js`.
+
 ## 0.5.0 - 2026-12-26
 
 - Audit fixes (#49-#58): `npm run check` now syntax-checks every JS

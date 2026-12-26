@@ -35,7 +35,11 @@ would help you most.
   `tools/list`, JSON + SSE-framed responses, and tool calls that require
   the account password plus MFA and a one-use approval bound to the exact
   call. SSRF pinned-fetch fixes; CI on Node 22.
-- **Unreleased fixes after 0.4.0** — OCR spends the user's key, email
+- **v0.5.0** — Passkeys/WebAuthn, session hardening, store encryption at
+  rest + key rotation, MFA recovery hardening, scrypt OWASP parameters,
+  rebrand to Sahbi AI, EN/AR/Darija UI, audit fixes (full syntax check,
+  WebAuthn fuzz tests, server.js module split, shared SQLite rate limits).
+- **Fixes included in 0.5.0** — OCR spends the user's key, email
   link poisoning fix, MFA change/replay hardening, scheduler run locks
   and missed-run reporting, email failure visibility, service-worker
   shell/update fixes, RAG Arabic/storage/multi-tab fixes, dead-code

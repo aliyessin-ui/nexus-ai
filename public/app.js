@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Sahbi AI frontend (v0.4.0).
+ * Sahbi AI frontend (v0.5.0).
  * History lives in this browser's localStorage only (never keys/tokens).
  * BYOK secrets the user types (provider key, OpenClaw gateway token + URL,
  * Metricool token/ids) are sent per request only and never stored. The

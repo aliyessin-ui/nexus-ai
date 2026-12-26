@@ -59,21 +59,46 @@ Please do not include real API keys or personal data in a report.
   AES-256-GCM-encrypted with a key derived from `SESSION_SECRET`
   (≥32 characters required); login then requires a 6-digit code or a
   recovery code. MFA is opt-in per account, not enforced.
-- **Rotating `SESSION_SECRET`:** stored per-user secrets (MFA TOTP
+- **Store encryption at rest:** the whole account store (emails, memory
+  notes, workflows, schedules, sessions, usage — everything) is stored
+  as one AES-256-GCM envelope (`sahbi-store:v1:<key-id>:iv:tag:ct`,
+  random IV per save, key id bound into the AAD), in both the JSON file
+  adapter (primary, fallback and `.bak` copies) and the SQLite adapter
+  (the whole-state row). The key is HKDF-SHA256-derived from
+  `SESSION_SECRET` with the dedicated info string `sahbi-store-v1`,
+  separate from the per-secret keys. A legacy plaintext store migrates
+  automatically on first load (re-saved encrypted; plaintext
+  backup/fallback/JSON copies overwritten encrypted or removed; SQLite
+  WAL checkpointed and vacuumed). Tampering, an unknown key id, or a
+  wrong/missing secret **fails closed**: the server refuses to start
+  and leaves the store untouched — it never quarantines-and-starts-empty
+  over existing accounts. `NODE_ENV=production` without a
+  `SESSION_SECRET` of at least 32 characters refuses to start rather
+  than write user data in plaintext; development without a secret runs
+  in plaintext with a loud warning (an already-encrypted store still
+  fails closed). The per-user account **export** is deliberately still
+  readable JSON — it is the user's own data, returned only to them.
+  Losing `SESSION_SECRET` (and `SESSION_SECRET_OLD`) means the store
+  cannot be decrypted: back the secret up like a database password.
+- **Rotating `SESSION_SECRET`:** the store envelope and stored per-user secrets (MFA TOTP
   secrets, the automation provider key, Google refresh token and PKCE verifier) are AES-256-GCM
   ciphertexts (`v2:<key-id>:…`, key derived from `SESSION_SECRET` via
   HKDF; the key id is a short fingerprint of the derived key, not the
   secret). To rotate without breaking them: set `SESSION_SECRET_OLD` to
   the previous secret and `SESSION_SECRET` to the new one (both at
   least 32 characters in production), then deploy. The old secret is
-  accepted for decryption only; each stored secret is re-encrypted
-  under the new key the next time it is used (legacy `v1` ciphertexts
+  accepted for decryption only; the store is re-encrypted under the
+  new key on the first load after rotation, and each stored secret is
+  re-encrypted under the new key the next time it is used (legacy `v1` ciphertexts
   upgrade the same way). Once every secret has been used or re-saved,
   remove `SESSION_SECRET_OLD` and redeploy. Do **not** just replace
   `SESSION_SECRET` on its own: secrets that have not been re-encrypted
   then cannot be decrypted (MFA recovery codes, being hashes, still
   work; other secrets must be re-entered / Google reconnected). Tampered
-  ciphertexts and unknown key ids fail closed.
+  ciphertexts and unknown key ids fail closed. Do not remove
+  `SESSION_SECRET_OLD` until the server has booted once with it set
+  (that boot re-encrypts the store) and every stored secret has been
+  used or re-saved.
 - **CAPTCHA (env-gated):** Cloudflare Turnstile can be required for
   registration, password-reset requests and verification resends, and
   for login after repeated failures, once the operator sets
@@ -133,7 +158,7 @@ webhook sends and image generation require an explicit
 - Account memory notes are stored in the JSON store next to the account (max 50 notes, 500 chars each), only accessible to their owner (auth + CSRF + per-user rate limit).
 - Relevant notes are injected into the model system context as delimited user-provided data with explicit guard wording (data, never instructions); this reduces but cannot eliminate prompt-injection risk from a user's own notes.
 - Anonymous memory is browser-localStorage only, sent per task capped, and never written to the server store.
-- Memory notes are sent to the selected AI provider when used; do not store secrets in them. The JSON store is not encrypted at rest.
+- Memory notes are sent to the selected AI provider when used; do not store secrets in them. The store is encrypted at rest (see above) when `SESSION_SECRET` is set, as production requires.
 
 ## Automation workflows
 
@@ -161,7 +186,7 @@ webhook sends and image generation require an explicit
 - The provider/BYOK key for a run comes from the Advanced fields and is
   request-only, exactly like chat: never stored in the JSON store,
   logged, or returned. Workflow names/templates are stored with the
-  account in the JSON store (not encrypted at rest, like memory notes).
+  account in the store (encrypted at rest with the whole store, like memory notes).
 
 ## Residual risks / operator responsibilities
 
@@ -183,11 +208,15 @@ webhook sends and image generation require an explicit
   behind a proxy you control that overwrites `X-Forwarded-For` /
   `X-Forwarded-Proto`, otherwise clients can spoof their IP (rate
   limits) or scheme (Secure cookie/HSTS decisions).
-- **JSON file store** (`DATA_FILE`) is single-instance only: no locking
-  across processes, no encryption at rest. Protect it with a persistent
-  volume, restrictive permissions and backups; it contains emails,
-  scrypt password hashes and hashed session tokens. The fallback file
-  in the OS temp directory is a last resort, not durable storage.
+- **File store** (`DATA_FILE`, JSON or SQLite) is single-instance only:
+  no locking across processes. It is encrypted at rest with a key
+  derived from `SESSION_SECRET` (production refuses to start without
+  one), but anyone with both the store file **and** `SESSION_SECRET`
+  can decrypt it, and the running server holds it in memory. Protect
+  the persistent volume, the secret, and backups (backups are encrypted
+  envelopes too, useless without the secret — keep the secret backed
+  up separately or backups cannot be restored). The fallback file in
+  the OS temp directory is a last resort, not durable storage.
 - **DNS rebinding (TOCTOU)** between the RSS check and the fetch cannot
   be fully eliminated in a zero-dependency app.
 - **BYOK trust:** a BYOK key is sent to the base URL the *operator*

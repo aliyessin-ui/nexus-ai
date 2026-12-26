@@ -50,7 +50,7 @@ async function main() {
     cwd: root,
     env: {
       PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"),
-      SESSION_SECRET: "test-session-secret", NODE_ENV: "production", COOKIE_SECURE: "true", TRUST_PROXY: "true",
+      SESSION_SECRET: "test-session-secret-at-least-32-chars", NODE_ENV: "production", COOKIE_SECURE: "true", TRUST_PROXY: "true",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

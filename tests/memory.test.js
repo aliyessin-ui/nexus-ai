@@ -133,7 +133,9 @@ async function main() {
     ok(chats.at(-1).messages[0].content.includes("ANON_SECRET_NOTE"), "anonymous note reached system context");
     const storeText = fs.readFileSync(dataFile, "utf8");
     ok(!storeText.includes("ANON_SECRET_NOTE"), "anonymous note NOT persisted in store");
-    ok(storeText.includes("sell job templates"), "account note persisted in store");
+    ok(storeText.startsWith("sahbi-store:v1:") && !storeText.includes("sell job templates"), "account note not readable in encrypted store file");
+    const { makeStoreKeyring, decryptStorePayload } = require("../lib/store-crypto");
+    ok(decryptStorePayload(makeStoreKeyring("test-session-secret", null), storeText).plaintext.includes("sell job templates"), "account note persisted in store (decrypted)");
     r = await anon2.req("/api/chat", { method: "POST", body: { agent: "chat", prompt: "templates again?",
       memory: { enabled: false, notes: [{ title: "Phone", text: "ANON_SECRET_NOTE templates" }] } } });
     ok(r.json.memoryUsed === 0, "anonymous disabled memory not injected");

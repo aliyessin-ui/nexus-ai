@@ -171,7 +171,8 @@ async function main() {
     child.kill();
     await new Promise(r => child.once("exit", r));
     const dataFile = path.join(tmp, "data.json");
-    const stored = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    const { makeStoreKeyring, decryptStorePayload } = require("../lib/store-crypto");
+    const stored = JSON.parse(decryptStorePayload(makeStoreKeyring("test-session-secret-that-is-at-least-32-chars", null), fs.readFileSync(dataFile, "utf8")).plaintext);
     const userA = stored.users.find(u => u.email === "sched-a@example.com");
     const template = userA.schedules[0];
     const mk = (name, prompt, nextRun) => ({ ...template, id: "seed-" + name, name, prompt, workflowId: null, enabled: true, nextRun, lastStatus: null, lastError: null });

@@ -12,6 +12,21 @@
 
 ## Unreleased
 
+- Store encryption at rest: the whole account store (JSON file and
+  SQLite whole-state row, including `.bak`/fallback copies) is now an
+  AES-256-GCM envelope (`sahbi-store:v1:<kid>:iv:tag:ct`, random IV per
+  save) keyed by HKDF-SHA256 from `SESSION_SECRET` with the dedicated
+  info string `sahbi-store-v1`. Legacy plaintext stores migrate on
+  first load; `SESSION_SECRET_OLD` decrypts only so rotation
+  re-encrypts the store on first boot. Tampering or a wrong/missing
+  secret fails closed (startup aborts, store untouched — never
+  quarantine-and-start-empty). Production without a >=32-character
+  `SESSION_SECRET` refuses to start; development without a secret runs
+  in plaintext with a loud warning. Account export stays readable
+  JSON. New `tests/store-encryption.test.js` (45 assertions) wired
+  into `npm test`; existing store-reading tests now decrypt the
+  envelope and assert the raw file is not readable.
+
 - Key rotation for encrypted secrets: stored per-user secrets (MFA
   TOTP, automation provider key, Google refresh token and PKCE verifier) now use `v2:<key-id>:iv:tag:ct`
   AES-256-GCM ciphertexts (key id = short fingerprint of the

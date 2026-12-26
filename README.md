@@ -315,8 +315,11 @@ optional bearer token — then **Connect** to run the `initialize`
 handshake and list its tools with descriptions and argument hints.
 Arguments are prefilled from each tool's input schema as JSON you can
 edit. **Every tool call asks first**, showing the server name, URL, tool
-name and the exact JSON arguments; nothing is sent until you confirm,
-and the server also rejects calls without that confirmation. Results
+name and the exact JSON arguments; nothing is sent until you confirm.
+The server requires a short-lived, one-use approval bound to that exact
+server, tool, session and arguments, and rejects altered or replayed calls.
+Each call also requires the account password and an MFA/TOTP or recovery
+code; enable MFA in Account settings first. Results
 show as text (non-text content is summarised, long results truncated),
 and **Use in prompt** puts the result into the Chat composer delimited
 as untrusted data for you to ask about.
@@ -340,7 +343,10 @@ Honest limits:
   on that device. Server name/URL are saved in localStorage.
 - Login required, CSRF + rate limit (30/min), SSRF-guarded DNS-pinned
   fetch (private/metadata addresses blocked, redirects not followed),
-  15 s timeout, 1 MB response cap, max 100 tools listed. Only trust MCP
+  15 s timeout, 1 MB response cap, paginated tool listing capped at 100
+  tools and 20 pages. The SQLite adapter stores approvals in a shared
+  database table so processes using the same SQLite file can consume them
+  once; the rest of the application store remains single-instance. Only trust MCP
   servers you would give those arguments to — a tool can do whatever
   its server allows with them.
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Security fix (#6): `fetchUpstream` now honours the `pinned` option and
+  delegates to the DNS-pinned fetch (`lib/pinned-fetch.js`), closing a
+  DNS-rebinding SSRF gap on the RSS, VoiceStudio, GitHub-write, Google
+  and Turnstile call sites (they validated the URL, then re-resolved DNS
+  at connect time). Regression assertions in `tests/pinned-fetch.test.js`.
 - MCP connectors (Model Context Protocol, Streamable HTTP): Tools drawer
   panel to add your own MCP server (name, https URL, optional bearer
   token), connect (`initialize` + `notifications/initialized`, session id

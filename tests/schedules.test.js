@@ -51,9 +51,7 @@ async function main() {
   ok(app.includes("/api/schedules") && app.includes("loadSchedules"), "app.js wires schedules");
   ok(serverJs.includes("startScheduleChecker") && serverJs.includes("timer.unref"), "60s unref checker present");
 
-  // Pure next-run math extracted from server.js.
-  const pure = serverJs.match(/\/\/ SCHEDULE_PURE_START([\s\S]*?)\/\/ SCHEDULE_PURE_END/)[1];
-  const { computeNextRun, validTimeZone } = new Function(pure + "; return { computeNextRun, validTimeZone };")();
+  const { computeNextRun, validTimeZone } = require("../lib/schedule-core");
   ok(validTimeZone("Africa/Algiers") && !validTimeZone("Not/AZone") && !validTimeZone(""), "IANA timezone validation");
   let next = computeNextRun({ frequency: "daily", weekday: 1, time: "09:00", timezone: "Africa/Algiers" }, new Date("2026-12-23T07:00:00Z"));
   ok(next.toISOString() === "2026-12-23T08:00:00.000Z", "daily next run same day (Algiers UTC+1)");

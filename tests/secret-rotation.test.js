@@ -9,11 +9,7 @@ let passed = 0;
 function ok(c, n) { if (!c) throw new Error(`FAIL: ${n}`); passed++; console.log(`ok ${passed} - ${n}`); }
 function throws(fn, n) { let t = false; try { fn(); } catch { t = true; } ok(t, n); }
 
-// Extract the pure crypto block from server.js (same code the server runs).
-const src = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
-const pure = src.split("// SECRET_CRYPTO_PURE_START")[1].split("// SECRET_CRYPTO_PURE_END")[0];
-const { deriveSecretKey, secretKeyEntry, makeSecretKeyring, encryptSecret, decryptSecret } =
-  new Function("crypto", pure + "\nreturn { deriveSecretKey, secretKeyEntry, makeSecretKeyring, encryptSecret, decryptSecret };")(crypto);
+const { deriveSecretKey, secretKeyEntry, makeSecretKeyring, encryptSecret, decryptSecret } = require("../lib/secrets");
 
 const OLD_SECRET = "old-session-secret-at-least-32-chars!!";
 const NEW_SECRET = "new-session-secret-at-least-32-chars!!";

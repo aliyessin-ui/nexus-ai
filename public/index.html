@@ -207,6 +207,7 @@
         <p id="auth-captcha-fallback" class="auth-hint" hidden>Human check could not load. Check your connection, disable content blockers for this site, then reload. · التحقق ما تحمّلش: شوف الاتصال وعطّل مانع المحتوى لهذا الموقع وعاود حمّل الصفحة.</p>
         <button type="button" id="auth-register" class="solid-btn">Create account</button>
         <button type="button" id="auth-login" class="ghost-btn">Log in</button>
+        <button type="button" id="auth-passkey-login" class="ghost-btn">Sign in with a passkey</button>
         <button type="button" id="auth-reset-request" class="ghost-btn">Forgot password?</button>
         <button type="button" id="auth-resend-verification" class="ghost-btn">Resend verification email</button>
       </div>
@@ -222,6 +223,9 @@
         <button type="button" id="account-mfa-enable" class="ghost-btn">Enable MFA with code</button>
         <button type="button" id="account-mfa-disable" class="ghost-btn">Disable MFA</button>
         <button type="button" id="account-mfa-regenerate-recovery" class="ghost-btn">Regenerate recovery codes</button>
+        <button type="button" id="account-passkey-add" class="ghost-btn">Add a passkey</button>
+        <p class="auth-hint">Passkeys sign you in with your fingerprint, face or device PIN — no password needed. Enter your current password above (plus your MFA code if MFA is on), then choose “Add a passkey”.</p>
+        <div id="account-passkey-list" class="passkey-list" aria-label="Your passkeys"></div>
         <p id="account-mfa-recovery-warning" class="auth-hint" hidden>Your MFA recovery codes use an old, weaker format. Enter your password and a current MFA or recovery code, then choose “Regenerate recovery codes”.</p>
         <button type="button" id="account-delete" class="ghost-btn">Delete account</button>
       </div>
@@ -712,6 +716,7 @@
 
   <script src="/app.js?v=skills1"></script>
   <script src="/tools.js?v=skills1"></script>
+  <script src="/passkeys.js?v=passkeys1"></script>
   <script src="/files.js?v=files1"></script>
   <script src="/rag.js?v=rag1"></script>
   <script src="/mcp.js?v=mcp2"></script>

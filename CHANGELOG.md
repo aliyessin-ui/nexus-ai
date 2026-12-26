@@ -12,6 +12,20 @@
 
 ## Unreleased
 
+- Passkeys / WebAuthn (#46): optional passwordless sign-in
+  alongside password + TOTP, zero dependencies (`lib/webauthn.js`:
+  hand-rolled bounds-checked CBOR/COSE, ES256 + RS256 via
+  `node:crypto`; attestation `none` + `packed`, others rejected).
+  Usernameless/discoverable login with user verification required
+  (satisfies MFA), single-use session/IP-bound challenges, RP
+  ID/origin only from `PUBLIC_BASE_URL` (localhost dev exception),
+  sign-count clone detection, add/remove gated by password (+ MFA
+  when enabled) with session rotation. UI: "Sign in with a passkey",
+  "Add a passkey", list/remove in account controls. New
+  `public/passkeys.js` + `tests/passkeys.test.js` (55 assertions,
+  synthetic ES256/RS256 authenticator) wired into `npm run check` /
+  `npm test`; service-worker shell bumped.
+
 - Session hardening (#44): 7-day idle timeout (`lastSeenAt`,
   persisted at most hourly; legacy sessions grandfathered once) on top
   of the 30-day absolute cap, which activity/rotation never extends.

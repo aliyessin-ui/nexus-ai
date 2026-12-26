@@ -29,7 +29,7 @@ async function main() {
     res = await fetch(base + "/sw.js");
     const sw = await res.text();
     ok(res.status === 200 && sw.includes("SHELL_VERSION") && sw.includes("/api/") && sw.includes("offline.html"), "service worker served with API bypass + offline fallback");
-    ok(sw.includes('const SHELL_VERSION = "v11"') && sw.includes("sahbi-shell-${SHELL_VERSION}"), "single version source: cache name derived from SHELL_VERSION v11");
+    ok(sw.includes('const SHELL_VERSION = "v12"') && sw.includes("sahbi-shell-${SHELL_VERSION}"), "single version source: cache name derived from SHELL_VERSION v12");
     ok(!/sahbi-shell-v\d/.test(sw), "no hard-coded cache version elsewhere in sw.js");
     ok(sw.includes("isShellNavigation") && sw.includes("res.ok && isShellNavigation"), "navigation caching only caches shell as shell (not legal/404 as home)");
     ok(sw.includes("SHELL_PATHS.has(url.pathname)"), "only shell assets cached");

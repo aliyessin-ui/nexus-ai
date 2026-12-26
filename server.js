@@ -42,6 +42,7 @@ const { createSqliteStore } = require("./lib/sqlite-store");
 const { resolveStoreCrypto, isEncryptedStorePayload, encryptStorePayload } = require("./lib/store-crypto");
 const { isProductionEnv, resolveDemoSecret } = require("./lib/session-secret");
 const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUrl, generateRecoveryCode, hashRecoveryCode, recoveryHashesOutdated, verifyRecoveryCodeHash } = require("./lib/mfa");
+const { WebAuthnError, b64urlDecode, credentialIdHash, verifyRegistration: verifyWebAuthnRegistration, verifyAssertion: verifyWebAuthnAssertion } = require("./lib/webauthn");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
 const { MCP_PROTOCOL_VERSION, MCP_TIMEOUT_MS, MCP_MAX_RESPONSE_BYTES, parseMcpResponse, rpcResult, sanitizeTools, sanitizeCallResult } = require("./lib/mcp");
@@ -265,7 +266,7 @@ function requireCsrf(req,res){
   if(!originOk||!fetchOk||!cookies.sahbi_csrf||!header||!timingSafeEqualText(header,cookies.sahbi_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
   return true;
 }
-function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt,mfaEnabled:Boolean(user.mfa&&user.mfa.enabled),mfaRecoveryCodesOutdated:Boolean(user.mfa&&user.mfa.enabled&&recoveryHashesOutdated(user.mfa.recoveryHashes,env("SESSION_SECRET")))}:null;}
+function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt,mfaEnabled:Boolean(user.mfa&&user.mfa.enabled),passkeyCount:Array.isArray(user.passkeys)?user.passkeys.length:0,mfaRecoveryCodesOutdated:Boolean(user.mfa&&user.mfa.enabled&&recoveryHashesOutdated(user.mfa.recoveryHashes,env("SESSION_SECRET")))}:null;}
 function sessionAlive(x,now){return x.expiresAt>now&&(typeof x.lastSeenAt!=="number"||now-x.lastSeenAt<=SESSION_IDLE_MS);}
 function currentUser(req){
   const token=parseCookies(req).sahbi_session;if(!token)return null;const store=loadStore();const now=Date.now();
@@ -478,6 +479,238 @@ async function handlePasswordReset(req, res) {
   saveStore();
   sendJson(res, 200, { ok: true, message: "Password reset. Log in with your new password." });
 }
+// ---------------------------------------------------------------------------
+// Passkeys / WebAuthn (lib/webauthn.js, zero dependencies).
+// Additional sign-in option alongside password + TOTP MFA. Registration
+// requires an authenticated session + current password (+ MFA code when
+// MFA is enabled). Login is usernameless/discoverable (no allowCredentials,
+// so credential IDs are never exposed for an email address) and requires
+// user verification (biometric/PIN), so a passkey login satisfies MFA and
+// does not also demand a TOTP code. RP ID + origin come only from a
+// validated PUBLIC_BASE_URL (never the Host header); the one exception is
+// plain-http localhost in development. Challenges are single-use, expire
+// in 5 minutes, and are bound to the session (registration) or the CSRF
+// cookie + client IP (login). Credential public keys are public data and
+// live in the (encrypted-at-rest) store, indexed by SHA-256 of the
+// credential ID.
+// ---------------------------------------------------------------------------
+const PASSKEY_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const PASSKEY_MAX_PER_USER = 10;
+const passkeyChallenges = new Map(); // challengeId -> {challenge,kind,userId,bindingHash,ipHash,rpId,origin,expiresAt}
+function passkeyRateOk(req, res, key, limit, windowMs) {
+  // Editions differ: open-source checkRate sends the 429 itself, hosted
+  // rateLimit returns a boolean. typeof guard keeps this block identical.
+  if (typeof checkRate === "function") return checkRate(req, res, key, limit, windowMs);
+  if (!rateLimit(req, key, limit, windowMs)) { sendRateLimited(res); return false; }
+  return true;
+}
+function passkeyRp(req) {
+  const base = publicBaseUrl();
+  if (base) return { rpId: new URL(base).hostname, origin: base };
+  if (!IS_PRODUCTION) {
+    const host = String(req.headers.host || "").toLowerCase();
+    if (/^localhost(:\d{1,5})?$/.test(host)) return { rpId: "localhost", origin: `http://${host}` };
+  }
+  return null;
+}
+function passkeyUnavailable(res) {
+  sendJson(res, 503, { error: "Passkeys are not available: the server operator must set PUBLIC_BASE_URL to the public https origin (passkey RP ID/origin are never derived from the Host header).", code: "passkeys_not_configured" });
+}
+function prunePasskeyChallenges(now) {
+  for (const [id, entry] of passkeyChallenges) if (entry.expiresAt <= now) passkeyChallenges.delete(id);
+  while (passkeyChallenges.size >= 5000) passkeyChallenges.delete(passkeyChallenges.keys().next().value);
+}
+function issuePasskeyChallenge(req, kind, user, rp) {
+  const now = Date.now();
+  prunePasskeyChallenges(now);
+  const challengeId = randomToken(32);
+  const challenge = randomToken(32); // 256-bit, base64url
+  const cookies = parseCookies(req);
+  const binding = kind === "register" ? (cookies.sahbi_session || "") : (cookies.sahbi_csrf || "");
+  passkeyChallenges.set(challengeId, {
+    challenge, kind, userId: user ? user.id : null,
+    bindingHash: sha256(binding), ipHash: sha256(clientIp(req)),
+    rpId: rp.rpId, origin: rp.origin, expiresAt: now + PASSKEY_CHALLENGE_TTL_MS,
+  });
+  return { challengeId, challenge };
+}
+// Single-use: the entry is deleted on first presentation, whatever the
+// outcome, so a challenge can never be replayed or probed twice.
+function consumePasskeyChallenge(req, challengeId, kind) {
+  if (typeof challengeId !== "string" || challengeId.length < 20 || challengeId.length > 128) return null;
+  const entry = passkeyChallenges.get(challengeId);
+  if (!entry) return null;
+  passkeyChallenges.delete(challengeId);
+  if (entry.expiresAt <= Date.now() || entry.kind !== kind) return null;
+  const cookies = parseCookies(req);
+  const binding = kind === "register" ? (cookies.sahbi_session || "") : (cookies.sahbi_csrf || "");
+  if (!timingSafeEqualText(sha256(binding), entry.bindingHash)) return null;
+  if (!timingSafeEqualText(sha256(clientIp(req)), entry.ipHash)) return null;
+  return entry;
+}
+function userPasskeys(user) { return Array.isArray(user.passkeys) ? user.passkeys : []; }
+function publicPasskey(p) {
+  return { id: p.id, name: p.name, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt || null, backedUp: Boolean(p.backedUp), transports: Array.isArray(p.transports) ? p.transports : [] };
+}
+async function requirePasswordAndMfa(req, res, user, body, checkMfa = true) {
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!password || password.length > 200 || !(await verifyPassword(password, user.passwordHash))) {
+    sendJson(res, 401, { error: "Current password is incorrect." }); return false;
+  }
+  if (checkMfa && user.mfa && user.mfa.enabled && !verifyMfaCode(user, body.code)) {
+    sendJson(res, 401, { error: "Enter your current MFA or recovery code.", code: "mfa_required" }); return false;
+  }
+  return true;
+}
+async function handlePasskeyRegisterOptions(req, res) {
+  if (!requireCsrf(req, res)) return;
+  const user = currentUser(req);
+  if (!user) { sendJson(res, 401, { error: "Log in first." }); return; }
+  if (!passkeyRateOk(req, res, "passkey-register", 10, 15 * 60 * 1000)) return;
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const rp = passkeyRp(req);
+  if (!rp) { passkeyUnavailable(res); return; }
+  if (userPasskeys(user).length >= PASSKEY_MAX_PER_USER) { sendJson(res, 400, { error: `You already have ${PASSKEY_MAX_PER_USER} passkeys. Remove one first.` }); return; }
+  if (!(await requirePasswordAndMfa(req, res, user, body, false))) return;
+  const issued = issuePasskeyChallenge(req, "register", user, rp);
+  sendJson(res, 200, {
+    challengeId: issued.challengeId,
+    publicKey: {
+      challenge: issued.challenge,
+      rp: { id: rp.rpId, name: "Sahbi AI" },
+      user: { id: Buffer.from(user.id, "utf8").toString("base64url"), name: user.email, displayName: user.email },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      timeout: 120000,
+      attestation: "none",
+      authenticatorSelection: { residentKey: "preferred", requireResidentKey: false, userVerification: "required" },
+      excludeCredentials: userPasskeys(user).map((p) => ({ type: "public-key", id: p.credentialId })),
+      extensions: { credProps: true },
+    },
+  });
+}
+async function handlePasskeyRegisterVerify(req, res) {
+  if (!requireCsrf(req, res)) return;
+  const user = currentUser(req);
+  if (!user) { sendJson(res, 401, { error: "Log in first." }); return; }
+  if (!passkeyRateOk(req, res, "passkey-register", 10, 15 * 60 * 1000)) return;
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const entry = consumePasskeyChallenge(req, body.challengeId, "register");
+  if (!entry || entry.userId !== user.id) { sendJson(res, 400, { error: "Passkey challenge expired or already used. Try again." }); return; }
+  if (!(await requirePasswordAndMfa(req, res, user, body))) return;
+  const cred = body.credential && typeof body.credential === "object" ? body.credential : {};
+  const response = cred.response && typeof cred.response === "object" ? cred.response : {};
+  let verified;
+  try {
+    verified = verifyWebAuthnRegistration({
+      attestationObject: b64urlDecode(response.attestationObject, 32 * 1024, "attestationObject"),
+      clientDataJSON: b64urlDecode(response.clientDataJSON, 8192, "clientDataJSON"),
+    }, { challenge: entry.challenge, origin: entry.origin, rpId: entry.rpId });
+    const claimedId = b64urlDecode(cred.id, 1023, "credential id");
+    if (credentialIdHash(claimedId) !== verified.credentialIdHash) throw new WebAuthnError("credential_id_mismatch", "Credential ID does not match attestation");
+  } catch (err) {
+    if (err instanceof WebAuthnError) { sendJson(res, 400, { error: "Passkey registration could not be verified. Try again." }); return; }
+    throw err;
+  }
+  const store = loadStore();
+  const duplicate = store.users.some((u) => userPasskeys(u).some((p) => p.credentialIdHash === verified.credentialIdHash));
+  if (duplicate) { sendJson(res, 400, { error: "That passkey is already registered." }); return; }
+  if (userPasskeys(user).length >= PASSKEY_MAX_PER_USER) { sendJson(res, 400, { error: `You already have ${PASSKEY_MAX_PER_USER} passkeys. Remove one first.` }); return; }
+  const transports = Array.isArray(response.transports)
+    ? response.transports.filter((t) => ["usb", "nfc", "ble", "internal", "hybrid", "smart-card"].includes(t)).slice(0, 6) : [];
+  const name = typeof body.name === "string" && body.name.trim()
+    ? body.name.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 64)
+    : `Passkey ${new Date().toISOString().slice(0, 10)}`;
+  user.passkeys = userPasskeys(user);
+  const record = {
+    id: crypto.randomUUID(), name, transports,
+    credentialId: verified.credentialId, credentialIdHash: verified.credentialIdHash,
+    alg: verified.alg, publicKeyJwk: verified.publicKeyJwk, signCount: verified.signCount,
+    backupEligible: verified.backupEligible, backedUp: verified.backedUp, aaguid: verified.aaguid,
+    createdAt: new Date().toISOString(), lastUsedAt: null,
+  };
+  user.passkeys.push(record);
+  rotateSession(req, res, user); // privilege change: new session id, other sessions revoked
+  const csrf = rotateCsrf(req, res);
+  sendJson(res, 201, { ok: true, passkey: publicPasskey(record), passkeys: user.passkeys.map(publicPasskey), csrfToken: csrf, message: "Passkey added. You can now sign in with it." });
+}
+async function handlePasskeyLoginOptions(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!passkeyRateOk(req, res, "passkey-login", 20, 15 * 60 * 1000)) return;
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  void body; // usernameless: no email is read, nothing is enumerated
+  const rp = passkeyRp(req);
+  if (!rp) { passkeyUnavailable(res); return; }
+  const issued = issuePasskeyChallenge(req, "login", null, rp);
+  sendJson(res, 200, {
+    challengeId: issued.challengeId,
+    publicKey: {
+      challenge: issued.challenge,
+      rpId: rp.rpId,
+      timeout: 120000,
+      userVerification: "required",
+      // No allowCredentials: discoverable (resident) credentials only.
+    },
+  });
+}
+async function handlePasskeyLoginVerify(req, res) {
+  if (!requireCsrf(req, res)) return;
+  if (!passkeyRateOk(req, res, "passkey-login", 20, 15 * 60 * 1000)) return;
+  let body; try { body = await readJsonBody(req); } catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
+  const entry = consumePasskeyChallenge(req, body.challengeId, "login");
+  const generic = () => sendJson(res, 401, { error: "Passkey sign-in failed. Try again or use your password." });
+  if (!entry) { generic(); return; }
+  const cred = body.credential && typeof body.credential === "object" ? body.credential : {};
+  const response = cred.response && typeof cred.response === "object" ? cred.response : {};
+  let claimedId;
+  try { claimedId = b64urlDecode(cred.id, 1023, "credential id"); } catch { generic(); return; }
+  const idHash = credentialIdHash(claimedId);
+  const store = loadStore();
+  let owner = null, record = null;
+  for (const u of store.users) {
+    const found = userPasskeys(u).find((p) => p.credentialIdHash === idHash);
+    if (found) { owner = u; record = found; break; }
+  }
+  if (!owner || !record) { generic(); return; }
+  if (response.userHandle) {
+    let handle = null;
+    try { handle = b64urlDecode(response.userHandle, 256, "userHandle").toString("utf8"); } catch { generic(); return; }
+    if (handle !== owner.id) { generic(); return; }
+  }
+  let result;
+  try {
+    result = verifyWebAuthnAssertion({
+      clientDataJSON: b64urlDecode(response.clientDataJSON, 8192, "clientDataJSON"),
+      authenticatorData: b64urlDecode(response.authenticatorData, 8192, "authenticatorData"),
+      signature: b64urlDecode(response.signature, 1024, "signature"),
+    }, record, { challenge: entry.challenge, origin: entry.origin, rpId: entry.rpId });
+  } catch (err) {
+    if (err instanceof WebAuthnError) {
+      if (err.code === "sign_count_regression") {
+        record.cloneDetectedAt = new Date().toISOString();
+        saveStore();
+        console.error("Passkey sign-count regression (possible cloned authenticator) for account", sha256(owner.id).slice(0, 16));
+      }
+      generic(); return;
+    }
+    throw err;
+  }
+  if (accountEmailConfigured() && owner.emailVerified === false) {
+    sendJson(res, 403, { error: "Verify your email first. Check your inbox or resend the link.", code: "email_unverified" }); return;
+  }
+  record.signCount = result.signCount;
+  record.backedUp = result.backedUp;
+  record.lastUsedAt = new Date().toISOString();
+  delete record.cloneDetectedAt;
+  // Revoke any pre-login session carried by this browser, then mint fresh.
+  const prior = parseCookies(req).sahbi_session;
+  if (prior) store.sessions = store.sessions.filter((x) => x.tokenHash !== sha256(prior));
+  saveStore();
+  createSession(req, res, owner);
+  const csrf = rotateCsrf(req, res);
+  const actor = actorFor(req, res);
+  sendJson(res, 200, { user: publicUser(owner), csrfToken: csrf, quota: actor.quota });
+}
+
 async function handleRegister(req,res){
   if(!requireCsrf(req,res))return;
   if(!checkRate(req,res,"auth",10,15*60*1000))return;
@@ -1156,7 +1389,7 @@ function applySecurityHeaders(req, res) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=()");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), publickey-credentials-get=(self), publickey-credentials-create=(self)");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("Cache-Control", "no-cache, must-revalidate");
     return;
@@ -1165,7 +1398,7 @@ function applySecurityHeaders(req, res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), publickey-credentials-get=(self), publickey-credentials-create=(self), interest-cohort=()");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
   res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
@@ -3478,6 +3711,7 @@ async function handleAccountControls(req, res) {
     const safe = JSON.parse(JSON.stringify(user));
     delete safe.passwordHash;
     delete safe.mfa;
+    delete safe.passkeys; // credential public keys/IDs, never exported
     delete safe.emailVerify;
     delete safe.passwordReset;
     delete safe["tele" + "gramBot"]; // legacy stored data, never exported
@@ -3485,6 +3719,10 @@ async function handleAccountControls(req, res) {
     delete safe.google; // OAuth refresh token (encrypted), never exported
     delete safe.googleAuth;
     sendJson(res, 200, { exportedAt: new Date().toISOString(), account: safe });
+    return;
+  }
+  if (action === "passkey-list") {
+    sendJson(res, 200, { ok: true, passkeys: userPasskeys(user).map(publicPasskey) });
     return;
   }
   if (action === "revoke-sessions") {
@@ -3549,6 +3787,19 @@ async function handleAccountControls(req, res) {
     delete user.mfa;
     rotateSession(req, res, user);
     sendJson(res, 200, { ok: true, message: "MFA disabled." });
+    return;
+  }
+  if (action === "passkey-remove") {
+    if (user.mfa && user.mfa.enabled && !verifyMfaCode(user, body.code)) {
+      sendJson(res, 401, { error: "Enter your current MFA or recovery code to remove a passkey.", code: "mfa_required" }); return;
+    }
+    const passkeyId = typeof body.passkeyId === "string" ? body.passkeyId : "";
+    const before = userPasskeys(user).length;
+    user.passkeys = userPasskeys(user).filter((p) => p.id !== passkeyId);
+    if (user.passkeys.length === before) { sendJson(res, 404, { error: "Passkey not found." }); return; }
+    rotateSession(req, res, user); // credential change: new session id, others revoked
+    const csrf = rotateCsrf(req, res);
+    sendJson(res, 200, { ok: true, passkeys: user.passkeys.map(publicPasskey), csrfToken: csrf, message: "Passkey removed." });
     return;
   }
   if (action === "change-password") {
@@ -4168,6 +4419,10 @@ async function routeRequest(req, res) {
   const postRoutes = {
     "/api/auth/register": handleRegister,
     "/api/auth/login": handleLogin,
+    "/api/auth/passkey/register-options": handlePasskeyRegisterOptions,
+    "/api/auth/passkey/register-verify": handlePasskeyRegisterVerify,
+    "/api/auth/passkey/login-options": handlePasskeyLoginOptions,
+    "/api/auth/passkey/login-verify": handlePasskeyLoginVerify,
     "/api/auth/logout": handleLogout,
     "/api/account": handleAccountControls,
     "/api/auth/verify-email": handleVerifyEmail,
@@ -4202,7 +4457,7 @@ async function routeRequest(req, res) {
       aiConfigured: Boolean(active),
       provider: active ? active.id : null,
       model: active ? active.defaultModel : null,
-      store: storeStatus(), emailConfigured: accountEmailConfigured(), email: emailHealth(), captchaConfigured: captchaConfigured(env),
+      store: storeStatus(), emailConfigured: accountEmailConfigured(), email: emailHealth(), captchaConfigured: captchaConfigured(env), passkeysConfigured: Boolean(passkeyRp(req)),
     });
     return;
   }

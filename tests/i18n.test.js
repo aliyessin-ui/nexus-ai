@@ -21,5 +21,5 @@ ok(i18n.includes("sahbi-ui-lang") && i18n.includes("localStorage"), "choice pers
 ok(i18n.includes('dir: "rtl"') && i18n.includes("ar-DZ"), "RTL for Arabic/Darija");
 ok(i18n.includes("#result-body"), "agent/user content excluded");
 ok(css.includes('[dir="rtl"]'), "RTL CSS rules");
-ok(sw.includes('"/i18n.js"') && sw.includes('SHELL_VERSION = "v11"'), "SW shell includes i18n, bumped");
+ok(sw.includes('"/i18n.js"') && sw.includes('SHELL_VERSION = "v12"'), "SW shell includes i18n, bumped");
 console.log(`i18n: ${passed} assertions passed`);

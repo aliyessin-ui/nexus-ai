@@ -540,10 +540,6 @@ function getProviders() {
   return PROVIDER_DEFS.map(resolveProvider);
 }
 
-function findProvider(id) {
-  return getProviders().find((provider) => provider.id === id) || null;
-}
-
 function defaultProvider(providers) {
   // BYOK-only providers (OpenClaw) have no operator credentials, so they
   // can never be the implicit default.

@@ -12,6 +12,11 @@
 
 ## Unreleased
 
+- Dead code cleanup (#26): removed unused `findProvider` from `server.js`
+  (zero callers; audit of server/lib/public found no other unused
+  top-level functions/constants or unreachable branches). Regression
+  assertion in `tests/architecture-fixes.test.js`.
+
 - RAG fix (#23): Arabic normalization in BM25 tokenization (diacritics and
   tatweel stripped, alef/ya/ta-marbuta variants folded, so المدرسة matches
   المدرسه and إسلام matches اسلام; stored text untouched); storage budget

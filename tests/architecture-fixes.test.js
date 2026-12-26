@@ -16,6 +16,7 @@ ok(server.includes("zlib.gzipSync")&&server.includes("if-none-match"),"static gz
 ok(server.includes('process.on("SIGTERM"'),"graceful shutdown");
 const voice=fs.readFileSync(path.join(root,"tests/voice-studio.test.js"),"utf8");
 ok(!voice.includes("3551"),"voice test uses ephemeral port");
+ok(!server.includes("findProvider"),"dead findProvider removed (#26)");
 console.log(`\n${passed} assertions passed`);
 ok(server.includes("handleAccountControls")&&server.includes('"/api/account"'),"account controls endpoint");
 ok(fs.readFileSync(path.join(root,"lib/store.js"),"utf8").includes(".bak"),"store backup rotation");

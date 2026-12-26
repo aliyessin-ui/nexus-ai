@@ -1,37 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-26
 
-- Security fix (#6): `fetchUpstream` now honours the `pinned` option and
-  delegates to the DNS-pinned fetch (`lib/pinned-fetch.js`), closing a
-  DNS-rebinding SSRF gap on the RSS, VoiceStudio, GitHub-write, Google
-  and Turnstile call sites (they validated the URL, then re-resolved DNS
-  at connect time). Regression assertions in `tests/pinned-fetch.test.js`.
-- MCP connectors (Model Context Protocol, Streamable HTTP): Tools drawer
-  panel to add your own MCP server (name, https URL, optional bearer
-  token), connect (`initialize` + `notifications/initialized`, session id
-  and protocol-version headers honoured), list tools with descriptions
-  and schema hints, edit arguments JSON prefilled from the input schema,
-  and call a tool only after a confirmation dialog showing server,
-  URL, tool and exact arguments (server rejects `tools/call` without
-  `confirmed: true`). Results render as text with truncation; "Use in
-  prompt" injects the result into the Chat composer delimited as
-  untrusted data. User-driven only — agents never call MCP tools
-  autonomously; stdio/local-process servers are not supported. Proxy
-  `POST /api/mcp` requires login + CSRF + rate limit (30/min), uses
-  DNS-pinned fetch (https public hosts only; http loopback only with
-  `MCP_ALLOW_LOCAL=true`; redirects not followed; 15 s timeout; 1 MB
-  cap), parses JSON and SSE-framed JSON-RPC responses with id checking,
-  and scrubs the bearer token from upstream output. Token is
-  request-only server-side (never stored/logged) and memory-only in the
-  browser unless the user explicitly opts in to localStorage
-  persistence (default off). Connector registry entry `mcp`
-  (`byok-rate-limited`). Service-worker shell bumped to
-  `nexus-shell-v6` including `/mcp.js`. New `tests/mcp.test.js`
-  (57 assertions: JSON/SSE/batch parsing, id mismatch, token scrubbing,
-  schema template/hint, prompt-block delimiters, stored-token opt-in,
-  mock MCP server handshake/session/tools/call confirmation, SSRF and
-  scheme gates, size cap, nothing persisted).
+- MCP: paginated tool listing (up to 100 tools / 20 pages), and calls now
+  require the account password plus enabled MFA/TOTP or a recovery code.
+  Short-lived one-use approvals are bound to the user session and exact
+  call parameters, rejecting altered or replayed requests.
+- SSRF protection: honor DNS-pinned fetches at upstream call sites and
+  consistently recognize the full IPv4 loopback range.
+- CI now tests on Node.js 22, matching the documented runtime requirement.
+
+## Unreleased
 
 - RAG — chat with your documents: Tools drawer "My documents" panel adds
   TXT/MD/CSV/JSON/DOCX/XLSX/PDF files (existing on-device `files.js`

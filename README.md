@@ -438,8 +438,11 @@ loaded, and `/api/health` reports `captchaConfigured: false`.
 ## Email (Resend) and custom sender domain
 
 Email verification and password reset use [Resend](https://resend.com/),
-enabled only when `RESEND_API_KEY` and `EMAIL_FROM` are set (plus
-`PUBLIC_BASE_URL` for the links). With the default sender
+enabled only when `RESEND_API_KEY`, `EMAIL_FROM`, **and a valid
+`PUBLIC_BASE_URL`** (public https origin, no path) are set. Links are
+built only from `PUBLIC_BASE_URL`, never from the request `Host` header;
+if it is unset/invalid, no token is minted and no mail is sent (a config
+error is logged) and accounts are not locked out. With the default sender
 `Nexus AI <onboarding@resend.dev>`, Resend **only delivers to the Resend
 account owner's own email address** — other users' verification/reset
 mail will not arrive. That is a Resend restriction, not a Nexus bug.

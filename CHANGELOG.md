@@ -12,6 +12,18 @@
 
 ## Unreleased
 
+- RAG fix (#23): Arabic normalization in BM25 tokenization (diacritics and
+  tatweel stripped, alef/ya/ta-marbuta variants folded, so المدرسة matches
+  المدرسه and إسلام matches اسلام; stored text untouched); storage budget
+  is now an estimated ~4 MB serialized size aligned to the ~4-5 MB
+  localStorage quota, checked before saving with a clear error instead of
+  the old 3,000,000-character cap that could fail at the browser quota;
+  multi-tab safety — saves re-read and merge by document id (explicit
+  deletions honoured) and a `storage` event refreshes other tabs, so
+  last-tab-wins document loss is reduced. Service-worker shell bumped to
+  `v9`. `tests/rag.test.js` now 76 assertions incl. Arabic variant
+  matching, byte budget and merge.
+
 - Service-worker fix (#21): navigation caching only caches the shell (`/`, `/index.html`, successful responses) as the shell — legal/404 pages can no longer overwrite the offline home page, and subresource caching is limited to shell assets; updates no longer reload while the user is typing (new worker waits, "Update ready" banner, reload only after confirmation, no reload on first install); single version source `SHELL_VERSION` in `sw.js` with the cache name derived from it, bumped to `v8`. Smoke assertions in `tests/pwa.test.js` (20 assertions).
 
 - Email silent-failure fix (#19): Resend send failures are now logged (kind + reason, never recipient/token) and surfaced as `email.lastFailure` in `/api/health` (generic API responses unchanged, no enumeration); partial config (only one of `RESEND_API_KEY`/`EMAIL_FROM`) is reported as `email.misconfigured` with the missing variable named, in health and the boot log; registration no longer locks a user out when verification mail cannot be sent (marked verified, signed in, `emailVerification: "unavailable"` in the response). New `tests/email-failures.test.js` (20 assertions) wired into `npm test`.

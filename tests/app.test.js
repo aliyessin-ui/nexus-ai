@@ -28,7 +28,7 @@ async function main(){
  try{
   await start(3411,{DEMO_OPERATOR_FUNDED:"true",AI_API_KEY:"dummy-operator",AI_BASE_URL:mockBase+"/v1",AI_MODEL:"mock-model",TAVILY_API_KEY:"dummy-search",TAVILY_BASE_URL:mockBase,GITHUB_API_BASE_URL:mockBase,WEBHOOK_URL:mockBase+"/hook",IMAGE_MODEL:"mock-image",RSS_ALLOW_PRIVATE:"true"});
   const demo=new Client(3411);
-  let r=await demo.req("/api/health");ok(r.status===200&&r.json.version==="0.4.0"&&r.json.store.writable===true,"health version + store writable");
+  let r=await demo.req("/api/health");ok(r.status===200&&r.json.version==="0.5.0"&&r.json.store.writable===true,"health version + store writable");
   r=await demo.req("/");ok(r.text.includes("صاحبك الذكي يساعدك")&&r.text.includes("MADE FOR ALGERIA")&&r.text.includes("Ask Sahbi anything...")&&!r.text.includes("plans-list")&&!r.text.includes("Pricing")&&r.text.includes("Try the demo")&&!r.text.includes("Sample preview")&&!r.text.includes("Demo uses your own API key")&&r.text.includes("connectors-list")&&r.text.includes("Connectors")&&!r.text.includes("POE_API_KEY"),"UI tagline/no pricing/compact demo");
   r=await demo.req("/api/plans");ok(r.status===404,"no plans endpoint");
   r=await demo.req("/api/me");ok(r.json.quota.unlimited===true&&r.json.csrfToken,"unlimited usage and csrf issued");

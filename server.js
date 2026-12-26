@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Sahbi AI — open-source self-hosted edition (v0.4.0).
+ * Sahbi AI — open-source self-hosted edition (v0.5.0).
  *
  * Zero dependencies: only Node.js 22+ built-ins.
  *
@@ -60,7 +60,7 @@ const { encryptSecret, decryptSecret, secretKeyring } = require("./lib/secrets")
 const { hashPassword, verifyPassword, dummyPasswordHash, upgradePasswordHashIfNeeded } = require("./lib/passwords");
 const { validTimeZone, computeNextRun } = require("./lib/schedule-core");
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
 

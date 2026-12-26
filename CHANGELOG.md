@@ -1,16 +1,18 @@
 # Changelog
 
-## 0.4.0 - 2026-12-26
-
-- MCP: paginated tool listing (up to 100 tools / 20 pages), and calls now
-  require the account password plus enabled MFA/TOTP or a recovery code.
-  Short-lived one-use approvals are bound to the user session and exact
-  call parameters, rejecting altered or replayed requests.
-- SSRF protection: honor DNS-pinned fetches at upstream call sites and
-  consistently recognize the full IPv4 loopback range.
-- CI now tests on Node.js 22, matching the documented runtime requirement.
-
 ## Unreleased
+
+## 0.5.0 - 2026-12-26
+
+- Audit fixes (#49-#58): `npm run check` now syntax-checks every JS
+  file (was a hand list missing `public/theme-init.js`); `.codegraph/`
+  gitignored; deterministic WebAuthn/CBOR fuzz tests (39 assertions)
+  plus fixes for null-input TypeErrors and even/leading-zero RSA
+  parameters; `server.js` split into deep `lib/` modules
+  (4,536 -> ~3,600 lines, no behavior change, no circular imports);
+  rate-limit buckets shared across instances when the SQLite adapter
+  is active (`rate_limits` table, in-memory fallback unchanged).
+
 
 - Passkeys / WebAuthn (#46): optional passwordless sign-in
   alongside password + TOTP, zero dependencies (`lib/webauthn.js`:
@@ -271,7 +273,17 @@
   only; http loopback only with `OPENCLAW_ALLOW_LOCAL=true` for a local
   self-hosted gateway). Chips show "BYOK" for both; cache-bust bumped.
 
-## Unreleased
+## 0.4.0 - 2026-12-26
+
+- MCP: paginated tool listing (up to 100 tools / 20 pages), and calls now
+  require the account password plus enabled MFA/TOTP or a recovery code.
+  Short-lived one-use approvals are bound to the user session and exact
+  call parameters, rejecting altered or replayed requests.
+- SSRF protection: honor DNS-pinned fetches at upstream call sites and
+  consistently recognize the full IPv4 loopback range.
+- CI now tests on Node.js 22, matching the documented runtime requirement.
+
+## Shipped before 0.4.0 (previously listed as Unreleased)
 
 - Gmail + Google Calendar OAuth connectors (per-user, env-gated): PKCE + state flow, refresh token AES-256-GCM encrypted per user and never returned/exported, Gmail list/search/read, send and Calendar event creation only after explicit UI confirmation, upcoming events, disconnect revokes at Google, optional read-only inclusion of recent email/events in agent runs. Honestly disabled (`configured: false`, connect returns 503) until the operator sets `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` from a Google OAuth app (see README setup, incl. test-users/verification warning for restricted Gmail scopes).
 
@@ -335,7 +347,7 @@
 - Initial open-source release: four agents, phone-first dashboard,
   OpenAI-compatible provider proxy, local history.
 
-## Unreleased — Phase 7: scheduled tasks
+## Shipped before 0.4.0 — Phase 7: scheduled tasks
 - Schedules · الجدولة drawer: daily/weekly prompt or workflow schedules with
   timezone, run-now, pause/resume, edit/delete, and an in-app results inbox.
 - 60s server checker (single-instance, `SCHEDULE_CHECK_MS` override); runs

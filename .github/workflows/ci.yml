@@ -14,4 +14,4 @@ jobs:
           node-version: 22
       - run: npm run check
       - run: npm test
-      - run: docker build -t nexus-ai-ci .
+      - run: docker build -t sahbi-ai-ci .

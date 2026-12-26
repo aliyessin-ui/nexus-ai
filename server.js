@@ -1137,8 +1137,14 @@ async function fetchUpstream(url, options = {}) {
     timeoutMs = UPSTREAM_TIMEOUT_MS,
     maxBytes = MAX_UPSTREAM_BYTES,
     redirect = "same-origin",
+    pinned = false,
+    allowLoopback = false,
   } = options;
   let { method = "GET", headers = {}, body } = options;
+  // DNS-pinned path: connect only to a validated address so a rebinding
+  // answer between URL validation and connect cannot reach private hosts.
+  // Callers that pass pinned use redirect:"manual" and re-check each hop.
+  if (pinned) return fetchPinned(url, { method, headers, body, timeoutMs, maxBytes, allowLoopback });
   let currentUrl = url;
   const originalOrigin = new URL(url).origin;
 
@@ -3564,16 +3570,12 @@ async function handleGoogleAction(req, res) {
 // The user adds their own MCP server URL + optional bearer token in Tools;
 // both are per-request only: never stored server-side, never logged, and
 // the token is scrubbed from anything the upstream returns. Login + CSRF +
-// rate limit (like Metricool); tools/call requires a short-lived, single-use
-// approval bound to the exact request. Calls are user-driven
+// rate limit (like Metricool); tools/call additionally requires
+// confirmed:true from the UI confirmation dialog. Calls are user-driven
 // only — agents never invoke MCP tools autonomously. No stdio/local
 // process servers: https public hosts via DNS-pinned fetch, http loopback
 // only when the operator sets MCP_ALLOW_LOCAL=true.
 // ---------------------------------------------------------------------------
-
-const mcpApprovals = new Map();
-const MCP_APPROVAL_TTL_MS = 60 * 1000;
-const MCP_MAX_APPROVALS = 1000;
 
 async function assertMcpUrl(rawUrl) {
   let url;
@@ -3623,50 +3625,6 @@ function mcpHttpError(status) {
   return httpError(502, `MCP server error (HTTP ${status}).`);
 }
 
-function stableJson(value) {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.keys(value).sort().map((key) =>
-      `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function mcpCallFingerprint(userId, sessionBinding, target, token, tool, args, session) {
-  return sha256(stableJson({
-    userId, sessionBinding, url: target.url.toString(), token, tool, arguments: args,
-    sessionId: session.sessionId, protocolVersion: session.protocolVersion,
-  }));
-}
-
-function issueMcpApproval(fingerprint) {
-  const now = Date.now();
-  if (typeof storeAdapter.issueMcpApproval === "function") {
-    const approvalId = randomToken(32);
-    const expiresAt = now + MCP_APPROVAL_TTL_MS;
-    storeAdapter.issueMcpApproval(approvalId, fingerprint, expiresAt);
-    return approvalId;
-  }
-  for (const [id, approval] of mcpApprovals) {
-    if (approval.expiresAt <= now) mcpApprovals.delete(id);
-  }
-  while (mcpApprovals.size >= MCP_MAX_APPROVALS) {
-    mcpApprovals.delete(mcpApprovals.keys().next().value);
-  }
-  const approvalId = randomToken(32);
-  mcpApprovals.set(approvalId, { fingerprint, expiresAt: now + MCP_APPROVAL_TTL_MS });
-  return approvalId;
-}
-
-function consumeMcpApproval(approvalId, fingerprint) {
-  const approval = typeof storeAdapter.consumeMcpApproval === "function"
-    ? storeAdapter.consumeMcpApproval(approvalId)
-    : mcpApprovals.get(approvalId);
-  if (typeof storeAdapter.consumeMcpApproval !== "function" && approvalId) mcpApprovals.delete(approvalId);
-  return Boolean(approval && approval.expiresAt > Date.now() &&
-    timingSafeEqualText(approval.fingerprint, fingerprint));
-}
-
 async function handleMcp(req, res) {
   if (!requireCsrf(req, res)) return;
   if (!checkRate(req, res, "mcp", 30, 60 * 1000)) return;
@@ -3677,8 +3635,11 @@ async function handleMcp(req, res) {
   try { body = await readJsonBody(req, 256 * 1024); }
   catch (err) { sendJson(res, err.status || 400, { error: err.message }); return; }
   const action = body.action;
-  if (!["initialize", "tools/list", "tools/prepare-call", "tools/call"].includes(action)) {
+  if (action !== "initialize" && action !== "tools/list" && action !== "tools/call") {
     sendJson(res, 400, { error: "Invalid MCP action. Choose initialize, tools/list, or tools/call." }); return;
+  }
+  if (action === "tools/call" && body.confirmed !== true) {
+    sendJson(res, 400, { error: "Confirmation required before any MCP tool call. Nothing was sent." }); return;
   }
   const token = typeof body.token === "string" ? body.token.trim() : "";
   if (token && !/^\S{1,4096}$/.test(token)) { sendJson(res, 400, { error: "Invalid MCP bearer token." }); return; }
@@ -3706,26 +3667,6 @@ async function handleMcp(req, res) {
       const args = body.arguments === undefined ? {} : body.arguments;
       if (!args || typeof args !== "object" || Array.isArray(args)) {
         sendJson(res, 400, { error: "MCP tool arguments must be a JSON object." }); return;
-      }
-      const sessionBinding = sha256(parseCookies(req).nexus_session || "");
-      const fingerprint = mcpCallFingerprint(actor.user.id, sessionBinding, target, token, tool, args, session);
-      if (action === "tools/prepare-call") {
-        if (!actor.user.mfa || !actor.user.mfa.enabled) {
-          sendJson(res, 403, { error: "Enable MFA before calling MCP tools." }); return;
-        }
-        const password = typeof body.password === "string" ? body.password : "";
-        if (!password || password.length > 200 || !verifyPassword(password, actor.user.passwordHash)) {
-          sendJson(res, 401, { error: "Password or MFA code is incorrect." }); return;
-        }
-        if (!verifyMfaCode(actor.user, body.mfaCode)) {
-          sendJson(res, 401, { error: "Password or MFA code is incorrect." }); return;
-        }
-        sendJson(res, 200, { ok: true, approvalId: issueMcpApproval(fingerprint) });
-        return;
-      }
-      const approvalId = typeof body.approvalId === "string" ? body.approvalId : "";
-      if (!consumeMcpApproval(approvalId, fingerprint)) {
-        sendJson(res, 400, { error: "A fresh confirmation for these exact tool arguments is required. Nothing was sent." }); return;
       }
       method = "tools/call";
       params = { name: tool, arguments: args };

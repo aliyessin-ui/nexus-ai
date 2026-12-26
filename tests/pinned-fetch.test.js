@@ -1,5 +1,7 @@
 "use strict";
 const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
 const { fetchPinned } = require("../lib/pinned-fetch");
 const { isPrivateIp } = require("../lib/ssrf");
 let passed = 0;
@@ -20,6 +22,13 @@ async function main() {
     try { await fetchPinned("http://10.0.0.5/"); } catch { blockedPrivate = true; }
     ok(blockedPrivate, "private IP blocked");
   } finally { server.close(); }
+  // Regression: fetchUpstream must actually delegate when pinned is set
+  // (it previously ignored the option, leaving RSS/VoiceStudio/Google/
+  // Turnstile/GitHub-write call sites open to DNS rebinding).
+  const serverSrc = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
+  const fetchUpstreamBody = serverSrc.slice(serverSrc.indexOf("async function fetchUpstream"), serverSrc.indexOf("function providerErrorHint"));
+  ok(/pinned = false/.test(fetchUpstreamBody) && /if \(pinned\) return fetchPinned\(/.test(fetchUpstreamBody), "fetchUpstream delegates to fetchPinned when pinned");
+  ok(/allowLoopback/.test(fetchUpstreamBody), "fetchUpstream forwards allowLoopback to fetchPinned");
   console.log(`\n${passed} assertions passed`);
 }
 main().catch((err) => { console.error(err); process.exit(1); });

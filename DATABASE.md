@@ -23,6 +23,20 @@ the store is left untouched, never quarantined-and-emptied. Development
 without `SESSION_SECRET` runs in plaintext with a loud warning. The
 per-user account export remains readable JSON by design.
 
+## Rate limits across instances
+
+Fixed-window rate-limit buckets (`lib/rate-limit.js`) are shared when
+the SQLite adapter is active: each hit is one bounded upsert in a
+`rate_limits` table (same pattern as `mcp_approvals`), so instances
+sharing the database count together and limits do not multiply per
+instance. Expired buckets are deleted on write; the table is capped
+at 20,000 buckets. With the JSON adapter (single instance) buckets
+stay in memory, exactly as before. If the shared table is
+unavailable, a hit falls back to the in-memory bucket rather than
+dropping the limit. Note the whole-state store itself is still
+single-writer; shared rate limits do not make multi-instance store
+writes safe.
+
 ## Current adapter: JSON file
 
 `createJsonStore({ dataFile, fallbackFile, extraArrayFields, keyring })` returns:

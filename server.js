@@ -37,6 +37,7 @@ const os = require("node:os");
 const zlib = require("node:zlib");
 const { AGENT_PROMPTS, mattPocockSkillForPrompt, mattPocockSkillPrompt, researchPromptWithSources } = require("./lib/prompts");
 const { createJsonStore } = require("./lib/store");
+const { createRateLimiter } = require("./lib/rate-limit");
 const SahbiRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
 const { createSqliteStore } = require("./lib/sqlite-store");
 const { resolveStoreCrypto, isEncryptedStorePayload, encryptStorePayload } = require("./lib/store-crypto");
@@ -178,13 +179,15 @@ function parseCookies(req){const out={};String(req.headers.cookie||"").split(";"
 function setCookie(req,res,name,value,httpOnly=true){const line=`${name}=${encodeURIComponent(value)}; Path=/; SameSite=Strict${httpOnly?"; HttpOnly":""}${cookieSecure(req)?"; Secure":""}; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
 function clearCookie(req,res,name){const line=`${name}=; Path=/; SameSite=Strict; HttpOnly${cookieSecure(req)?"; Secure":""}; Max-Age=0`;const prev=res.getHeader("Set-Cookie");res.setHeader("Set-Cookie",prev?[].concat(prev,line):[line]);}
 function clientIp(req){const trust=env("TRUST_PROXY")==="true";const forwarded=trust?String(req.headers["x-forwarded-for"]||"").split(",")[0].trim():"";const valid=forwarded&&forwarded.length<=64&&/^[0-9a-fA-F:.]+$/.test(forwarded)?forwarded:"";return valid||req.socket.remoteAddress||"unknown";}
-const rateBuckets=new Map();
+// Shared across instances when the SQLite adapter is active
+// (rate_limits table); in-memory otherwise. See lib/rate-limit.js.
+const rateLimiter = createRateLimiter({
+  sharedHit: typeof storeAdapter.rateLimitHit === "function"
+    ? (id, limit, windowMs, now) => storeAdapter.rateLimitHit(id, limit, windowMs, now)
+    : null,
+});
 function rateLimit(req,key,limit,windowMs){
-  const now=Date.now();const id=`${key}:${sha256(clientIp(req))}`;let bucket=rateBuckets.get(id);
-  if(!bucket||now>=bucket.resetAt){bucket={count:0,resetAt:now+windowMs};rateBuckets.set(id,bucket);}
-  bucket.count+=1;
-  if(rateBuckets.size>5000){for(const [k,v] of rateBuckets){if(now>=v.resetAt)rateBuckets.delete(k);}while(rateBuckets.size>20000)rateBuckets.delete(rateBuckets.keys().next().value);}
-  return bucket.count<=limit?0:Math.max(1,Math.ceil((bucket.resetAt-now)/1000));
+  return rateLimiter.hit(`${key}:${sha256(clientIp(req))}`, limit, windowMs);
 }
 function checkRate(req,res,key,limit,windowMs){
   const retryAfter=rateLimit(req,key,limit,windowMs);

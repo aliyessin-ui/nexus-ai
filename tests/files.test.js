@@ -7,10 +7,10 @@ function ok(name, cond) { assert.ok(cond, name); passed++; console.log(`ok ${pas
 const inflate = { raw: async (b) => zlib.inflateRawSync(b), zlib: async (b) => zlib.inflateSync(b) };
 (async () => {
   // DOCX round-trip (generated fixture, stored zip)
-  const docx = F.makeDocx("Hello Nexus\nSecond line — café");
+  const docx = F.makeDocx("Hello Sahbi\nSecond line — café");
   ok("docx is a zip", docx[0] === 0x50 && docx[1] === 0x4b);
   const dt = await F.extractText("a.docx", docx, inflate);
-  ok("docx extraction", dt.text.includes("Hello Nexus") && dt.text.includes("Second line"));
+  ok("docx extraction", dt.text.includes("Hello Sahbi") && dt.text.includes("Second line"));
   // DOCX with deflated entries (like real Word): rebuild via zlib deflate in zip manually
   const xlsx = F.makeXlsx("| Name | Score |\n|---|---|\n| Ali | 9 |\n| Sara | 10 |");
   ok("xlsx is a zip", xlsx[0] === 0x50 && xlsx[1] === 0x4b);

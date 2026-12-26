@@ -80,7 +80,7 @@ const b64url = (s) => Buffer.from(s, "utf8").toString("base64url");
   const mockBase = `http://127.0.0.1:${mockPort}`;
 
   async function boot(port, extraEnv) {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-google-"));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-google-"));
     const child = spawn(process.execPath, ["server.js"], {
       cwd: path.join(__dirname, ".."),
       env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), SESSION_SECRET: "test-session-secret-0123456789abcdef", PUBLIC_BASE_URL: `http://127.0.0.1:${port}`, ...extraEnv },

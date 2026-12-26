@@ -41,7 +41,7 @@ class Client {
   }
 }
 async function main() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-mfa-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-mfa-"));
   const port = 3511;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),

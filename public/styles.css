@@ -1,5 +1,5 @@
 :root{
-  /* Nexus design tokens (see DESIGN.md) */
+  /* Sahbi design tokens (see DESIGN.md) */
   --ds-color-bg:#0d1f16;--ds-color-bg-2:#173124;--ds-color-surface:rgba(234,244,239,.05);
   --ds-color-surface-2:rgba(234,244,239,.07);--ds-color-border:rgba(170,210,190,.28);
   --ds-color-text:#eaf4ef;--ds-color-muted:#aad2be;--ds-color-primary:#4da277;
@@ -863,7 +863,7 @@ body::before{opacity:.38}
 html[data-theme="light"] body{background:var(--exact-bg)}
 html[data-theme="light"] body::before{opacity:.22}
 
-/* Header: geometric logo + Nexus AI, bell, circular zellige avatar */
+/* Header: geometric logo + Sahbi AI, bell, circular zellige avatar */
 .topbar{position:relative;z-index:5;width:min(560px,100%);margin:0 auto;padding:18px 20px 10px;
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   background:transparent;border:0;-webkit-backdrop-filter:none;box-shadow:none}

@@ -60,7 +60,7 @@ async function main() {
   });
   const mockPort = await listen(mock);
   const mockBase = `http://127.0.0.1:${mockPort}`;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-conn-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-conn-"));
   const children = [];
   async function start(port, env) {
     const child = spawn(process.execPath, ["server.js"], {

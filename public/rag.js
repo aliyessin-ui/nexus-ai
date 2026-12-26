@@ -1,5 +1,5 @@
 "use strict";
-/* Nexus RAG: chat with your documents, zero dependencies.
+/* Sahbi RAG: chat with your documents, zero dependencies.
    Documents are extracted on the device (public/files.js), chunked, and
    stored only in this browser's localStorage. Retrieval is BM25 keyword
    ranking, entirely client-side: free, offline, no key, no embeddings.
@@ -9,7 +9,7 @@
    context formatting and size caps cannot drift between client and server;
    the UI runs only in the browser. */
 // RAG_PURE_START
-const NexusRag = (() => {
+const SahbiRag = (() => {
   const CHUNK_SIZE = 800;
   const CHUNK_OVERLAP = 120;
   const MAX_DOCS = 50;
@@ -300,7 +300,7 @@ const NexusRag = (() => {
     formatDocumentContextBlock,
   };
 })();
-if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
+if (typeof module !== "undefined" && module.exports) module.exports = SahbiRag;
 // RAG_PURE_END
 
 // ---- Browser UI ----
@@ -311,14 +311,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
   if (!listEl) return;
   var toggle = $("rag-enabled"), fileInput = $("rag-file"), status = $("rag-status"),
     usage = $("rag-usage"), pasteName = $("rag-paste-name"), pasteText = $("rag-paste-text");
-  var STORAGE_KEY = "nexus-rag-documents-v1";
+  var STORAGE_KEY = "sahbi-rag-documents-v1";
   var docs = [], enabled = false;
 
   function say(m) { if (status) status.textContent = m; }
   function readStored() {
     try {
       var raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      return { docs: NexusRag.sanitizeStoredDocs(raw.docs), enabled: raw.enabled === true };
+      return { docs: SahbiRag.sanitizeStoredDocs(raw.docs), enabled: raw.enabled === true };
     } catch (e) { return { docs: [], enabled: false }; }
   }
   function load() {
@@ -331,8 +331,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
   // (and keeps the previous state) when the size budget or the browser
   // quota rejects the write, so the UI never claims a document saved.
   function save(nextDocs, nextEnabled, removedIds) {
-    var merged = NexusRag.mergeDocuments(readStored().docs, nextDocs, removedIds || []);
-    if (NexusRag.estimatedStoredBytes(merged) > NexusRag.MAX_STORED_BYTES) {
+    var merged = SahbiRag.mergeDocuments(readStored().docs, nextDocs, removedIds || []);
+    if (SahbiRag.estimatedStoredBytes(merged) > SahbiRag.MAX_STORED_BYTES) {
       say("Document storage is full (about 4 MB in this browser) — not saved. Delete a document first. التخزين ممتلئ.");
       return false;
     }
@@ -356,8 +356,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
     var totalChunks = docs.reduce(function (s, d) { return s + d.chunks.length; }, 0);
     if (usage) {
       usage.textContent = docs.length + " document(s) · " + totalChunks + " chunks · about " +
-        (NexusRag.estimatedStoredBytes(docs) / 1_000_000).toFixed(1) + " / " +
-        (NexusRag.MAX_STORED_BYTES / 1_000_000).toFixed(0) + " MB stored on this device";
+        (SahbiRag.estimatedStoredBytes(docs) / 1_000_000).toFixed(1) + " / " +
+        (SahbiRag.MAX_STORED_BYTES / 1_000_000).toFixed(0) + " MB stored on this device";
     }
     listEl.textContent = "";
     if (!docs.length) {
@@ -379,7 +379,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
       del.setAttribute("aria-label", "Delete document " + doc.name);
       del.addEventListener("click", function () {
         if (!window.confirm("Delete \"" + doc.name + "\" from this device?")) return;
-        if (save(NexusRag.removeDocument(docs, doc.id), enabled, [doc.id])) {
+        if (save(SahbiRag.removeDocument(docs, doc.id), enabled, [doc.id])) {
           render(); say("Deleted " + doc.name + ".");
         }
       });
@@ -390,8 +390,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
   function addDoc(name, text, note) {
     var doc;
     try {
-      doc = NexusRag.makeDocument(name, text);
-      var next = NexusRag.addDocument(docs, doc);
+      doc = SahbiRag.makeDocument(name, text);
+      var next = SahbiRag.addDocument(docs, doc);
       if (!save(next, enabled)) return;
     } catch (e) { say("Error: " + e.message); return; }
     render();
@@ -413,11 +413,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
     fileInput.value = "";
     if (!f) return;
     try {
-      if (typeof NexusFiles === "undefined") throw new Error("File reader not loaded yet — reload and try again.");
-      if (f.size > NexusFiles.MAX_FILE_BYTES) throw new Error("File too large (max 10 MB). الملف كبير بزاف.");
+      if (typeof SahbiFiles === "undefined") throw new Error("File reader not loaded yet — reload and try again.");
+      if (f.size > SahbiFiles.MAX_FILE_BYTES) throw new Error("File too large (max 10 MB). الملف كبير بزاف.");
       say("Reading " + f.name + " on your phone…");
       var bytes = new Uint8Array(await f.arrayBuffer());
-      var r = await NexusFiles.extractText(f.name, bytes, inflate);
+      var r = await SahbiFiles.extractText(f.name, bytes, inflate);
       addDoc(f.name, r.text, r.truncated ? "truncated at 200k chars" : "");
     } catch (e) { say("Error: " + e.message); }
   });
@@ -451,9 +451,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusRag;
 
   // Called by app.js runAgent: undefined = feature off / other agent;
   // {chunks: []} = on but nothing matched (server tells the model so).
-  window.NexusRagContext = function (prompt, agent) {
+  window.SahbiRagContext = function (prompt, agent) {
     if (!enabled || (agent !== "chat" && agent !== "research")) return undefined;
-    var hits = NexusRag.searchDocuments(docs, prompt, NexusRag.TOP_K);
+    var hits = SahbiRag.searchDocuments(docs, prompt, SahbiRag.TOP_K);
     return { chunks: hits.map(function (h) { return { doc: h.doc, text: h.text }; }) };
   };
 

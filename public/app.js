@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Nexus AI frontend (v0.4.0).
+ * Sahbi AI frontend (v0.4.0).
  * History lives in this browser's localStorage only (never keys/tokens).
  * BYOK secrets the user types (provider key, OpenClaw gateway token + URL,
  * Metricool token/ids) are sent per request only and never stored. The
@@ -16,7 +16,7 @@ const AGENT_NAMES = {
   coding: "Coding Agent",
 };
 
-const STORAGE_KEY = "nexus-ai-history-v1";
+const STORAGE_KEY = "sahbi-ai-history-v1";
 
 const LANGUAGES = [
   { code: "darija", english: "Algerian Darija", native: "الدارجة" },
@@ -241,7 +241,7 @@ function renderHeaderAccount() {
 }
 
 // Agent memory: account notes via /api/memory; anonymous notes localStorage only.
-const MEMORY_STORAGE_KEY = "nexus-ai-memory-v1";
+const MEMORY_STORAGE_KEY = "sahbi-ai-memory-v1";
 let memoryNotes = [];
 let memoryEnabled = true;
 function loadLocalMemory() {
@@ -647,12 +647,12 @@ async function loadAccount() {
 async function authAction(path) {
   els.authStatus.textContent = "Working…";
   try {
-    const response = await apiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: els.authEmail.value.trim(), password: els.authPassword.value, mfaCode: (document.getElementById("auth-mfa-code") || {}).value || "", captchaToken: window.NexusCaptcha ? window.NexusCaptcha.token() : "" }) });
+    const response = await apiFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: els.authEmail.value.trim(), password: els.authPassword.value, mfaCode: (document.getElementById("auth-mfa-code") || {}).value || "", captchaToken: window.SahbiCaptcha ? window.SahbiCaptcha.token() : "" }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "Could not create account. Try again.");
     csrfToken = data.csrfToken || csrfToken; els.authPassword.value = ""; els.authStatus.textContent = "Done ✓";
     await loadAccount();
-  } catch (err) { els.authStatus.textContent = err.message; } finally { if (window.NexusCaptcha) window.NexusCaptcha.reset(); }
+  } catch (err) { els.authStatus.textContent = err.message; } finally { if (window.SahbiCaptcha) window.SahbiCaptcha.reset(); }
 }
 
 
@@ -808,29 +808,29 @@ function renderResult(text) {
       copyBtn.addEventListener("click", () => copyText(codeEl.textContent, copyBtn));
       wrapper.appendChild(pre);
       wrapper.appendChild(copyBtn);
-      const fence = window.NexusCoding ? NexusCoding.parseFenceInfo(parts[i + 1] || "") : { lang: String(parts[i + 1] || "").trim().toLowerCase(), path: "" };
+      const fence = window.SahbiCoding ? SahbiCoding.parseFenceInfo(parts[i + 1] || "") : { lang: String(parts[i + 1] || "").trim().toLowerCase(), path: "" };
       const codeLang = fence.lang;
-      if (fence.path && window.NexusSaveToProject) {
+      if (fence.path && window.SahbiSaveToProject) {
         const saveBtn = el("button", "code-copy", "Save to project: " + fence.path);
         saveBtn.type = "button";
-        saveBtn.addEventListener("click", () => window.NexusSaveToProject(fence.path, codeEl.textContent));
+        saveBtn.addEventListener("click", () => window.SahbiSaveToProject(fence.path, codeEl.textContent));
         wrapper.appendChild(saveBtn);
       }
-      if (["js", "javascript", "html", "xml"].includes(codeLang) && window.NexusOpenInCode) {
+      if (["js", "javascript", "html", "xml"].includes(codeLang) && window.SahbiOpenInCode) {
         const openBtn = el("button", "code-copy", "Open in Code tool");
         openBtn.type = "button";
-        openBtn.addEventListener("click", () => window.NexusOpenInCode(codeEl.textContent, codeLang));
+        openBtn.addEventListener("click", () => window.SahbiOpenInCode(codeEl.textContent, codeLang));
         wrapper.appendChild(openBtn);
       }
       els.resultBody.appendChild(wrapper);
     }
   }
-  if (window.NexusCoding && window.NexusSaveAllToProject) {
-    const blocks = NexusCoding.parseCodeBlocks(text).filter((b) => b.path);
+  if (window.SahbiCoding && window.SahbiSaveAllToProject) {
+    const blocks = SahbiCoding.parseCodeBlocks(text).filter((b) => b.path);
     if (blocks.length >= 2) {
       const allBtn = el("button", "code-copy", "Save all " + blocks.length + " code files to project");
       allBtn.type = "button";
-      allBtn.addEventListener("click", () => window.NexusSaveAllToProject(blocks));
+      allBtn.addEventListener("click", () => window.SahbiSaveAllToProject(blocks));
       els.resultBody.appendChild(allBtn);
     }
   }
@@ -1024,8 +1024,8 @@ async function runAgent() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         agent: selectedAgent,
-        includeGoogle: localStorage.getItem("nexus-include-google") === "1" ? true : undefined,
-        documentContext: window.NexusRagContext ? window.NexusRagContext(prompt, selectedAgent) : undefined,
+        includeGoogle: localStorage.getItem("sahbi-include-google") === "1" ? true : undefined,
+        documentContext: window.SahbiRagContext ? window.SahbiRagContext(prompt, selectedAgent) : undefined,
         prompt,
         provider: els.provider.value || undefined,
         model: els.model.value.trim() || undefined,
@@ -1432,7 +1432,7 @@ els.jellykitQuery.addEventListener("keydown", (event) => { if (event.key === "En
 
 // ---------------------------------------------------------------------------
 // Voice Studio: browser speech on the phone + optional per-user VoiceStudio
-// server (BYOK). Languages come ONLY from the Nexus LANGUAGES list above
+// server (BYOK). Languages come ONLY from the Sahbi LANGUAGES list above
 // (77) — no extra VoiceStudio languages are offered. Browser speech and
 // recording run on the phone; microphone permission is asked only on tap.
 // The server URL/token are sent per request only, never stored.
@@ -1449,7 +1449,7 @@ function voiceStatus(message) {
 
 function initVoiceStudio() {
   if (!els.voiceLanguage) return;
-  // Exactly the Nexus languages, nothing more.
+  // Exactly the Sahbi languages, nothing more.
   LANGUAGES.forEach((language) => {
     const option = document.createElement("option");
     option.value = language.code;
@@ -1600,7 +1600,7 @@ function initVoiceStudio() {
       els.voiceAudio.src = serverAudioUrl;
       els.voiceAudio.hidden = false;
       els.voiceServerDownload.href = serverAudioUrl;
-      els.voiceServerDownload.download = `nexus-voice.${data.format || "mp3"}`;
+      els.voiceServerDownload.download = `sahbi-voice.${data.format || "mp3"}`;
       els.voiceServerDownload.hidden = false;
       voiceStatus("Voice ready ✓ — play or download it.");
     } catch (err) {
@@ -1793,7 +1793,7 @@ document.querySelectorAll("[data-hero-agent]").forEach((btn) => {
 
 // ---- Phone tools: client-side only, files never uploaded ----
 // PHONE_TOOLS_PURE_START
-const NexusPhoneTools = {
+const SahbiPhoneTools = {
   dedupeLines: (t) => [...new Set(String(t).split(/\r?\n/))].join("\n"),
   sortLines: (t) => String(t).split(/\r?\n/).sort((a,b)=>a.localeCompare(b)).join("\n"),
   titleCase: (t) => String(t).toLowerCase().replace(/(^|\s)(\S)/g, (m,p,c)=>p+c.toUpperCase()),
@@ -1823,19 +1823,19 @@ const NexusPhoneTools = {
   const TEXT_CAP = 1048576, IMAGE_CAP = 15*1048576;
   const guard = (v) => { if (new Blob([v]).size > TEXT_CAP) throw new Error("Text too large (max 1 MB)."); return v; };
   const download = (blob, name) => { const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); };
-  const updateCount = () => { const c=NexusPhoneTools.count(textEl.value); $("phone-count").textContent = c.words+" words · "+c.chars+" chars"; };
+  const updateCount = () => { const c=SahbiPhoneTools.count(textEl.value); $("phone-count").textContent = c.words+" words · "+c.chars+" chars"; };
   textEl.addEventListener("input", updateCount); updateCount();
   document.querySelectorAll("[data-phone-act]").forEach((b)=>b.addEventListener("click",()=>{
     try {
       const v = guard(textEl.value), act = b.getAttribute("data-phone-act");
-      if (act==="txt"||act==="md") { download(new Blob([v],{type:"text/plain;charset=utf-8"}), "nexus-note."+act); status("Downloaded."); }
+      if (act==="txt"||act==="md") { download(new Blob([v],{type:"text/plain;charset=utf-8"}), "sahbi-note."+act); status("Downloaded."); }
       else if (act==="pdf") {
         const w = window.open("", "_blank"); if (!w) throw new Error("Popup blocked — allow popups to print/PDF.");
         const pre = w.document.createElement("pre"); pre.textContent = v;
         pre.style.cssText = "font:16px/1.6 sans-serif;white-space:pre-wrap;direction:auto;padding:24px";
-        w.document.title = "Nexus document"; w.document.body.appendChild(pre); w.focus(); w.print();
+        w.document.title = "Sahbi document"; w.document.body.appendChild(pre); w.focus(); w.print();
       }
-      else { textEl.value = act==="upper"?v.toUpperCase():act==="lower"?v.toLowerCase():act==="title"?NexusPhoneTools.titleCase(v):act==="dedupe"?NexusPhoneTools.dedupeLines(v):NexusPhoneTools.sortLines(v); updateCount(); status("Done."); }
+      else { textEl.value = act==="upper"?v.toUpperCase():act==="lower"?v.toLowerCase():act==="title"?SahbiPhoneTools.titleCase(v):act==="dedupe"?SahbiPhoneTools.dedupeLines(v):SahbiPhoneTools.sortLines(v); updateCount(); status("Done."); }
     } catch(e){ status(e.message); }
   }));
   const dataEl = $("phone-data");
@@ -1846,10 +1846,10 @@ const NexusPhoneTools = {
       dataEl.value =
         act==="json-format" ? JSON.stringify(JSON.parse(v),null,2) :
         act==="json-minify" ? JSON.stringify(JSON.parse(v)) :
-        act==="csv-json" ? NexusPhoneTools.csvToJson(v) :
-        act==="json-csv" ? NexusPhoneTools.jsonToCsv(v) :
-        act==="b64-enc" ? NexusPhoneTools.b64Encode(v) :
-        act==="b64-dec" ? NexusPhoneTools.b64Decode(v) :
+        act==="csv-json" ? SahbiPhoneTools.csvToJson(v) :
+        act==="json-csv" ? SahbiPhoneTools.jsonToCsv(v) :
+        act==="b64-enc" ? SahbiPhoneTools.b64Encode(v) :
+        act==="b64-dec" ? SahbiPhoneTools.b64Decode(v) :
         act==="url-enc" ? encodeURIComponent(v) : decodeURIComponent(v);
       status("Done ✓");
     } catch(e){ status("Error: "+e.message); }
@@ -1869,9 +1869,9 @@ const NexusPhoneTools = {
       const blob = await new Promise(r=>canvas.toBlob(r,type,0.82));
       if (!blob) throw new Error("This browser cannot create that format.");
       const p=document.createElement("p");
-      p.textContent = NexusPhoneTools.fmtSize(f.size)+" → "+NexusPhoneTools.fmtSize(blob.size)+" · "+canvas.width+"×"+canvas.height;
+      p.textContent = SahbiPhoneTools.fmtSize(f.size)+" → "+SahbiPhoneTools.fmtSize(blob.size)+" · "+canvas.width+"×"+canvas.height;
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-      a.download="nexus-image."+(type==="image/webp"?"webp":"jpg"); a.textContent="Download compressed image"; a.className="ghost-btn";
+      a.download="sahbi-image."+(type==="image/webp"?"webp":"jpg"); a.textContent="Download compressed image"; a.className="ghost-btn";
       out.append(p,a); status("Done — image stayed on your phone.");
     } catch(e){ status("Error: "+e.message); }
   });
@@ -1883,7 +1883,7 @@ const NexusPhoneTools = {
       const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()))]
         .map(x=>x.toString(16).padStart(2,"0")).join("");
       const p=document.createElement("p");
-      p.textContent = f.name+" · "+NexusPhoneTools.fmtSize(f.size)+" · "+(f.type||"unknown type")+"\nSHA-256: "+hash;
+      p.textContent = f.name+" · "+SahbiPhoneTools.fmtSize(f.size)+" · "+(f.type||"unknown type")+"\nSHA-256: "+hash;
       out.appendChild(p); status("Done — file stayed on your phone.");
     } catch(e){ status("Error: "+e.message); }
   });
@@ -1900,7 +1900,7 @@ const NexusPhoneTools = {
   var CODE_CAP = 50000, OUT_CAP = 20000, TIMEOUT_MS = 3000;
   var frame = null, timer = null, outLen = 0, pending = null;
   var EXAMPLES = {
-    hello: { mode: "js", code: "console.log('Hello from Nexus!');\nconsole.log('2 + 3 =', 2 + 3);" },
+    hello: { mode: "js", code: "console.log('Hello from Sahbi!');\nconsole.log('2 + 3 =', 2 + 3);" },
     loop: { mode: "js", code: "for (let i = 1; i <= 5; i++) console.log(i, i * i);" },
     page: { mode: "html", code: "<h1 style='color:#4da277'>Hello!</h1>\n<p>Edit me, then tap Run.</p>\n<button onclick=\"this.textContent='Clicked!'\">Tap me</button>" }
   };
@@ -1920,7 +1920,7 @@ const NexusPhoneTools = {
   window.addEventListener("message", function (e) {
     if (!frame || e.source !== frame.contentWindow) return;
     var d = e.data;
-    if (!d || d.nexusSandbox !== 1 || typeof d.kind !== "string") return;
+    if (!d || d.sahbiSandbox !== 1 || typeof d.kind !== "string") return;
     if (d.kind === "ready") {
       if (pending) { frame.contentWindow.postMessage(pending, "*"); pending = null; }
       return;
@@ -1939,9 +1939,9 @@ const NexusPhoneTools = {
     frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
     frame.className = "code-frame";
-    frame.title = "Nexus code sandbox preview";
+    frame.title = "Sahbi code sandbox preview";
     frame.src = "/sandbox.html";
-    pending = { nexusSandboxRun: 1, mode: modeEl.value, code: code };
+    pending = { sahbiSandboxRun: 1, mode: modeEl.value, code: code };
     wrap.appendChild(frame);
     if (modeEl.value === "js") {
       timer = setTimeout(function () { stop("[stopped after 3s timeout]"); }, TIMEOUT_MS);
@@ -1964,11 +1964,11 @@ const NexusPhoneTools = {
     var blob = new Blob([input.value], { type: html ? "text/html" : "text/javascript" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = html ? "nexus-page.html" : "nexus-code.js";
+    a.download = html ? "sahbi-page.html" : "sahbi-code.js";
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   });
-  window.NexusOpenInCode = function (code, lang) {
+  window.SahbiOpenInCode = function (code, lang) {
     modeEl.value = (lang === "html" || lang === "xml") ? "html" : "js";
     input.value = String(code).slice(0, CODE_CAP);
     var drawer = $("side-drawer"), toggle = $("drawer-toggle");
@@ -1981,7 +1981,7 @@ const NexusPhoneTools = {
 
 /* Design System tool (Phase 5) — client-side only */
 /* DS-LOGIC-START */
-var NexusDS = (function () {
+var SahbiDS = (function () {
   var PRESETS = {
     "emerald-night": { primary: "#4da277", bg: "#0d1f16", surface: "#1a3a2a", text: "#eaf4ef", muted: "#aad2be",
       palette: { 100: "#eaf4ef", 200: "#cde5d9", 300: "#aad2be", 400: "#82bea0", 500: "#4da277", 600: "#3f8562", 700: "#31684c", 800: "#234b37", 900: "#173124" } },
@@ -2059,14 +2059,14 @@ var NexusDS = (function () {
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
   function render() {
-    if (!NexusDS.isHex(hexEl.value)) { $("ds-contrast").textContent = "Enter a hex color like #4da277"; return; }
-    var t = NexusDS.buildTokens(presetEl.value, hexEl.value);
+    if (!SahbiDS.isHex(hexEl.value)) { $("ds-contrast").textContent = "Enter a hex color like #4da277"; return; }
+    var t = SahbiDS.buildTokens(presetEl.value, hexEl.value);
     colorEl.value = t.color.primary;
     var pal = $("ds-palette"); pal.textContent = "";
     Object.keys(t.color.palette).forEach(function (k) {
       var d = document.createElement("div"); d.className = "ds-swatch";
       d.style.background = t.color.palette[k];
-      d.style.color = NexusDS.contrast("#ffffff", t.color.palette[k]) >= 4.5 ? "#ffffff" : "#111111";
+      d.style.color = SahbiDS.contrast("#ffffff", t.color.palette[k]) >= 4.5 ? "#ffffff" : "#111111";
       d.textContent = k + " " + t.color.palette[k];
       pal.appendChild(d);
     });
@@ -2085,23 +2085,23 @@ var NexusDS = (function () {
     chip.style.borderColor = t.color.primary; chip.style.color = t.color.text;
     pv.appendChild(btn); pv.appendChild(inp); pv.appendChild(card); pv.appendChild(chip);
     function aa(r) { return r >= 4.5 ? "AA ✓" : "AA ✗"; }
-    var cText = NexusDS.contrast(t.color.text, t.color.bg);
-    var cPrim = NexusDS.contrast(t.color.primary, t.color.bg);
-    var cOn = NexusDS.contrast(t.color.onPrimary, t.color.primary);
+    var cText = SahbiDS.contrast(t.color.text, t.color.bg);
+    var cPrim = SahbiDS.contrast(t.color.primary, t.color.bg);
+    var cOn = SahbiDS.contrast(t.color.onPrimary, t.color.primary);
     $("ds-contrast").textContent = "Contrast — text/bg " + cText + ":1 " + aa(cText) +
       " · primary/bg " + cPrim + ":1 " + aa(cPrim) + " · on-primary " + cOn + ":1 " + aa(cOn);
-    $("ds-export").value = NexusDS.toCss(t);
+    $("ds-export").value = SahbiDS.toCss(t);
     pv.dataset.json = JSON.stringify(t, null, 2);
   }
   presetEl.addEventListener("change", function () {
-    hexEl.value = NexusDS.PRESETS[presetEl.value].primary; render();
+    hexEl.value = SahbiDS.PRESETS[presetEl.value].primary; render();
   });
   colorEl.addEventListener("input", function () { hexEl.value = colorEl.value; render(); });
   hexEl.addEventListener("input", render);
   $("ds-copy-css").addEventListener("click", function () { if (navigator.clipboard) navigator.clipboard.writeText($("ds-export").value); });
   $("ds-copy-json").addEventListener("click", function () { if (navigator.clipboard) navigator.clipboard.writeText($("ds-preview").dataset.json || ""); });
-  $("ds-download-css").addEventListener("click", function () { download("nexus-design-tokens.css", $("ds-export").value, "text/css"); });
-  $("ds-download-json").addEventListener("click", function () { download("nexus-design-tokens.json", $("ds-preview").dataset.json || "{}", "application/json"); });
+  $("ds-download-css").addEventListener("click", function () { download("sahbi-design-tokens.css", $("ds-export").value, "text/css"); });
+  $("ds-download-json").addEventListener("click", function () { download("sahbi-design-tokens.json", $("ds-preview").dataset.json || "{}", "application/json"); });
   render();
 })();
 
@@ -2359,7 +2359,7 @@ async function loadSchedules() {
 
 /* Theme switcher: Dark / Light / System (persisted, system follows OS live) */
 (function initTheme(){
-  var KEY="nexus-ai-theme";
+  var KEY="sahbi-ai-theme";
   var mq=window.matchMedia("(prefers-color-scheme: dark)");
   function pref(){var p=document.documentElement.dataset.themePref;return (p==="dark"||p==="light"||p==="system")?p:"system";}
   function apply(p){

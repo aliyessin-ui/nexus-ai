@@ -1,5 +1,5 @@
 "use strict";
-/* Nexus Gmail + Google Calendar panel. Each user connects their OWN
+/* Sahbi Gmail + Google Calendar panel. Each user connects their OWN
    Google account (OAuth); tokens stay on the server, encrypted, and are
    never shown here. Sends/event creation always confirm first. */
 (function () {
@@ -34,7 +34,7 @@
     }
     connect.disabled = false;
     if (!status.authenticated) {
-      say("Log in to Nexus first, then connect your Google account.");
+      say("Log in to Sahbi first, then connect your Google account.");
       disconnect.hidden = true; return;
     }
     if (status.connected) {
@@ -63,11 +63,11 @@
     return p;
   }
   $("google-connect").addEventListener("click", function () {
-    if (status && !status.authenticated) { say("Log in to Nexus first, then connect Google."); return; }
+    if (status && !status.authenticated) { say("Log in to Sahbi first, then connect Google."); return; }
     window.location.href = "/api/google/connect";
   });
   $("google-disconnect").addEventListener("click", async function () {
-    if (!window.confirm("Disconnect Google from Nexus? Access is revoked at Google and the stored connection is deleted.")) return;
+    if (!window.confirm("Disconnect Google from Sahbi? Access is revoked at Google and the stored connection is deleted.")) return;
     try {
       await ensureCsrf();
       var res = await apiFetch("/api/google/disconnect", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -78,9 +78,9 @@
     } catch (e) { say(e.message); }
   });
   var include = $("google-include");
-  include.checked = localStorage.getItem("nexus-include-google") === "1";
+  include.checked = localStorage.getItem("sahbi-include-google") === "1";
   include.addEventListener("change", function () {
-    localStorage.setItem("nexus-include-google", include.checked ? "1" : "0");
+    localStorage.setItem("sahbi-include-google", include.checked ? "1" : "0");
   });
   $("google-gmail-list").addEventListener("click", async function () {
     var box = $("google-gmail-results"); box.textContent = ""; $("google-gmail-text").textContent = "";
@@ -152,7 +152,7 @@
       connected: "Google connected ✓",
       denied: "Google connection cancelled — nothing was connected.",
       "state-mismatch": "Google connection failed a security check. Try connecting again.",
-      "no-refresh-token": "Google did not return a refresh token. Remove Nexus from your Google account permissions, then connect again.",
+      "no-refresh-token": "Google did not return a refresh token. Remove Sahbi from your Google account permissions, then connect again.",
       error: "Google connection failed. Try again.",
     };
     loadStatus().then(function () { if (messages[outcome]) say(messages[outcome]); });

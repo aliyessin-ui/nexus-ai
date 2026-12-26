@@ -1,11 +1,11 @@
 "use strict";
-// Nexus AI service worker: app-shell cache, network-first navigations,
+// Sahbi AI service worker: app-shell cache, network-first navigations,
 // API never cached.
 // SINGLE VERSION SOURCE: bump SHELL_VERSION here on any shell change;
 // the cache name is derived from it and nothing else hard-codes a
 // version (pwa.js deliberately does not duplicate it).
-const SHELL_VERSION = "v10";
-const CACHE_NAME = `nexus-shell-${SHELL_VERSION}`;
+const SHELL_VERSION = "v11";
+const CACHE_NAME = `sahbi-shell-${SHELL_VERSION}`;
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/tools.js", "/files.js", "/rag.js", "/mcp.js", "/coding.js", "/google.js", "/captcha.js", "/pwa.js", "/i18n.js",
   "/theme-init.js", "/manifest.webmanifest", "/offline.html",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/fennec.webp"];

@@ -1,14 +1,14 @@
 "use strict";
 
 /**
- * Engineering Skills adapted for Nexus AI from mattpocock/skills
+ * Engineering Skills adapted for Sahbi AI from mattpocock/skills
  * (https://github.com/mattpocock/skills), commit
  * 688f28b1fffc493a91d0d92f4a41ec1a8a853194.
  * Copyright (c) 2026 Matt Pocock. MIT licence: see
  * LICENSE-MATT-POCOCK.txt in this folder.
  *
  * Only the 27 promoted skills from the upstream plugin are included.
- * Executable template scripts are intentionally not bundled; Nexus injects
+ * Executable template scripts are intentionally not bundled; Sahbi injects
  * one selected skill's Markdown instructions (plus any skill it delegates
  * to) into that request only.
  */

@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-If you find a security issue in Nexus AI, please report it privately instead
+If you find a security issue in Sahbi AI, please report it privately instead
 of opening a public issue with exploit details. Use GitHub's private
 vulnerability reporting for this repository if it is enabled
 (**Security → Report a vulnerability**), and include:
@@ -133,7 +133,7 @@ webhook sends and image generation require an explicit
   part of the next step's prompt through `{{previous}}`, and the run
   input enters through `{{input}}`. Model output, pasted text, or
   searched content can therefore carry instructions into later steps
-  (for example "ignore the task and write X instead"). Nexus caps the
+  (for example "ignore the task and write X instead"). Sahbi caps the
   substituted text (`{{previous}}` 4,000 characters, finished prompt
   8,000), keeps the agent system prompts and memory guard wording in
   place on every step, and runs steps as plain model calls — a workflow
@@ -209,7 +209,7 @@ webhook sends and image generation require an explicit
   one. DNS-rebinding (TOCTOU) between the check and the fetch remains a
   residual risk, as with RSS. Protect your OpenClaw gateway itself with
   its token and do not expose it publicly without authentication; only
-  enter your token/URL on a Nexus deployment you trust, since that
+  enter your token/URL on a Sahbi deployment you trust, since that
   deployment's server relays them to your gateway.
 
 - Linking uses a 6-digit code shown once in the drawer, stored hashed,
@@ -217,7 +217,7 @@ webhook sends and image generation require an explicit
   limits. Only the one linked private chat can trigger AI replies
   (unlimited usage; anti-abuse rate limits only) or `/memory on|off`;
   everyone else gets link help and spends nothing. One bot can be
-  connected to only one Nexus account. Message length is capped and
+  connected to only one Sahbi account. Message length is capped and
   with the same delimited, data-not-instructions guard as web runs.
 
 ## Scheduled tasks
@@ -237,7 +237,7 @@ rate-limited. Missed schedules run once, then jump to the next future slot.
   credentials/query/fragment; http loopback only with
   `VOICESTUDIO_ALLOW_LOCAL=true`), redirects are not followed, audio
   responses are size-capped (10 MB) and timed out, and the URL/token
-  are never stored, logged, or returned. Only the 77 Nexus language
+  are never stored, logged, or returned. Only the 77 Sahbi language
   codes are accepted server-side. VoiceStudio is AGPL-3.0 and its
   default model weights are non-commercial; no VoiceStudio code is
   included here. Clone only your own or a permitted voice.

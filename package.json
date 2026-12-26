@@ -1,5 +1,5 @@
 {
-  "description": "Nexus AI \u2014 open-source, phone-first AI agent dashboard with Research, Chat, Automation and Coding agents, accounts, connectors and 77 languages. Self-hosted; everyone gets every feature.",
+  "description": "Sahbi AI \u2014 open-source, phone-first AI agent dashboard with Research, Chat, Automation and Coding agents, accounts, connectors and 77 languages. Self-hosted; everyone gets every feature.",
   "engines": {
     "node": ">=22"
   },
@@ -15,7 +15,7 @@
     "arabic"
   ],
   "license": "MIT",
-  "name": "nexus-ai",
+  "name": "sahbi-ai",
   "private": false,
   "scripts": {
     "check": "node --check server.js && node --check lib/store.js && node --check lib/mfa.js && node --check lib/ssrf.js && node --check lib/pinned-fetch.js && node --check lib/email.js && node --check lib/sqlite-store.js && node --check public/tools.js && node --check public/pwa.js && node --check public/sw.js && node --check public/app.js && node --check skills/matt-pocock-skills.js && node --check public/files.js && node --check public/coding.js && node --check lib/google.js && node --check lib/captcha.js && node --check public/captcha.js && node --check public/google.js && node --check public/rag.js && node --check lib/mcp.js && node --check public/mcp.js && node --check public/i18n.js",

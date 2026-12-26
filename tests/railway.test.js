@@ -44,7 +44,7 @@ async function main() {
   for (const f of ["RAILWAY-SETUP.md", "legal/PRIVACY-DRAFT.md", "legal/TERMS-DRAFT.md", "legal/SUPPORT-DRAFT.md", "ROADMAP.md", "LICENSE"]) {
     ok(fs.existsSync(path.join(root, f)), `exists ${f}`);
   }
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-railway-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-railway-"));
   const port = 3421;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: root,

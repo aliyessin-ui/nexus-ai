@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexus AI — Your AI. Your Digital Workforce.</title>
-  <meta name="description" content="Nexus AI: research, chat, automation and coding agents in one phone-first workspace." />
+  <title>Sahbi AI — Your smart sahbi, right in your phone</title>
+  <meta name="description" content="Sahbi AI: research, chat, automation and coding agents in one phone-first workspace." />
   <script src="/theme-init.js?v=skills1"></script>
   <link rel="stylesheet" href="/styles.css?v=skills1" />
   <link rel="manifest" href="/manifest.webmanifest" />
@@ -13,13 +13,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%234da277'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%234da277'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#top" aria-label="Nexus AI home">
+    <a class="brand" href="#top" aria-label="Sahbi AI home">
       <span class="brand-mark" aria-hidden="true"><svg class="brand-logo" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M24 3 42 13v22L24 45 6 35V13Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M15 34V14l18 20V14" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 3v10M42 13 32 18M6 13l10 5M24 45V35" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></span>
-      <span class="brand-name">Nexus <span class="brand-ai">AI</span><span class="brand-dot" aria-hidden="true">.</span></span>
+      <span class="brand-name">Sahbi <span class="brand-ai">AI</span><span class="brand-dot" aria-hidden="true">.</span></span>
     </a>
     <nav class="top-actions" aria-label="Main">
       <a class="icon-btn bell-btn" id="header-account" href="#history-panel" data-drawer-target="history-panel" aria-label="Notifications and history"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M10 21a2.2 2.2 0 0 0 4 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span class="bell-dot" aria-hidden="true"></span></a>
@@ -42,8 +42,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <span class="badge"><span aria-hidden="true">✦</span> MADE FOR ALGERIA</span>
-        <h1 id="hero-title">Your AI.<br /><span class="hero-green">Your<br />workforce.</span></h1>
-        <p class="tagline-ar" dir="rtl" lang="ar"><span>ذكاؤك الاصطناعي...</span><span>قوة عملك.</span></p>
+        <h1 id="hero-title">Your smart sahbi,<br /><span class="hero-green">right in<br />your phone.</span></h1>
+        <p class="tagline-ar" dir="rtl" lang="ar"><span>صاحبك الذكي يساعدك،</span><span>في تلفونك.</span></p>
         <p class="hero-sub">Tasks, docs &amp; ideas — done with you, in Arabic and English.</p>
       </div>
       <div class="fennec-wrap" aria-hidden="true">
@@ -66,7 +66,7 @@
         <kbd class="composer-kbd" aria-hidden="true">⌘ K</kbd>
       </div>
       <label class="sr-only" for="prompt">Your task</label>
-      <textarea id="prompt" dir="auto" rows="4" maxlength="8000" placeholder="Ask Nexus anything..."></textarea>
+      <textarea id="prompt" dir="auto" rows="4" maxlength="8000" placeholder="Ask Sahbi anything..."></textarea>
       <img id="composer-image-preview" class="composer-image-preview" alt="Attached image preview" hidden />
       <div class="composer-toolbar">
         <button type="button" class="tool-icon-btn" id="composer-plus" aria-label="New task"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -150,10 +150,10 @@
         <h2 id="result-title">Result</h2>
         <div class="result-actions">
           <button type="button" id="copy-result" class="ghost-btn">Copy</button>
-          <button type="button" class="ghost-btn" data-nexus-export="md" data-nexus-export-source="result">.md</button>
-          <button type="button" class="ghost-btn" data-nexus-export="docx" data-nexus-export-source="result">.docx</button>
-          <button type="button" class="ghost-btn" data-nexus-export="xlsx" data-nexus-export-source="result">.xlsx</button>
-          <button type="button" class="ghost-btn" data-nexus-export="pdf" data-nexus-export-source="result">.pdf</button>
+          <button type="button" class="ghost-btn" data-sahbi-export="md" data-sahbi-export-source="result">.md</button>
+          <button type="button" class="ghost-btn" data-sahbi-export="docx" data-sahbi-export-source="result">.docx</button>
+          <button type="button" class="ghost-btn" data-sahbi-export="xlsx" data-sahbi-export-source="result">.xlsx</button>
+          <button type="button" class="ghost-btn" data-sahbi-export="pdf" data-sahbi-export-source="result">.pdf</button>
           <button type="button" id="send-webhook" class="ghost-btn">Webhook</button>
           <button type="button" id="close-result" class="ghost-btn">Close</button>
         </div>
@@ -189,7 +189,7 @@
       <summary><span class="fold-icon" aria-hidden="true">◎</span>Languages<span class="lang-count">77</span></summary>
       <div class="fold-body">
         <div id="languages-list" class="languages-list" aria-label="Supported languages"></div>
-        <p class="language-note">Write in any language — Nexus answers in the same language. Quality depends on the model you choose.</p>
+        <p class="language-note">Write in any language — Sahbi answers in the same language. Quality depends on the model you choose.</p>
       </div>
     </details>
     <section class="panel account-panel" id="account" aria-label="Account">
@@ -347,7 +347,7 @@
         </div>
         <div class="tool voice-tool" id="voice-tool">
           <h3><span class="tool-icon" aria-hidden="true">♪</span>Voice Studio · الصوت</h3>
-          <p class="connector-hint">Only the 77 languages Nexus already supports. غير اللغات المدعومة في Nexus.</p>
+          <p class="connector-hint">Only the 77 languages Sahbi already supports. غير اللغات المدعومة في Sahbi.</p>
           <div class="tool-row">
             <select id="voice-language" aria-label="Voice language"></select>
           </div>
@@ -366,7 +366,7 @@
           <div class="phone-btns">
             <button type="button" class="ghost-btn" id="voice-record">Record · سجّل</button>
             <button type="button" class="ghost-btn" id="voice-record-stop" disabled>Stop recording</button>
-            <a class="ghost-btn voice-download" id="voice-record-download" hidden download="nexus-recording.webm">Download recording</a>
+            <a class="ghost-btn voice-download" id="voice-record-download" hidden download="sahbi-recording.webm">Download recording</a>
           </div>
           <audio id="voice-audio" controls hidden></audio>
           <details class="phone-sub"><summary>VoiceStudio server (your own) · سيرفرك</summary>
@@ -379,7 +379,7 @@
             <div class="phone-btns">
               <button type="button" class="ghost-btn" id="voice-server-health">Check server</button>
               <button type="button" class="ghost-btn" id="voice-server-speak">Generate voice</button>
-              <a class="ghost-btn voice-download" id="voice-server-download" hidden download="nexus-voice.mp3">Download audio</a>
+              <a class="ghost-btn voice-download" id="voice-server-download" hidden download="sahbi-voice.mp3">Download audio</a>
             </div>
             <p class="connector-hint">Your own VoiceStudio server (BYOK): URL + token are sent for this request only — never stored. Clone only your own voice, or a voice whose owner gave permission.</p>
           </details>
@@ -391,7 +391,7 @@
         
         <div class="tool code-tool" id="code-tool">
           <h3><span class="tool-icon" aria-hidden="true">&lt;/&gt;</span>Code · الكود</h3>
-          <p class="connector-hint">Runs only in a sandbox in your browser — no access to your Nexus account or keys, no network. الكود يخدم غير في هاتفك.</p>
+          <p class="connector-hint">Runs only in a sandbox in your browser — no access to your Sahbi account or keys, no network. الكود يخدم غير في هاتفك.</p>
           <div class="tool-row">
             <select id="code-mode" aria-label="Code mode">
               <option value="js">JavaScript</option>
@@ -400,7 +400,7 @@
             <button type="button" id="code-run" class="ghost-btn">Run · شغّل</button>
           </div>
           <label class="sr-only" for="code-input">Code</label>
-          <textarea id="code-input" dir="ltr" rows="8" maxlength="50000" spellcheck="false" placeholder="console.log('Hello from Nexus');"></textarea>
+          <textarea id="code-input" dir="ltr" rows="8" maxlength="50000" spellcheck="false" placeholder="console.log('Hello from Sahbi');"></textarea>
           <div class="phone-btns">
             <button type="button" class="ghost-btn" data-code-example="hello">Example: hello</button>
             <button type="button" class="ghost-btn" data-code-example="loop">Example: loop</button>
@@ -537,9 +537,9 @@
               <button type="button" class="ghost-btn" data-phone-act="txt">Download .txt</button>
               <button type="button" class="ghost-btn" data-phone-act="md">Download .md</button>
               <button type="button" class="ghost-btn" data-phone-act="pdf">Print / PDF</button>
-              <button type="button" class="ghost-btn" data-nexus-export="docx">Download .docx</button>
-              <button type="button" class="ghost-btn" data-nexus-export="xlsx">Download .xlsx</button>
-              <button type="button" class="ghost-btn" data-nexus-export="pdf">Download .pdf</button>
+              <button type="button" class="ghost-btn" data-sahbi-export="docx">Download .docx</button>
+              <button type="button" class="ghost-btn" data-sahbi-export="xlsx">Download .xlsx</button>
+              <button type="button" class="ghost-btn" data-sahbi-export="pdf">Download .pdf</button>
               <button type="button" class="ghost-btn" data-phone-act="upper">UPPER</button>
               <button type="button" class="ghost-btn" data-phone-act="lower">lower</button>
               <button type="button" class="ghost-btn" data-phone-act="title">Title Case</button>
@@ -703,7 +703,7 @@
         <ul id="history-list" class="history-list"></ul>
       </div>
     </details>
-    <div class="drawer-foot"><button type="button" id="pwa-notify-optin" class="ghost-btn">Enable result notifications</button><span class="foot-mark" aria-hidden="true">N</span><div><strong id="drawer-account-name">Guest</strong><small id="drawer-account-sub">Open source · Nexus AI · Algeria</small></div></div>
+    <div class="drawer-foot"><button type="button" id="pwa-notify-optin" class="ghost-btn">Enable result notifications</button><span class="foot-mark" aria-hidden="true">N</span><div><strong id="drawer-account-name">Guest</strong><small id="drawer-account-sub">Open source · Sahbi AI · Algeria</small></div></div>
     </div>
   </aside>
 

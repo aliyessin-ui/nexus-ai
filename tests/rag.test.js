@@ -143,9 +143,9 @@ ok(html.includes("Use my documents") && html.includes("BM25 keyword matching") &
    html.includes("stay on this device"), "honest limits in UI");
 ok(html.includes("/rag.js"), "rag.js loaded");
 const appJs = fs.readFileSync(path.join(__dirname, "..", "public/app.js"), "utf8");
-ok(appJs.includes("NexusRagContext(prompt, selectedAgent)"), "chat flow sends documentContext");
+ok(appJs.includes("SahbiRagContext(prompt, selectedAgent)"), "chat flow sends documentContext");
 const sw = fs.readFileSync(path.join(__dirname, "..", "public/sw.js"), "utf8");
-ok(sw.includes('"/rag.js"') && sw.includes('SHELL_VERSION = "v10"'), "service worker shell includes rag.js, version bumped");
+ok(sw.includes('"/rag.js"') && sw.includes('SHELL_VERSION = "v11"'), "service worker shell includes rag.js, version bumped");
 
 // ---- Server injection via mock provider ----
 function listen(server) { return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port))); }
@@ -171,7 +171,7 @@ async function main() {
     });
   });
   const mockPort = await listen(mock);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-rag-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-rag-"));
   const dataFile = path.join(tmp, "data.json");
   const port = 3499;
   const child = spawn(process.execPath, ["server.js"], {

@@ -1,5 +1,5 @@
 name: Bug report / تبليغ على مشكلة
-description: Something in Nexus AI does not work as expected
+description: Something in Sahbi AI does not work as expected
 title: "[Bug] "
 labels: ["bug"]
 body:
@@ -26,7 +26,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Open Nexus AI
+        1. Open Sahbi AI
         2. Choose the Research Agent
         3. …
     validations:
@@ -34,7 +34,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Nexus AI version
+      label: Sahbi AI version
       placeholder: e.g. v0.2.0
     validations:
       required: false

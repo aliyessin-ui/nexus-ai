@@ -6,7 +6,7 @@ const { spawn } = require("node:child_process");
 let passed = 0;
 function ok(cond, name) { if (!cond) throw new Error(`FAIL: ${name}`); passed++; console.log(`ok ${passed} - ${name}`); }
 async function main() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-smoke-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-smoke-"));
   const port = 3431;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),

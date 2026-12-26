@@ -4,7 +4,7 @@
 // Cloudflare ONLY when the server reports CAPTCHA configured
 // (GET /api/captcha); otherwise nothing is loaded and the auth box is
 // unchanged. Tokens are single-use: callers reset() after every attempt.
-window.NexusCaptcha = (function () {
+window.SahbiCaptcha = (function () {
   var widgetId = null;
   var token = "";
   var configured = false;

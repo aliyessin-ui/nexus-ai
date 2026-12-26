@@ -1,10 +1,10 @@
 "use strict";
-/* Nexus Files: client-side document reading + export, zero dependencies.
+/* Sahbi Files: client-side document reading + export, zero dependencies.
    Files are processed on the phone; nothing is uploaded except the image
    the user explicitly sends for AI transcription (OCR) with their own key.
    Pure core is testable in Node (inflate injected); UI runs in browser. */
 // FILES_PURE_START
-const NexusFiles = (() => {
+const SahbiFiles = (() => {
   const MAX_FILE_BYTES = 10 * 1024 * 1024;
   const MAX_TEXT_CHARS = 200000;
   const crcTable = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
@@ -173,7 +173,7 @@ const NexusFiles = (() => {
     return zipWrite([
       { name: "[Content_Types].xml", data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>') },
       { name: "_rels/.rels", data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
-      { name: "xl/workbook.xml", data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Nexus" sheetId="1" r:id="rId1"/></sheets></workbook>') },
+      { name: "xl/workbook.xml", data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sahbi" sheetId="1" r:id="rId1"/></sheets></workbook>') },
       { name: "xl/_rels/workbook.xml.rels", data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>') },
       { name: "xl/worksheets/sheet1.xml", data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`) },
     ]);
@@ -208,16 +208,16 @@ const NexusFiles = (() => {
   }
   return { MAX_FILE_BYTES, MAX_TEXT_CHARS, crc32, zipWrite, zipRead, docxToText, xlsxToText, pdfToText, extractText, makeDocx, makeXlsx, makePdf, textToRows };
 })();
-if (typeof module !== "undefined" && module.exports) module.exports = NexusFiles;
+if (typeof module !== "undefined" && module.exports) module.exports = SahbiFiles;
 // FILES_PURE_END
 
 // ---- Browser UI ----
 (function () {
   if (typeof document === "undefined") return;
   var $ = function (id) { return document.getElementById(id); };
-  var input = $("nexus-file"); if (!input) return;
-  var out = $("nexus-file-output"), status = $("nexus-file-status");
-  var extracted = "", extractedName = "nexus-file";
+  var input = $("sahbi-file"); if (!input) return;
+  var out = $("sahbi-file-output"), status = $("sahbi-file-status");
+  var extracted = "", extractedName = "sahbi-file";
   function say(m) { if (status) status.textContent = m; }
   function download(blob, name) { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); }
   async function inflateWith(format, bytes) {
@@ -236,17 +236,17 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusFiles
   }
   input.addEventListener("change", async function () {
     var f = input.files[0]; if (!f) return;
-    extractedName = f.name.replace(/\.[^.]+$/, "") || "nexus-file";
+    extractedName = f.name.replace(/\.[^.]+$/, "") || "sahbi-file";
     try {
-      if (f.size > NexusFiles.MAX_FILE_BYTES) throw new Error("File too large (max 10 MB). الملف كبير بزاف.");
+      if (f.size > SahbiFiles.MAX_FILE_BYTES) throw new Error("File too large (max 10 MB). الملف كبير بزاف.");
       if (f.type.startsWith("image/")) { say("Image ready — press AI transcription (OCR). الصورة واجدة، اضغط نسخ بالذكاء الاصطناعي."); showText("", f.name + " · image"); return; }
       var bytes = new Uint8Array(await f.arrayBuffer());
-      var r = await NexusFiles.extractText(f.name, bytes, inflate);
+      var r = await SahbiFiles.extractText(f.name, bytes, inflate);
       showText(r.text, r.kind.toUpperCase() + (r.truncated ? " · truncated at 200k chars" : ""));
       say("Extracted on your phone — nothing uploaded. تم الاستخراج في هاتفك.");
     } catch (e) { say("Error: " + e.message); }
   });
-  $("nexus-file-use").addEventListener("click", function () {
+  $("sahbi-file-use").addEventListener("click", function () {
     if (!extracted) { say("Extract a file first."); return; }
     var prompt = $("prompt"); if (!prompt) return;
     var block = "\n\n--- File: " + extractedName + " ---\n" + extracted.slice(0, 6000);
@@ -254,11 +254,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusFiles
     prompt.scrollIntoView({ behavior: "smooth", block: "center" }); prompt.focus();
     say("Added to prompt (first 6000 chars). تزاد في الطلب.");
   });
-  $("nexus-file-copy").addEventListener("click", async function () {
+  $("sahbi-file-copy").addEventListener("click", async function () {
     if (!extracted) { say("Extract a file first."); return; }
     await navigator.clipboard.writeText(extracted); say("Copied ✓");
   });
-  $("nexus-file-ocr").addEventListener("click", async function () {
+  $("sahbi-file-ocr").addEventListener("click", async function () {
     var f = input.files[0];
     if (!f || !f.type.startsWith("image/")) { say("Choose an image first for AI transcription."); return; }
     say("Transcribing with your AI provider… يستعمل مفتاحك وحصتك.");
@@ -281,17 +281,17 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusFiles
     } catch (e) { say("Error: " + e.message); }
   });
   // Export buttons (result panel + phone text tool share data-export)
-  document.querySelectorAll("[data-nexus-export]").forEach(function (btn) {
+  document.querySelectorAll("[data-sahbi-export]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      var format = btn.getAttribute("data-nexus-export");
-      var source = btn.getAttribute("data-nexus-export-source");
+      var format = btn.getAttribute("data-sahbi-export");
+      var source = btn.getAttribute("data-sahbi-export-source");
       var text = source === "result" ? ($("result-body") ? $("result-body").innerText : "") : ($("phone-text") ? $("phone-text").value : extracted);
       if (!text || !text.trim()) { say("Nothing to export yet."); return; }
-      var name = "nexus-result";
+      var name = "sahbi-result";
       if (format === "md" || format === "txt") download(new Blob([text], { type: "text/plain;charset=utf-8" }), name + "." + format);
-      else if (format === "docx") download(new Blob([NexusFiles.makeDocx(text)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), name + ".docx");
-      else if (format === "xlsx") download(new Blob([NexusFiles.makeXlsx(text)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name + ".xlsx");
-      else if (format === "pdf") download(new Blob([NexusFiles.makePdf(text)], { type: "application/pdf" }), name + ".pdf");
+      else if (format === "docx") download(new Blob([SahbiFiles.makeDocx(text)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), name + ".docx");
+      else if (format === "xlsx") download(new Blob([SahbiFiles.makeXlsx(text)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name + ".xlsx");
+      else if (format === "pdf") download(new Blob([SahbiFiles.makePdf(text)], { type: "application/pdf" }), name + ".pdf");
       say("Downloaded ." + format + (format === "pdf" ? " — PDF is Latin-text best; use DOCX for Arabic." : ""));
     });
   });

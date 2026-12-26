@@ -31,7 +31,7 @@ function listen(s) { return new Promise((r) => s.listen(0, "127.0.0.1", () => r(
     { path: "app.js", content: "console.log(2)" },
   ], "index.html");
   ok("inline css+js", html.includes("<style>") && html.includes("#4da277") && html.includes("console.log(2)") && !html.includes('src="app.js"'));
-  // ZIP export/import round-trip via NexusFiles
+  // ZIP export/import round-trip via SahbiFiles
   const enc = new TextEncoder(), dec = new TextDecoder();
   const zip = F.zipWrite([
     { name: "index.html", data: enc.encode("<h1>Hi</h1>") },
@@ -58,7 +58,7 @@ function listen(s) { return new Promise((r) => s.listen(0, "127.0.0.1", () => r(
     });
   });
   const mockPort = await listen(mock);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-coding-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-coding-"));
   const port = 3477;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),

@@ -1,5 +1,5 @@
 "use strict";
-// Nexus AI tools module: Engineering Skills picker + account controls.
+// Sahbi AI tools module: Engineering Skills picker + account controls.
 // Loaded after app.js; shares its globals (els, apiFetch, csrfToken,
 // connectorsData, loadAccount, fillComposer).
 
@@ -52,7 +52,7 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
-        link.download = "nexus-ai-account-export.json";
+        link.download = "sahbi-ai-account-export.json";
         link.click();
         URL.revokeObjectURL(link.href);
         els.authStatus.textContent = "Export downloaded ✓";
@@ -75,7 +75,7 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
   document.getElementById("account-mfa-enable").addEventListener("click", () => accountAction("mfa-enable"));
   document.getElementById("account-mfa-disable").addEventListener("click", () => accountAction("mfa-disable"));
   document.getElementById("account-delete").addEventListener("click", () => {
-    if (window.confirm("Delete your Nexus AI account and its saved data? This cannot be undone.")) accountAction("delete");
+    if (window.confirm("Delete your Sahbi AI account and its saved data? This cannot be undone.")) accountAction("delete");
   });
 })();
 
@@ -104,14 +104,14 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
   }
   const resetBtn = document.getElementById("auth-reset-request");
   if (resetBtn) resetBtn.addEventListener("click", async () => {
-    const { data } = await post("/api/auth/password-reset-request", { email: els.authEmail.value.trim(), captchaToken: window.NexusCaptcha ? window.NexusCaptcha.token() : "" });
-    if (window.NexusCaptcha) window.NexusCaptcha.reset();
+    const { data } = await post("/api/auth/password-reset-request", { email: els.authEmail.value.trim(), captchaToken: window.SahbiCaptcha ? window.SahbiCaptcha.token() : "" });
+    if (window.SahbiCaptcha) window.SahbiCaptcha.reset();
     els.authStatus.textContent = data.message || data.error || "Done.";
   });
   const resendBtn = document.getElementById("auth-resend-verification");
   if (resendBtn) resendBtn.addEventListener("click", async () => {
-    const { data } = await post("/api/auth/resend-verification", { email: els.authEmail.value.trim(), captchaToken: window.NexusCaptcha ? window.NexusCaptcha.token() : "" });
-    if (window.NexusCaptcha) window.NexusCaptcha.reset();
+    const { data } = await post("/api/auth/resend-verification", { email: els.authEmail.value.trim(), captchaToken: window.SahbiCaptcha ? window.SahbiCaptcha.token() : "" });
+    if (window.SahbiCaptcha) window.SahbiCaptcha.reset();
     els.authStatus.textContent = data.message || data.error || "Done.";
   });
 })();

@@ -80,13 +80,13 @@ async function main() {
     });
   });
   const mockPort = await listen(mock);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-sched-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-sched-"));
   const port = 3493;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: root,
     env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: path.join(tmp, "data.json"), NODE_ENV: "production",
       SESSION_SECRET: "test-session-secret-that-is-at-least-32-chars",
-      PUBLIC_BASE_URL: "https://nexus.example.test",
+      PUBLIC_BASE_URL: "https://sahbi.example.test",
       POE_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
       GROQ_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
       SCHEDULE_CHECK_MS: "60000" },
@@ -191,7 +191,7 @@ async function main() {
       cwd: root,
       env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: dataFile,
         SESSION_SECRET: "test-session-secret-that-is-at-least-32-chars",
-        PUBLIC_BASE_URL: "https://nexus.example.test",
+        PUBLIC_BASE_URL: "https://sahbi.example.test",
         POE_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
         OPENAI_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
         SCHEDULE_CHECK_MS: "1000" },

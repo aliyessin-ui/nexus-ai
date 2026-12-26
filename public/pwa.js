@@ -1,5 +1,5 @@
 "use strict";
-// Nexus AI PWA: service worker, install prompt, share target, local
+// Sahbi AI PWA: service worker, install prompt, share target, local
 // notifications for scheduled-task inbox results (opt-in only).
 (function initPwa() {
   // Share target: fill composer, never auto-send.
@@ -52,7 +52,7 @@
   }
 
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const dismissed = () => { try { return localStorage.getItem("nexus-install-dismissed") === "1"; } catch { return false; } };
+  const dismissed = () => { try { return localStorage.getItem("sahbi-install-dismissed") === "1"; } catch { return false; } };
   function banner(text, actionLabel, onAction, force) {
     // Update banners (force) ignore install-banner dismissal/standalone:
     // an installed app still needs its update prompt.
@@ -73,7 +73,7 @@
     close.type = "button"; close.className = "pwa-banner-close"; close.textContent = "✕";
     close.setAttribute("aria-label", "Dismiss install hint");
     close.addEventListener("click", () => {
-      if (!force) { try { localStorage.setItem("nexus-install-dismissed", "1"); } catch {} }
+      if (!force) { try { localStorage.setItem("sahbi-install-dismissed", "1"); } catch {} }
       bar.remove();
     });
     bar.appendChild(close);
@@ -83,7 +83,7 @@
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     deferredPrompt = event;
-    banner("Install Nexus AI on your phone", "Install", async () => {
+    banner("Install Sahbi AI on your phone", "Install", async () => {
       if (!deferredPrompt) return;
       deferredPrompt.prompt();
       await deferredPrompt.userChoice.catch(() => {});
@@ -92,7 +92,7 @@
   });
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (isIos && !standalone) {
-    banner("Install Nexus AI: tap Share, then Add to Home Screen", null, null);
+    banner("Install Sahbi AI: tap Share, then Add to Home Screen", null, null);
   }
 
   // Local notifications (no push server): opt-in button + inbox polling
@@ -101,15 +101,15 @@
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     try {
       const reg = registration || await navigator.serviceWorker.ready;
-      await reg.showNotification(title, { body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: "nexus-schedule" });
+      await reg.showNotification(title, { body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: "sahbi-schedule" });
     } catch { try { new Notification(title, { body, icon: "/icons/icon-192.png" }); } catch {} }
   }
-  window.NexusPWA = { notify };
-  const seenKey = "nexus-inbox-seen";
+  window.SahbiPWA = { notify };
+  const seenKey = "sahbi-inbox-seen";
   async function pollInbox() {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     try {
-      const r = await fetch("/api/schedules", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": document.cookie.match(/nexus_csrf=([^;]+)/)?.[1] || "" }, body: JSON.stringify({ action: "list" }) });
+      const r = await fetch("/api/schedules", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": document.cookie.match(/sahbi_csrf=([^;]+)/)?.[1] || "" }, body: JSON.stringify({ action: "list" }) });
       if (!r.ok) return;
       const data = await r.json().catch(() => ({}));
       const inbox = Array.isArray(data.inbox) ? data.inbox : [];
@@ -117,7 +117,7 @@
       try { seen = JSON.parse(localStorage.getItem(seenKey) || "[]"); } catch {}
       const fresh = inbox.filter((x) => x && x.id && !x.read && !seen.includes(x.id));
       if (fresh.length && seen.length) {
-        await notify("Nexus AI — scheduled result ready", String(fresh[0].title || fresh[0].prompt || "A scheduled task finished.").slice(0, 120));
+        await notify("Sahbi AI — scheduled result ready", String(fresh[0].title || fresh[0].prompt || "A scheduled task finished.").slice(0, 120));
       }
       try { localStorage.setItem(seenKey, JSON.stringify(inbox.map((x) => x.id).filter(Boolean).slice(-50))); } catch {}
     } catch {}

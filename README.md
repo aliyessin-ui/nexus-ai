@@ -1,10 +1,12 @@
-# Nexus AI
+# Sahbi AI
 
-**Your AI. Your workforce.**
+**Your smart sahbi, right in your phone.**
+
+صاحبك الذكي يساعدك، في تلفونك.
 
 وكيل ذكي يساعدك تبحث، تحلل، تكتب وتنفذ المهام.
 
-Nexus AI is an open-source, phone-first AI agent dashboard you can self-host.
+Sahbi AI is an open-source, phone-first AI agent dashboard you can self-host.
 Everyone gets every feature — there are no paid tiers in this edition.
 
 ## Screenshots · لقطات من التطبيق
@@ -34,7 +36,7 @@ wrappers.
 
 ## Feedback wanted / نحتاج آراءكم
 
-Nexus AI is early and actively developed — I will keep developing it
+Sahbi AI is early and actively developed — I will keep developing it
 further, and I welcome any opinions that help it improve.
 مزال غادي نزيد نطور فيه أكثر، ونرحب بأي آراء للتطوير.
 
@@ -50,8 +52,8 @@ If you try it, I would love to hear:
 
 Answer in English, Arabic, or Darija — all welcome:
 
-- [First impressions / أول انطباع](https://github.com/aliyessin-ui/nexus-ai/issues) — tell me what you thought
-- [Open an issue](https://github.com/aliyessin-ui/nexus-ai/issues/new/choose) — bug reports and feature requests (English/Darija templates)
+- [First impressions / أول انطباع](https://github.com/aliyessin-ui/sahbi-ai/issues) — tell me what you thought
+- [Open an issue](https://github.com/aliyessin-ui/sahbi-ai/issues/new/choose) — bug reports and feature requests (English/Darija templates)
 - A ⭐ star helps other people find the project — thank you!
 
 ## Features
@@ -62,7 +64,7 @@ Answer in English, Arabic, or Darija — all welcome:
   (small cards inside **Advanced**, with provider + API key fields)
 - Flat fennec / Algerian zellige interface, Settings slide-out drawer
 - **77 languages** listed in the drawer (18 shown, "+59 more" expands);
-  write in any language or dialect and Nexus answers in the same language —
+  write in any language or dialect and Sahbi answers in the same language —
   no language selector. Quality depends on the model you choose.
 - Free accounts with persistent storage, header avatar when signed in
 - Multi-provider AI: Poe, OpenAI, OpenRouter, Groq, DeepSeek, local Ollama,
@@ -90,8 +92,8 @@ may stay in English.
 ## Quick start
 
 ```bash
-git clone https://github.com/aliyessin-ui/nexus-ai.git
-cd nexus-ai
+git clone https://github.com/aliyessin-ui/sahbi-ai.git
+cd sahbi-ai
 POE_API_KEY=your-key npm start
 # open http://localhost:3000
 ```
@@ -99,8 +101,8 @@ POE_API_KEY=your-key npm start
 Or with Docker:
 
 ```bash
-docker build -t nexus-ai .
-docker run --rm -p 3000:3000 -e GROQ_API_KEY=your-key-here nexus-ai
+docker build -t sahbi-ai .
+docker run --rm -p 3000:3000 -e GROQ_API_KEY=your-key-here sahbi-ai
 # open http://localhost:3000
 ```
 
@@ -120,8 +122,8 @@ Bring your own provider key (OpenAI/OpenRouter/Groq/DeepSeek/Poe/Ollama/Custom/O
 ## Accounts & storage
 
 Accounts are stored in a JSON file (`DATA_FILE`, default
-`data/nexus-hosted.json`; on Railway use a Volume mounted at `/data` with
-`DATA_FILE=/data/nexus-hosted.json`). Passwords are scrypt-hashed, sessions
+`data/sahbi-hosted.json`; on Railway use a Volume mounted at `/data` with
+`DATA_FILE=/data/sahbi-hosted.json`). Passwords are scrypt-hashed, sessions
 are hashed tokens in HttpOnly cookies, and forms are CSRF-protected.
 See `RAILWAY-SETUP.md` for the phone-friendly Railway walkthrough.
 `GET /api/health` reports whether the store is writable.
@@ -166,7 +168,7 @@ MIT — see `LICENSE`.
 - **Phone tools** (no upload): text/document download + print/PDF, JSON/CSV/Base64/URL converters, image resize/compress, and file SHA-256 — all run locally in the phone browser.
 
 - **JellyKit** (no key): search free browser tools from the Tools section.
-  Nexus talks server-side to the fixed JellyKit MCP endpoint
+  Sahbi talks server-side to the fixed JellyKit MCP endpoint
   (`https://jellykit.net/api/mcp`); only the search words are sent.
 - **Metricool** (per-user BYOK): list brands and scheduled posts, and
   schedule a post (draft by default; auto-publish needs the confirm box
@@ -238,7 +240,7 @@ against the plan quota like web runs (open-source edition: unlimited).
 ## Voice Studio
 
 Drawer **Tools → Voice Studio · الصوت**, in only the **77 languages
-Nexus already supports** (not VoiceStudio's full catalogue), default
+Sahbi already supports** (not VoiceStudio's full catalogue), default
 Algerian Darija:
 
 - **Browser voice (phone, no key):** text-to-speech with speed/pitch
@@ -254,7 +256,7 @@ Algerian Darija:
   `VOICESTUDIO_ALLOW_LOCAL=true` for a local server).
 
 VoiceStudio itself is a separate heavy local app (AGPL-3.0; its default
-model weights are non-commercial) — Nexus copies none of its code and
+model weights are non-commercial) — Sahbi copies none of its code and
 only talks to a server you run. Clone only your own voice, or a voice
 whose owner gave you permission.
 
@@ -269,7 +271,7 @@ Coding prompt with its command — for example `/ask-matt`, `/grill-with-docs`,
 `/improve-codebase-architecture`, `/prototype`, or `/handoff`.
 
 Only the selected skill (plus any skill it delegates to) is added to that
-one AI request. Nexus still cannot access your local files, shell, git
+one AI request. Sahbi still cannot access your local files, shell, git
 repository, or issue tracker, so steps that would edit files, run tests,
 create tickets, commit, or publish are returned as copy-ready files, diffs,
 commands, or checklists for you to apply. Paste the relevant code/context
@@ -277,7 +279,7 @@ into the prompt when a skill needs it.
 
 ## PWA (installable app)
 
-Nexus AI is an installable Progressive Web App: open it on your phone and
+Sahbi AI is an installable Progressive Web App: open it on your phone and
 use the in-app Install banner (Android/Chrome) or Share → Add to Home
 Screen (iOS Safari). It ships a web app manifest, maskable icons, a
 service worker that caches the app shell for offline opening (AI tasks
@@ -350,7 +352,7 @@ Honest limits:
   their own; there is no autonomous tool-calling loop. You pick the
   tool, check the arguments, and confirm each call.
 - **Token handling:** the bearer token is sent per request through the
-  Nexus server to your MCP server only, is never stored or logged
+  Sahbi server to your MCP server only, is never stored or logged
   server-side, and is scrubbed from anything the MCP server returns.
   In the browser it is kept in memory only unless you tick "Remember
   token on this device" (default off), which saves it in localStorage
@@ -434,7 +436,7 @@ loaded, and `/api/health` reports `captchaConfigured: false`.
 **Operator setup:**
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open
-   **Turnstile → Add widget**. Name it e.g. `nexus-ai`, set the hostname
+   **Turnstile → Add widget**. Name it e.g. `sahbi-ai`, set the hostname
    to your site's hostname (hosted site:
    `your-domain.example`), widget mode **Managed**,
    and create it. No Cloudflare-hosted domain is needed — Turnstile works
@@ -457,9 +459,9 @@ enabled only when `RESEND_API_KEY`, `EMAIL_FROM`, **and a valid
 built only from `PUBLIC_BASE_URL`, never from the request `Host` header;
 if it is unset/invalid, no token is minted and no mail is sent (a config
 error is logged) and accounts are not locked out. With the default sender
-`Nexus AI <onboarding@resend.dev>`, Resend **only delivers to the Resend
+`Sahbi AI <onboarding@resend.dev>`, Resend **only delivers to the Resend
 account owner's own email address** — other users' verification/reset
-mail will not arrive. That is a Resend restriction, not a Nexus bug.
+mail will not arrive. That is a Resend restriction, not a Sahbi bug.
 
 To email any user you must verify a domain **you own** (this step cannot
 be completed without one):
@@ -471,7 +473,7 @@ be completed without one):
 3. Back in Resend, click **Verify** and wait until the domain shows
    **Verified** (DNS can take minutes to hours).
 4. Set `EMAIL_FROM` in the server environment (Railway Variables) to an
-   address on that domain, e.g. `Nexus AI <noreply@your-domain.example>`,
+   address on that domain, e.g. `Sahbi AI <noreply@your-domain.example>`,
    keep `RESEND_API_KEY` and `PUBLIC_BASE_URL` set, and redeploy.
 5. Test: register a throwaway account with a different email address and
    confirm the verification mail arrives.

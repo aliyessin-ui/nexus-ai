@@ -12,7 +12,7 @@ Cookies: essential cookies only, for login sessions, CSRF protection, and anonym
 
 Your rights: you may request access, correction, or deletion of your account data by contacting the project GitHub Issues page. We will respond within 30 days.
 
-Data controller: the operator of this Nexus AI deployment. Contact: the project GitHub Issues page.
+Data controller: the operator of this Sahbi AI deployment. Contact: the project GitHub Issues page.
 
 
 Agent memory: logged-in users' memory notes are stored with their account and relevant notes are sent to the selected AI provider as task context; users can delete notes or turn memory off. Anonymous memory notes stay in the browser, are sent per task only, and are never stored on the server.

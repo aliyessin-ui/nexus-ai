@@ -1,6 +1,6 @@
 # Database / persistence
 
-Nexus AI persists accounts, sessions, usage, memory, workflows, schedules,
+Sahbi AI persists accounts, sessions, usage, memory, workflows, schedules,
 through one seam: `lib/store.js`.
 
 ## Current adapter: JSON file

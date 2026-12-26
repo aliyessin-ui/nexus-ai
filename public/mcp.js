@@ -43,6 +43,29 @@ const NexusMcp = (() => {
     return parts.length ? parts.join(" · ") : "no arguments";
   }
 
+  async function collectToolPages(fetchPage) {
+    const tools = [];
+    const seenCursors = new Set();
+    let cursor = null, truncated = false;
+    for (let page = 0; page < 20; page++) {
+      const result = await fetchPage(cursor);
+      if (!result || !Array.isArray(result.tools)) throw new Error("MCP server did not return a tools list.");
+      const remaining = 100 - tools.length;
+      tools.push(...result.tools.slice(0, remaining));
+      const nextCursor = typeof result.nextCursor === "string" && result.nextCursor ? result.nextCursor : null;
+      if (result.truncated || result.tools.length > remaining) truncated = true;
+      if (!nextCursor || tools.length >= 100) {
+        if (nextCursor && tools.length >= 100) truncated = true;
+        break;
+      }
+      if (seenCursors.has(nextCursor)) { truncated = true; break; }
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+      if (page === 19) truncated = true;
+    }
+    return { tools, truncated };
+  }
+
   // "Use in prompt": delimited, labelled untrusted, delimiter-proof.
   function formatPromptBlock(serverName, toolName, text) {
     const clean = String(text || "")
@@ -72,7 +95,7 @@ const NexusMcp = (() => {
       }));
   }
 
-  return { MAX_SERVERS, MAX_PROMPT_RESULT_CHARS, schemaTemplate, schemaHint, formatPromptBlock, sanitizeStoredServers };
+  return { MAX_SERVERS, MAX_PROMPT_RESULT_CHARS, schemaTemplate, schemaHint, collectToolPages, formatPromptBlock, sanitizeStoredServers };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
 // MCP_PURE_END
@@ -151,6 +174,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
       args.dir = "ltr"; args.rows = 4; args.spellcheck = false;
       args.setAttribute("aria-label", "Arguments JSON for " + tool.name);
       args.value = JSON.stringify(NexusMcp.schemaTemplate(tool.inputSchema), null, 2);
+      var passwordInput = document.createElement("input");
+      passwordInput.type = "password"; passwordInput.autocomplete = "current-password";
+      passwordInput.maxLength = 200; passwordInput.placeholder = "Account password (required)";
+      passwordInput.setAttribute("aria-label", "Account password for MCP tool call");
+      var mfaInput = document.createElement("input");
+      mfaInput.type = "password"; mfaInput.autocomplete = "one-time-code";
+      mfaInput.maxLength = 32; mfaInput.placeholder = "MFA or recovery code (required)";
+      mfaInput.setAttribute("aria-label", "MFA or recovery code for MCP tool call");
       var callBtn = document.createElement("button");
       callBtn.type = "button"; callBtn.className = "ghost-btn";
       callBtn.textContent = "Call tool (asks first)";
@@ -169,6 +200,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
           say("Arguments must be a JSON object, e.g. {\"query\": \"…\"}."); return;
         }
+        if (!passwordInput.value || !mfaInput.value.trim()) {
+          say("Enter your account password and MFA code to call an MCP tool."); return;
+        }
         var exact = JSON.stringify(parsed, null, 2);
         var confirmed = window.confirm(
           "Call this MCP tool?\n\nServer: " + server.name + "\nURL: " + server.url +
@@ -178,7 +212,13 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
         callBtn.disabled = true;
         say("Calling " + tool.name + "…");
         try {
-          var data = await mcpPost(server, { action: "tools/call", tool: tool.name, arguments: parsed, confirmed: true });
+          var approval = await mcpPost(server, {
+            action: "tools/prepare-call", tool: tool.name, arguments: parsed,
+            password: passwordInput.value, mfaCode: mfaInput.value.trim(),
+          });
+          var data = await mcpPost(server, {
+            action: "tools/call", tool: tool.name, arguments: parsed, approvalId: approval.approvalId,
+          });
           lastText = data.text || "";
           var shown = lastText.length > 8000 ? lastText.slice(0, 8000) + "\n…[truncated for display]" : lastText;
           result.textContent = (data.isError ? "Tool reported an error:\n" : "") +
@@ -186,7 +226,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
           useBtn.hidden = !lastText;
           say(data.isError ? "Tool returned an error." : "Done ✓");
         } catch (err) { say("Error: " + err.message); }
-        finally { callBtn.disabled = false; }
+        finally { passwordInput.value = ""; mfaInput.value = ""; callBtn.disabled = false; }
       });
       useBtn.addEventListener("click", function () {
         var block = NexusMcp.formatPromptBlock(server.name, tool.name, lastText);
@@ -198,7 +238,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
           fillComposer("chat", existing.trim() ? existing.trim() + "\n\n" + block : block);
         }, 60);
       });
-      box.append(title, desc, hint, args, callBtn, result, useBtn);
+      box.append(title, desc, hint, args, passwordInput, mfaInput, callBtn, result, useBtn);
       container.appendChild(box);
     });
   }
@@ -236,12 +276,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = NexusMcp;
           var init = await mcpPost(server, { action: "initialize" });
           sessions[server.id] = Object.assign({}, sessions[server.id],
             { protocolVersion: init.protocolVersion || "", sessionId: init.sessionId || "" });
-          var listed = await mcpPost(server, { action: "tools/list" });
-          sessions[server.id].tools = listed.tools || [];
+          var listed = await NexusMcp.collectToolPages(function (cursor) {
+            return mcpPost(server, { action: "tools/list", cursor: cursor || "" });
+          });
+          sessions[server.id].tools = listed.tools;
           renderTools(server, toolsBox);
           say("Connected to " + (init.serverInfo && init.serverInfo.name ? init.serverInfo.name : server.name) +
             " — " + sessions[server.id].tools.length + " tool(s)." +
-            (listed.truncated ? " Only the first 100 tools are shown." : ""));
+            (listed.truncated ? " Display limited to 100 tools or pagination limit." : ""));
         } catch (err) { say("Error: " + err.message); }
         finally { connectBtn.disabled = false; }
       });

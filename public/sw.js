@@ -1,7 +1,7 @@
 "use strict";
 // Nexus AI service worker: app-shell cache, network-first navigations,
 // API never cached. Bump CACHE_VERSION on shell changes.
-const CACHE_VERSION = "nexus-shell-v6";
+const CACHE_VERSION = "nexus-shell-v7";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/tools.js", "/files.js", "/rag.js", "/mcp.js", "/coding.js", "/google.js", "/captcha.js", "/pwa.js",
   "/theme-init.js", "/manifest.webmanifest", "/offline.html",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/fennec.webp"];

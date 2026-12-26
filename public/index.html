@@ -262,7 +262,7 @@
         </div>
         <div class="tool mcp-tool-panel" id="mcp-tool">
           <h3><span class="tool-icon" aria-hidden="true">⬡</span>MCP connectors · أدوات MCP</h3>
-          <p class="connector-hint">Add your own MCP server (Model Context Protocol, Streamable HTTP — https URL, often ending in /mcp), connect to list its tools, and run calls yourself: every call asks first, showing the exact arguments. Agents never call MCP tools on their own. Stdio/local-process servers are not supported. Log in first. زيد سيرفر MCP تاعك وانت لي تشغّل الأدوات.</p>
+          <p class="connector-hint">Add your own MCP server (Model Context Protocol, Streamable HTTP — https URL, often ending in /mcp), connect to list its tools, and run calls yourself: every call asks first, showing the exact arguments. Calls require your account password and MFA. Agents never call MCP tools on their own. Stdio/local-process servers are not supported. Log in and enable MFA first. زيد سيرفر MCP تاعك وانت لي تشغّل الأدوات.</p>
           <input type="text" id="mcp-name" dir="auto" maxlength="80" placeholder="Server name, e.g. My tools" autocomplete="off" aria-label="MCP server name" />
           <input type="url" id="mcp-url" dir="ltr" maxlength="2048" placeholder="https://example.com/mcp" autocomplete="off" aria-label="MCP server URL" />
           <input type="password" id="mcp-token" dir="ltr" placeholder="Bearer token (optional, request-only)" autocomplete="off" aria-label="MCP bearer token, optional" />
@@ -707,7 +707,7 @@
   <script src="/tools.js?v=skills1"></script>
   <script src="/files.js?v=files1"></script>
   <script src="/rag.js?v=rag1"></script>
-  <script src="/mcp.js?v=mcp1"></script>
+  <script src="/mcp.js?v=mcp2"></script>
   <script src="/coding.js?v=coding1"></script>
   <script src="/google.js?v=google1"></script>
   <script src="/captcha.js?v=captcha1"></script>

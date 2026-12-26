@@ -124,7 +124,9 @@ Bring your own provider key (OpenAI/OpenRouter/Groq/DeepSeek/Poe/Ollama/Custom/O
 Accounts are stored in a JSON file (`DATA_FILE`, default
 `data/sahbi-hosted.json`; on Railway use a Volume mounted at `/data` with
 `DATA_FILE=/data/sahbi-hosted.json`), or in SQLite with
-`STORE_ADAPTER=sqlite`. The whole store is encrypted at rest
+`STORE_ADAPTER=sqlite` (rate-limit buckets are then shared across
+instances sharing the database; with JSON they are per-instance
+in memory). The whole store is encrypted at rest
 (AES-256-GCM envelope, key HKDF-derived from `SESSION_SECRET`); a legacy
 plaintext store migrates automatically on first boot, and production
 (`NODE_ENV=production` or an https `PUBLIC_BASE_URL`) refuses to

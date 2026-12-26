@@ -245,6 +245,50 @@
   "ar": "تسجيل الدخول",
   "dz": "ادخل"
  },
+ "Sign in with a passkey": {
+  "ar": "تسجيل الدخول بمفتاح مرور (Passkey)",
+  "dz": "ادخل بـ passkey"
+ },
+ "Add a passkey": {
+  "ar": "إضافة مفتاح مرور (Passkey)",
+  "dz": "زيد passkey"
+ },
+ "Remove passkey": {
+  "ar": "إزالة مفتاح المرور",
+  "dz": "نحّي الـ passkey"
+ },
+ "Your passkeys": {
+  "ar": "مفاتيح المرور الخاصة بك",
+  "dz": "الـ passkeys تاوعك"
+ },
+ "Passkeys sign you in with your fingerprint, face or device PIN — no password needed. Enter your current password above (plus your MFA code if MFA is on), then choose “Add a passkey”.": {
+  "ar": "مفاتيح المرور تسجّل دخولك ببصمتك أو وجهك أو رمز جهازك — بلا كلمة مرور. أدخل كلمة مرورك الحالية أعلاه (مع رمز MFA إن كان مفعّلًا)، ثم اختر «إضافة مفتاح مرور».",
+  "dz": "الـ passkeys يدخّلوك بالبصمة ولا الوجه ولا كود التلفون — بلا كلمة سر. اكتب كلمة السر الحالية تاعك الفوق (وزيد كود MFA إذا مفعّلة)، ومن بعد اختار «زيد passkey»."
+ },
+ "Passkey added. You can now sign in with it.": {
+  "ar": "تمت إضافة مفتاح المرور. يمكنك الآن تسجيل الدخول به.",
+  "dz": "تزاد الـ passkey. دروك تقدر تدخل بيه."
+ },
+ "Passkey removed.": {
+  "ar": "تمت إزالة مفتاح المرور.",
+  "dz": "تنحّى الـ passkey."
+ },
+ "Remove this passkey? You will no longer be able to sign in with it.": {
+  "ar": "إزالة مفتاح المرور هذا؟ لن تتمكن بعدها من تسجيل الدخول به.",
+  "dz": "تنحّي هذا الـ passkey؟ ما تعاودش تقدر تدخل بيه."
+ },
+ "Passkey prompt was cancelled or timed out. Try again.": {
+  "ar": "أُلغيت مطالبة مفتاح المرور أو انتهت مهلتها. حاول مجددًا.",
+  "dz": "تلغات ولا كمل وقت الـ passkey. عاود جرّب."
+ },
+ "This browser/device does not support passkeys here. Use your password instead.": {
+  "ar": "هذا المتصفح/الجهاز لا يدعم مفاتيح المرور هنا. استخدم كلمة المرور بدلًا من ذلك.",
+  "dz": "هذا المتصفح/الجهاز ما يدعمش الـ passkeys هنا. استعمل كلمة السر."
+ },
+ "This device already has a passkey for Sahbi AI.": {
+  "ar": "هذا الجهاز لديه مفتاح مرور لـ Sahbi AI بالفعل.",
+  "dz": "هذا الجهاز عندو ديجا passkey تاع Sahbi AI."
+ },
  "Forgot password?": {
   "ar": "نسيت كلمة المرور؟",
   "dz": "نسيت كلمة السر؟"

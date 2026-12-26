@@ -61,6 +61,31 @@ Please do not include real API keys or personal data in a report.
   and there is no in-app recovery. With Resend's default sender, mail
   only reaches the Resend account owner until a custom domain is
   verified (see README).
+- **Passkeys / WebAuthn:** optional passwordless sign-in alongside
+  password + TOTP (`lib/webauthn.js`, zero dependencies: hand-rolled
+  bounds-checked CBOR/COSE parsing, ES256 + RS256 verification via
+  `node:crypto`). Attestation `none` and `packed` (self; basic x5c
+  leaf signature checked, no FIDO MDS/trust-chain validation because
+  attestation `none` is requested) are accepted, everything else is
+  rejected. Login is usernameless/discoverable (no `allowCredentials`,
+  so credential IDs are never exposed for an email address) and
+  requires user verification (fingerprint/face/PIN), so a passkey
+  login satisfies MFA and does not also demand a TOTP code.
+  Challenges are 256-bit, single-use, expire in 5 minutes, and are
+  bound to the session (registration) or CSRF cookie + client IP
+  (login); RP ID and origin come only from a validated
+  `PUBLIC_BASE_URL` (plain-http `localhost` in development only,
+  never the `Host` header in production — passkeys fail closed with
+  503 when unconfigured). Origin, RP ID hash, challenge and signature
+  are all verified; a non-advancing authenticator sign counter is
+  treated as a possible cloned authenticator (login rejected, the
+  credential flagged). Adding or removing a passkey requires the
+  current password plus an MFA/recovery code when MFA is enabled,
+  rotates the session (other sessions revoked), and is capped at 10
+  passkeys per account. Only credential *public* keys are stored (in
+  the encrypted-at-rest store, indexed by SHA-256 of the credential
+  ID); account export strips them. Password + TOTP remain available
+  as fallback, and password reset does not remove passkeys.
 - **MFA (TOTP):** users can enable authenticator-app MFA with one-time
   recovery codes: 8 single-use codes of 80 bits each (grouped
   base32), stored only as HMAC-SHA256 under a pepper HKDF-derived

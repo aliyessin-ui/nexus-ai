@@ -12,6 +12,20 @@
 
 ## Unreleased
 
+- MFA recovery codes hardened (#40): new codes carry 80 bits of
+  entropy (10 random bytes, grouped base32 `XXXX-XXXX-XXXX-XXXX`)
+  instead of 48 bits, and are stored as HMAC-SHA256 under a pepper
+  HKDF-derived from `SESSION_SECRET` (dedicated info string,
+  `hmac1:<kid>:<hex>`) instead of unsalted SHA-256, so a leaked store
+  cannot be brute-forced offline. `SESSION_SECRET_OLD` verifies codes
+  during rotation. Legacy codes still work once until regenerated;
+  account status flags outdated codes (`mfaRecoveryCodesOutdated`),
+  the UI prompts regeneration, and the new
+  `mfa-regenerate-recovery-codes` account action (password + current
+  MFA/recovery code) replaces all codes. Recovery attempts stay
+  rate-limited (login/account limits; MCP prepare-call gained a
+  dedicated limit). `tests/mfa.test.js` extended (64 assertions).
+
 - Store encryption at rest: the whole account store (JSON file and
   SQLite whole-state row, including `.bak`/fallback copies) is now an
   AES-256-GCM envelope (`sahbi-store:v1:<kid>:iv:tag:ct`, random IV per

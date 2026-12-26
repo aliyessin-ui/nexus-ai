@@ -21,6 +21,38 @@ ok(verifyTotpStep(secret, code, now) === Math.floor(now / 30000), "verifyTotpSte
 ok(verifyTotpStep(secret, totpCode(secret, now - 30000), now) === Math.floor(now / 30000) - 1, "verifyTotpStep returns drift step");
 ok(verifyTotpStep(secret, "000000" === code ? "111111" : "000000", now) === null, "verifyTotpStep null on wrong code");
 
+// Recovery codes: 80-bit grouped base32, HMAC-peppered storage, legacy dual-verify.
+const crypto = require("node:crypto");
+const { RECOVERY_CODE_BYTES, generateRecoveryCode, normalizeRecoveryCode, hashRecoveryCode, isLegacyRecoveryHash, recoveryHashesOutdated, verifyRecoveryCodeHash } = require("../lib/mfa");
+const CUR = "current-session-secret-at-least-32-chars", OLD = "old-session-secret-at-least-32-chars!!";
+ok(RECOVERY_CODE_BYTES === 10, "recovery codes carry 80 bits (10 bytes)");
+const rc = generateRecoveryCode();
+ok(/^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/.test(rc), "recovery code is grouped base32 XXXX-XXXX-XXXX-XXXX");
+ok(normalizeRecoveryCode(rc).length === 16, "normalized recovery code is 16 base32 chars (80 bits)");
+ok(new Set(Array.from({ length: 50 }, generateRecoveryCode)).size === 50, "recovery codes are unique");
+const stored = hashRecoveryCode(rc, CUR);
+ok(/^hmac1:[A-Za-z0-9_-]{16}:[0-9a-f]{64}$/.test(stored), "stored recovery code is hmac1:<kid>:<hex>");
+const plainSha = crypto.createHash("sha256").update(rc).digest("hex");
+const plainShaNorm = crypto.createHash("sha256").update(normalizeRecoveryCode(rc)).digest("hex");
+ok(!stored.includes(plainSha) && !stored.includes(plainShaNorm) && stored !== plainSha, "stored value is not a plain SHA-256 of the code");
+ok(verifyRecoveryCodeHash(stored, rc, [CUR]), "new recovery code verifies");
+ok(verifyRecoveryCodeHash(stored, rc.toLowerCase().replace(/-/g, ""), [CUR]), "recovery code verifies lowercase without hyphens");
+ok(verifyRecoveryCodeHash(stored, rc.replace(/-/g, " "), [CUR]), "recovery code verifies with spaces");
+ok(!verifyRecoveryCodeHash(stored, generateRecoveryCode(), [CUR]), "wrong recovery code fails");
+ok(!verifyRecoveryCodeHash(stored, rc, [OLD]), "recovery code fails under a wrong secret (pepper)");
+ok(verifyRecoveryCodeHash(hashRecoveryCode(rc, OLD), rc, [CUR, OLD]), "code peppered under SESSION_SECRET_OLD verifies during rotation");
+ok(!verifyRecoveryCodeHash(hashRecoveryCode(rc, OLD), rc, [CUR]), "old-pepper code fails once SESSION_SECRET_OLD is removed");
+ok(!verifyRecoveryCodeHash("hmac1:bad:xyz", rc, [CUR]) && !verifyRecoveryCodeHash("", rc, [CUR]), "malformed stored recovery hash fails closed");
+const legacyCode = "AB3D-EF7"; // pre-change format could contain - and _
+const legacyStored = crypto.createHash("sha256").update(legacyCode).digest("hex");
+ok(isLegacyRecoveryHash(legacyStored) && !isLegacyRecoveryHash(stored), "legacy hash format detected");
+ok(verifyRecoveryCodeHash(legacyStored, legacyCode.toLowerCase(), [CUR]), "legacy recovery code still verifies (dual verify)");
+ok(!verifyRecoveryCodeHash(legacyStored, "AB3D-EF8", [CUR]), "wrong legacy recovery code fails");
+ok(recoveryHashesOutdated([legacyStored], CUR) === true, "prompt flag: legacy codes are outdated");
+ok(recoveryHashesOutdated([stored], CUR) === false, "prompt flag: current codes are not outdated");
+ok(recoveryHashesOutdated([hashRecoveryCode(rc, OLD)], CUR) === true, "prompt flag: old-pepper codes are outdated after rotation");
+ok(recoveryHashesOutdated([], CUR) === false, "prompt flag: no codes, no prompt");
+
 // Integration: changing/disabling MFA needs password + current code, and
 // a TOTP code cannot be replayed inside its validity window.
 class Client {
@@ -63,11 +95,16 @@ async function main() {
     r = await c.req("/api/account", { action: "mfa-enable", password: pw, code: enableCode });
     ok(r.status === 200 && Array.isArray(r.json.recoveryCodes) && r.json.recoveryCodes.length === 8, "MFA enabled, recovery codes issued");
     const recovery = r.json.recoveryCodes.slice();
+    ok(recovery.every(x => /^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/.test(x)), "issued recovery codes are 80-bit grouped base32");
+    ok(new Set(recovery).size === 8, "issued recovery codes are unique");
+    ok(r.json.mfaRecoveryCodesOutdated === false, "no outdated prompt for newly issued codes");
 
     // Replay: the code that enabled MFA must not work again for login.
     await c.req("/api/auth/logout", {});
     r = await c.req("/api/auth/login", { email: "mfa@example.com", password: pw, mfaCode: enableCode });
     ok(r.status === 401 && r.json.code === "mfa_required", "enabling TOTP code cannot be replayed at login");
+    r = await c.req("/api/auth/login", { email: "mfa@example.com", password: pw, mfaCode: "AAAA-AAAA-AAAA-AAAA" === recovery[0] ? "BBBB-BBBB-BBBB-BBBB" : "AAAA-AAAA-AAAA-AAAA" });
+    ok(r.status === 401, "wrong recovery code rejected at login");
     // Recovery code still works (and is consumed).
     r = await c.req("/api/auth/login", { email: "mfa@example.com", password: pw, mfaCode: recovery[0] });
     ok(r.status === 200, "login with recovery code");
@@ -88,14 +125,67 @@ async function main() {
     ok(r.status === 200 && r.json.recoveryCodes.length === 8, "new MFA enabled after change");
     const recovery2 = r.json.recoveryCodes.slice();
 
+    // Regeneration replaces all codes; old ones stop working.
+    r = await c.req("/api/account", { action: "mfa-regenerate-recovery-codes", password: pw, code: wrongCode });
+    ok(r.status === 401, "regeneration rejected with wrong code");
+    r = await c.req("/api/account", { action: "mfa-regenerate-recovery-codes", password: pw, code: recovery2[1] });
+    ok(r.status === 200 && r.json.recoveryCodes.length === 8, "regeneration with a recovery code issues 8 new codes");
+    const recovery3 = r.json.recoveryCodes.slice();
+    r = await c.req("/api/account", { action: "mfa-disable", password: pw, code: recovery2[2] });
+    ok(r.status === 401, "regeneration invalidates previous recovery codes");
+
     // Disabling: password alone is not enough.
     r = await c.req("/api/account", { action: "mfa-disable", password: pw });
     ok(r.status === 401, "mfa-disable rejected without code");
-    r = await c.req("/api/account", { action: "mfa-disable", password: pw, code: recovery2[0] });
+    r = await c.req("/api/account", { action: "mfa-disable", password: pw, code: recovery3[0] });
     ok(r.status === 200, "mfa-disable accepted with password + recovery code");
     r = await c.req("/api/me");
     ok(r.json.user && r.json.user.mfaEnabled === false, "MFA disabled");
     console.log(`\n${passed} assertions passed`);
   } finally { child.kill(); fs.rmSync(tmp, { recursive: true, force: true }); }
 }
-main().catch((err) => { console.error(err); process.exit(1); });
+
+async function legacyMain() {
+  // Seeded legacy account: bare SHA-256 recovery hashes (pre-change).
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sahbi-mfa-legacy-"));
+  const port = 3512;
+  const dataFile = path.join(tmp, "data.json");
+  const sha = (v) => crypto.createHash("sha256").update(v).digest("hex");
+  const legacy = ["AB3D-EF7", "ZX9Y8W7V", "QW12ER34", "TY56UI78"];
+  const salt = crypto.randomBytes(16);
+  const pwHash = `scrypt$16384$8$1$${salt.toString("base64")}$${crypto.scryptSync(pw2, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("base64")}`;
+  const user = { id: "u-legacy", email: "legacy@example.com", passwordHash: pwHash, createdAt: new Date().toISOString(), emailVerified: true, usage: {}, memory: { enabled: true, notes: [] }, workflows: [], schedules: [], scheduleInbox: [], mfa: { enabled: true, secretEnc: "v1:bad", recoveryHashes: legacy.map(sha) } };
+  fs.writeFileSync(dataFile, JSON.stringify({ schemaVersion: 1, users: [user], sessions: [], demoUsage: {}, webhookEvents: [] }));
+  const child = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { PATH: process.env.PATH || "", NODE_ENV: "test", PORT: String(port), DATA_FILE: dataFile, SESSION_SECRET: "test-session-secret-at-least-32-chars-long" }, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    for (let i = 0; i < 60; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/api/health`); if (r.ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
+    const c = new Client(port); await c.req("/api/me");
+    let r = await c.req("/api/auth/login", { email: "legacy@example.com", password: pw2, mfaCode: legacy[0].toLowerCase() });
+    ok(r.status === 200, "legacy recovery code logs in once");
+    ok(r.json.user.mfaRecoveryCodesOutdated === true, "prompt flag set for legacy codes in account status");
+    r = await c.req("/api/me");
+    ok(r.json.user.mfaRecoveryCodesOutdated === true, "prompt flag set via /api/me");
+    await c.req("/api/auth/logout", {});
+    r = await c.req("/api/auth/login", { email: "legacy@example.com", password: pw2, mfaCode: legacy[0] });
+    ok(r.status === 401, "legacy recovery code is single-use");
+    r = await c.req("/api/auth/login", { email: "legacy@example.com", password: pw2, mfaCode: legacy[1] });
+    ok(r.status === 200, "second legacy recovery code still works");
+    r = await c.req("/api/account", { action: "mfa-regenerate-recovery-codes", password: pw2, code: legacy[2] });
+    ok(r.status === 200 && r.json.recoveryCodes.length === 8 && r.json.recoveryCodes.every(x => /^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/.test(x)), "regeneration issues new-format codes");
+    const fresh = r.json.recoveryCodes.slice();
+    r = await c.req("/api/me");
+    ok(r.json.user.mfaRecoveryCodesOutdated === false, "prompt flag cleared after regeneration");
+    const { makeStoreKeyring, decryptStorePayload } = require("../lib/store-crypto");
+    const saved = JSON.parse(decryptStorePayload(makeStoreKeyring("test-session-secret-at-least-32-chars-long", null), fs.readFileSync(dataFile, "utf8")).plaintext);
+    const hashes = saved.users[0].mfa.recoveryHashes;
+    ok(hashes.length === 8 && hashes.every(h => /^hmac1:[A-Za-z0-9_-]{16}:[0-9a-f]{64}$/.test(h)), "regenerated codes stored as HMAC, no legacy hashes left");
+    ok(!hashes.some(h => fresh.some(code => h.includes(sha(code)) || h.includes(sha(code.replace(/-/g, ""))))), "stored HMACs are not plain SHA-256 of the codes");
+    await c.req("/api/auth/logout", {});
+    r = await c.req("/api/auth/login", { email: "legacy@example.com", password: pw2, mfaCode: legacy[3] });
+    ok(r.status === 401, "regeneration invalidates remaining old codes");
+    r = await c.req("/api/auth/login", { email: "legacy@example.com", password: pw2, mfaCode: fresh[0].toLowerCase().replace(/-/g, "") });
+    ok(r.status === 200, "new recovery code logs in (lowercase, no hyphens)");
+  } finally { child.kill(); fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+const pw2 = "correct-horse-99";
+main().then(legacyMain).then(() => console.log(`\n${passed} assertions passed (total)`)).catch((err) => { console.error(err); process.exit(1); });

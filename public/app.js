@@ -641,6 +641,7 @@ async function loadAccount() {
       ? accountData.user.email : "";
     els.authBox.hidden = accountData.authenticated; els.authLogout.hidden = !accountData.authenticated;
     const accountControls = document.getElementById("account-controls"); if (accountControls) accountControls.hidden = !accountData.authenticated;
+    const recoveryWarning = document.getElementById("account-mfa-recovery-warning"); if (recoveryWarning) recoveryWarning.hidden = !(accountData.authenticated && accountData.user && accountData.user.mfaRecoveryCodesOutdated);
     renderHeaderAccount(); renderQuota(accountData.quota); loadMemory(); loadAutomationKey(); loadWorkflows(); loadSchedules();
   } catch {}
 }

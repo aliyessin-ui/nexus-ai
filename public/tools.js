@@ -63,6 +63,7 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
         els.authStatus.textContent = `${data.message} Secret: ${data.secret}`;
       } else if (data.recoveryCodes) {
         els.authStatus.textContent = `${data.message} ${data.recoveryCodes.join(" ")}`;
+        const w = document.getElementById("account-mfa-recovery-warning"); if (w) w.hidden = true;
       } else {
         els.authStatus.textContent = data.message || "Done ✓";
       }
@@ -74,6 +75,7 @@ if (typeof connectorsData !== "undefined" && connectorsData) populateEngineering
   document.getElementById("account-mfa-setup").addEventListener("click", () => accountAction("mfa-setup"));
   document.getElementById("account-mfa-enable").addEventListener("click", () => accountAction("mfa-enable"));
   document.getElementById("account-mfa-disable").addEventListener("click", () => accountAction("mfa-disable"));
+  document.getElementById("account-mfa-regenerate-recovery").addEventListener("click", () => accountAction("mfa-regenerate-recovery-codes"));
   document.getElementById("account-delete").addEventListener("click", () => {
     if (window.confirm("Delete your Sahbi AI account and its saved data? This cannot be undone.")) accountAction("delete");
   });

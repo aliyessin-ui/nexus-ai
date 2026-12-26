@@ -123,8 +123,16 @@ Bring your own provider key (OpenAI/OpenRouter/Groq/DeepSeek/Poe/Ollama/Custom/O
 
 Accounts are stored in a JSON file (`DATA_FILE`, default
 `data/sahbi-hosted.json`; on Railway use a Volume mounted at `/data` with
-`DATA_FILE=/data/sahbi-hosted.json`). Passwords are scrypt-hashed, sessions
-are hashed tokens in HttpOnly cookies, and forms are CSRF-protected.
+`DATA_FILE=/data/sahbi-hosted.json`), or in SQLite with
+`STORE_ADAPTER=sqlite`. The whole store is encrypted at rest
+(AES-256-GCM envelope, key HKDF-derived from `SESSION_SECRET`); a legacy
+plaintext store migrates automatically on first boot, and production
+(`NODE_ENV=production`) refuses to start without a `SESSION_SECRET` of
+at least 32 characters rather than store user data in plaintext.
+Passwords are scrypt-hashed, sessions are hashed tokens in HttpOnly
+cookies, and forms are CSRF-protected. Keep `SESSION_SECRET` backed up:
+without it (or `SESSION_SECRET_OLD` during rotation) the store cannot
+be decrypted. See `SECURITY.md`.
 See `RAILWAY-SETUP.md` for the phone-friendly Railway walkthrough.
 `GET /api/health` reports whether the store is writable.
 

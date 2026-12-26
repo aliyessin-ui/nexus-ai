@@ -122,7 +122,10 @@ async function main() {
     const c = new Client(port); await c.req("/api/me");
     let r = await c.req("/api/auth/login", { email: "rotate@example.com", password: "correct-horse-123", mfaCode: totpCode(totpSecret) });
     ok(r.status === 200, "MFA login works during rotation (v1 secret under old key)");
-    const saved = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    const { makeStoreKeyring: makeStoreRing, decryptStorePayload } = require("../lib/store-crypto");
+    const savedRaw = fs.readFileSync(dataFile, "utf8");
+    ok(savedRaw.startsWith("sahbi-store:v1:") && !savedRaw.includes("rotate@example.com"), "whole store encrypted at rest during rotation");
+    const saved = JSON.parse(decryptStorePayload(makeStoreRing(NEW_SECRET, OLD_SECRET), savedRaw).plaintext);
     const enc = saved.users[0].mfa.secretEnc;
     ok(enc.startsWith(`v2:${newRing.current.kid}:`), "MFA secret re-encrypted to v2/new kid on use and persisted");
     ok(!JSON.stringify(saved).includes(totpSecret), "plaintext TOTP secret never persisted");

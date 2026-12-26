@@ -4,6 +4,8 @@
 // rejected without huge work, and hashing is async (no scryptSync).
 const http=require("node:http"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),crypto=require("node:crypto");
 const {spawn}=require("node:child_process");
+const {makeStoreKeyring,decryptStorePayload}=require("../lib/store-crypto");const readStore=(f,secret)=>JSON.parse(decryptStorePayload(makeStoreKeyring(secret,null),fs.readFileSync(f,"utf8")).plaintext);
+
 let passed=0;function ok(c,n){if(!c)throw new Error(`FAIL: ${n}`);passed++;console.log(`ok ${passed} - ${n}`);}
 const OLD_N=16384;
 function oldHash(password){const salt=crypto.randomBytes(16);const hash=crypto.scryptSync(password,salt,64,{N:OLD_N,r:8,p:1,maxmem:64*1024*1024});return `scrypt$${OLD_N}$8$1$${salt.toString("base64")}$${hash.toString("base64")}`;}
@@ -33,7 +35,7 @@ async function main(){
   // Old-parameter hash verifies, then upgrades transparently and persists.
   let r=await c.req("/api/auth/login",{method:"POST",body:{email:"old@example.com",password:"correct-horse-123"}});
   ok(r.status===200,"old-parameter (N="+OLD_N+") hash still logs in");
-  let saved=JSON.parse(fs.readFileSync(dataFile,"utf8"));
+  let saved=readStore(dataFile,"test-session-secret");
   const upgraded=saved.users.find(u=>u.email==="old@example.com").passwordHash;
   ok(upgraded.startsWith("scrypt$131072$8$1$"),"hash upgraded to N=131072 on login and persisted");
   ok(Buffer.from(upgraded.split("$")[5],"base64").length===64,"upgraded hash key length 64");
@@ -59,7 +61,7 @@ async function main(){
   const c5=new Client(port);await c5.req("/api/me");
   r=await c5.req("/api/auth/register",{method:"POST",body:{email:"new@example.com",password:"correct-horse-456"}});
   ok(r.status===201,"register ok");
-  saved=JSON.parse(fs.readFileSync(dataFile,"utf8"));
+  saved=readStore(dataFile,"test-session-secret");
   const fresh=saved.users.find(u=>u.email==="new@example.com").passwordHash;
   ok(fresh.startsWith("scrypt$131072$8$1$"),"new account hash stored at N=131072,r=8,p=1");
   ok(!JSON.stringify(saved).includes("correct-horse-456"),"plaintext password never persisted");

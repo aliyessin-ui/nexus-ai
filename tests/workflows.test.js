@@ -202,7 +202,9 @@ async function main() {
     ok(chats[beforeByok].auth === `Bearer ${byokKey}`, "BYOK key sent to provider only");
     ok(!r.text.includes(byokKey), "BYOK key not returned");
     ok(!fs.readFileSync(dataFile, "utf8").includes(byokKey), "BYOK key NOT stored in JSON store");
-    ok(fs.readFileSync(dataFile, "utf8").includes("Post chain v2"), "workflow itself persisted in store");
+    ok(!fs.readFileSync(dataFile, "utf8").includes("Post chain v2"), "workflow not readable in encrypted store file");
+    const { makeStoreKeyring, decryptStorePayload } = require("../lib/store-crypto");
+    ok(decryptStorePayload(makeStoreKeyring("test-session-secret", null), fs.readFileSync(dataFile, "utf8")).plaintext.includes("Post chain v2"), "workflow itself persisted in store (decrypted)");
 
     // Placeholder substitution caps
     r = await a.req("/api/workflows", { method: "POST", body: { action: "create", name: "Caps", steps: [

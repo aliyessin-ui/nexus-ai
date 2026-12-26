@@ -1,16 +1,36 @@
 # Database / persistence
 
 Sahbi AI persists accounts, sessions, usage, memory, workflows, schedules,
-through one seam: `lib/store.js`.
+through one seam: `lib/store.js` (JSON) / `lib/sqlite-store.js` (SQLite,
+`STORE_ADAPTER=sqlite`).
+
+## Encryption at rest
+
+When `SESSION_SECRET` is set (required, at least 32 characters, in
+production — the server refuses to start without it rather than write
+user data in plaintext), the whole store payload is one AES-256-GCM
+envelope: `sahbi-store:v1:<kid>:<iv>:<tag>:<ct>` (base64url, random IV
+per save, kid bound into the AAD; see `lib/store-crypto.js`). The key
+is HKDF-SHA256-derived from `SESSION_SECRET` with info
+`sahbi-store-v1`, separate from the per-secret keys. This applies to
+the JSON primary/fallback/`.bak` files and to the SQLite whole-state
+row alike. Legacy plaintext stores migrate on first load (re-saved
+encrypted, plaintext copies scrubbed, SQLite WAL checkpointed +
+vacuumed). `SESSION_SECRET_OLD` decrypts only, for rotation: the store
+re-encrypts under the new secret on the first boot with it set.
+Tampering or a wrong/missing secret fails closed — startup aborts and
+the store is left untouched, never quarantined-and-emptied. Development
+without `SESSION_SECRET` runs in plaintext with a loud warning. The
+per-user account export remains readable JSON by design.
 
 ## Current adapter: JSON file
 
-`createJsonStore({ dataFile, fallbackFile, extraArrayFields })` returns:
+`createJsonStore({ dataFile, fallbackFile, extraArrayFields, keyring })` returns:
 
 - `load()` — the mutable store object (cached in memory)
 - `save()` — atomic rewrite (tmp file + fsync + rename), `.bak` rotation,
   corrupt-file quarantine, fallback file if the primary path fails
-- `status()` — `{ writable, fallback, adapter: "json" }` (shown in `/api/health`)
+- `status()` — `{ writable, fallback, adapter: "json", encrypted }` (shown in `/api/health`)
 
 Limits, honestly: **single instance only**. Two running copies would each
 cache the store and overwrite each other. Writes rewrite the whole file,
@@ -34,3 +54,7 @@ Suggested schema when user count grows:
 
 Migration: read the JSON store once, insert rows, keep the JSON file as
 backup, flip the adapter, verify `/api/health` shows the new adapter.
+Note the JSON/SQLite payloads are encrypted envelopes when
+`SESSION_SECRET` is set: decrypt with `lib/store-crypto.js`
+(`decryptStorePayload(makeStoreKeyring(secret, oldSecret), raw)`)
+before importing, and never write a plaintext copy to disk.

@@ -1,6 +1,8 @@
 "use strict";
 const http=require("node:http"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),crypto=require("node:crypto");
 const {spawn}=require("node:child_process");
+const {makeStoreKeyring,decryptStorePayload}=require("../lib/store-crypto");const readStore=(f,secret)=>JSON.parse(decryptStorePayload(makeStoreKeyring(secret,null),fs.readFileSync(f,"utf8")).plaintext);
+
 let passed=0;function ok(cond,name){if(!cond)throw new Error(`FAIL: ${name}`);passed++;console.log(`ok ${passed} - ${name}`);}
 function listen(server){return new Promise(r=>server.listen(0,"127.0.0.1",()=>r(server.address().port)));}
 async function waitHealth(port){for(let i=0;i<50;i++){try{const r=await fetch(`http://127.0.0.1:${port}/api/health`);if(r.ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}throw new Error("server did not start");}
@@ -51,7 +53,7 @@ async function main(){
   r=await user.req("/api/rss",{method:"POST",body:{url:mockBase+"/feed.xml"}});ok(r.status===200&&r.json.items.length===1,"user rss tool");
   r=await user.req("/api/image",{method:"POST",body:{confirm:true,prompt:"cat"}});ok(r.status===200&&r.json.image.includes("image.png"),"user image available");
   r=await user.req("/api/webhook",{method:"POST",body:{confirm:true,task:{result:"result"}}});ok(r.status===200&&r.json.sent,"user webhook send");
-  const saved=fs.readFileSync(path.join(tmp,"data-3411.json"),"utf8");ok(!saved.includes("correct-horse-123")&&saved.includes("scrypt$"),"password stored only as scrypt hash");
+  const savedRaw=fs.readFileSync(path.join(tmp,"data-3411.json"),"utf8");const saved=JSON.stringify(readStore(path.join(tmp,"data-3411.json"),"test-session-secret"));ok(savedRaw.startsWith("sahbi-store:v1:")&&!savedRaw.includes("correct-horse-123")&&!saved.includes("correct-horse-123")&&saved.includes("scrypt$"),"password stored only as scrypt hash, store encrypted at rest");
   r=await user.req("/api/auth/logout",{method:"POST"});ok(r.status===200,"logout");
   r=await user.req("/api/me");ok(!r.json.authenticated,"session cleared after logout");
 

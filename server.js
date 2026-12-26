@@ -39,6 +39,7 @@ const { MATT_POCOCK_SKILLS } = require("./skills/matt-pocock-skills");
 const { createJsonStore } = require("./lib/store");
 const SahbiRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
 const { createSqliteStore } = require("./lib/sqlite-store");
+const { resolveStoreCrypto, isEncryptedStorePayload, encryptStorePayload } = require("./lib/store-crypto");
 const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUrl } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
@@ -88,9 +89,21 @@ const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "sahbi-hosted.json");
 try{const legacyBase="nex"+"us-hosted";for(const ext of [".json",".db",".json.bak"]){const from=path.join(path.dirname(DATA_FILE),legacyBase+ext);const to=DATA_FILE.replace(/\.json$/,ext);if(!fs.existsSync(to)&&fs.existsSync(from))fs.copyFileSync(from,to);}}catch{}
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TOKENS = 2000;
+let storeCrypto;
+try {
+  storeCrypto = resolveStoreCrypto({
+    secret: env("SESSION_SECRET"),
+    oldSecret: env("SESSION_SECRET_OLD"),
+    production: env("NODE_ENV") === "production",
+  });
+} catch (err) {
+  console.error(`Store: ${err.message}`);
+  process.exit(1);
+}
+if (storeCrypto.warning) console.error(storeCrypto.warning);
 const storeAdapter = env("STORE_ADAPTER") === "sqlite"
-  ? createSqliteStore({ dataFile: DATA_FILE.replace(/\.json$/, ".db"), jsonFile: DATA_FILE })
-  : createJsonStore({ dataFile: DATA_FILE, fallbackFile: FALLBACK_DATA_FILE });
+  ? createSqliteStore({ dataFile: DATA_FILE.replace(/\.json$/, ".db"), jsonFile: DATA_FILE, keyring: storeCrypto.keyring })
+  : createJsonStore({ dataFile: DATA_FILE, fallbackFile: FALLBACK_DATA_FILE, keyring: storeCrypto.keyring });
 const LEGACY_BOT_FIELD = "tele" + "gramBot"; // removed feature: strip stored data
 let legacyBotStripped = false;
 function loadStore() {
@@ -104,6 +117,46 @@ function loadStore() {
   return store;
 }
 function saveStore() { storeAdapter.save(); }
+try { loadStore(); } catch (err) {
+  console.error(`Store: ${err.message}`);
+  process.exit(1);
+}
+// The one-time rebrand migration above copies legacy-named store files;
+// the originals must not stay behind in plaintext once the store is
+// encrypted. Encrypt legacy JSON copies and any stray SQLite store
+// rows in place (see below).
+if (storeCrypto.keyring) {
+  try {
+    const legacyBase = "nex" + "us-hosted";
+    const dir = path.dirname(DATA_FILE);
+    for (const ext of [".json", ".json.bak"]) {
+      const file = path.join(dir, legacyBase + ext);
+      try {
+        const raw = fs.readFileSync(file, "utf8");
+        if (!isEncryptedStorePayload(raw)) fs.writeFileSync(file, encryptStorePayload(storeCrypto.keyring, raw), { mode: 0o600 });
+      } catch {}
+    }
+    // Any SQLite store file next to DATA_FILE (legacy-named, or the
+    // sahbi .db while the JSON adapter is active) gets its whole-state
+    // row encrypted in place if it is still plaintext, WAL purged.
+    const dbFiles = [path.join(dir, legacyBase + ".db"), DATA_FILE.replace(/\.json$/, ".db")];
+    for (const file of dbFiles) {
+      try {
+        if (!fs.existsSync(file)) continue;
+        const { DatabaseSync } = require("node:sqlite");
+        const db = new DatabaseSync(file);
+        try {
+          db.exec("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;");
+          const row = db.prepare("SELECT state FROM sahbi_state WHERE id=1").get();
+          if (row && !isEncryptedStorePayload(row.state)) {
+            db.prepare("UPDATE sahbi_state SET state=? WHERE id=1").run(encryptStorePayload(storeCrypto.keyring, row.state));
+            try { db.exec("PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);"); } catch {}
+          }
+        } finally { db.close(); }
+      } catch {}
+    }
+  } catch {}
+}
 function storeStatus() { return storeAdapter.status(); }
 function sha256(value){return crypto.createHash("sha256").update(String(value)).digest("hex");}
 function randomToken(bytes=32){return crypto.randomBytes(bytes).toString("base64url");}

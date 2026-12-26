@@ -88,7 +88,9 @@ function isValidHttpUrl(value) {
 const DATA_FILE = env("DATA_FILE") || (env("RAILWAY_VOLUME_MOUNT_PATH") ? path.join(env("RAILWAY_VOLUME_MOUNT_PATH"), "sahbi-hosted.json") : path.join(__dirname, "data", "sahbi-hosted.json"));
 const FALLBACK_DATA_FILE = path.join(os.tmpdir(), "sahbi-hosted.json");
 try{const legacyBase="nex"+"us-hosted";for(const ext of [".json",".db",".json.bak"]){const from=path.join(path.dirname(DATA_FILE),legacyBase+ext);const to=DATA_FILE.replace(/\.json$/,ext);if(!fs.existsSync(to)&&fs.existsSync(from))fs.copyFileSync(from,to);}}catch{}
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // absolute cap, never extended by activity or rotation
+const SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000; // idle timeout: no use for 7 days ends the session
+const SESSION_TOUCH_MS = 60 * 60 * 1000; // lastSeenAt persisted at most hourly (write throttle)
 const MAX_TOKENS = 2000;
 // Production = NODE_ENV=production OR an https PUBLIC_BASE_URL, so a
 // public https deployment that forgot NODE_ENV still refuses to run
@@ -264,12 +266,33 @@ function requireCsrf(req,res){
   return true;
 }
 function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt,mfaEnabled:Boolean(user.mfa&&user.mfa.enabled),mfaRecoveryCodesOutdated:Boolean(user.mfa&&user.mfa.enabled&&recoveryHashesOutdated(user.mfa.recoveryHashes,env("SESSION_SECRET")))}:null;}
+function sessionAlive(x,now){return x.expiresAt>now&&(typeof x.lastSeenAt!=="number"||now-x.lastSeenAt<=SESSION_IDLE_MS);}
 function currentUser(req){
   const token=parseCookies(req).sahbi_session;if(!token)return null;const store=loadStore();const now=Date.now();
-  const session=store.sessions.find(x=>x.tokenHash===sha256(token)&&x.expiresAt>now);if(!session)return null;
+  const session=store.sessions.find(x=>x.tokenHash===sha256(token));if(!session)return null;
+  // Absolute (30d) and idle (7d since lastSeenAt) expiry; expired
+  // sessions are pruned, not just ignored.
+  if(!sessionAlive(session,now)){store.sessions=store.sessions.filter(x=>x!==session);saveStore();return null;}
+  // Legacy sessions predate lastSeenAt: grandfather once (stamp now)
+  // rather than logging out every active user on upgrade; from then on
+  // the idle clock runs. Touch writes are throttled to hourly.
+  if(typeof session.lastSeenAt!=="number"||now-session.lastSeenAt>=SESSION_TOUCH_MS){session.lastSeenAt=now;saveStore();}
   return store.users.find(u=>u.id===session.userId)||null;
 }
-function createSession(req,res,user){const token=randomToken(32);const store=loadStore();store.sessions=store.sessions.filter(x=>x.expiresAt>Date.now());store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:new Date().toISOString(),expiresAt:Date.now()+SESSION_TTL_MS});saveStore();setCookie(req,res,"sahbi_session",token,true);}
+function createSession(req,res,user){const token=randomToken(32);const store=loadStore();const now=Date.now();store.sessions=store.sessions.filter(x=>sessionAlive(x,now));store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:new Date(now).toISOString(),lastSeenAt:now,expiresAt:now+SESSION_TTL_MS});saveStore();setCookie(req,res,"sahbi_session",token,true);}
+// Privilege-change rotation: the current session gets a fresh id (old
+// id invalid immediately), every other session of the user is revoked,
+// and the absolute expiry is preserved -- rotation never extends the
+// 30-day cap. Caller saves the store / or this does when standalone.
+function rotateSession(req,res,user){
+  const store=loadStore();const now=Date.now();
+  const current=parseCookies(req).sahbi_session;const currentHash=current?sha256(current):"";
+  const existing=store.sessions.find(x=>x.tokenHash===currentHash&&x.userId===user.id);
+  const token=randomToken(32);
+  store.sessions=store.sessions.filter(x=>x.userId!==user.id);
+  store.sessions.push({tokenHash:sha256(token),userId:user.id,createdAt:existing?existing.createdAt:new Date(now).toISOString(),lastSeenAt:now,expiresAt:existing?existing.expiresAt:now+SESSION_TTL_MS});
+  saveStore();setCookie(req,res,"sahbi_session",token,true);
+}
 function revokeCurrentSession(req){const token=parseCookies(req).sahbi_session;if(!token)return;const store=loadStore();store.sessions=store.sessions.filter(x=>x.tokenHash!==sha256(token));}
 function dayKey(date=new Date()){return date.toISOString().slice(0,10);}
 function monthKey(date=new Date()){return date.toISOString().slice(0,7);}
@@ -3503,7 +3526,7 @@ async function handleAccountControls(req, res) {
     user.mfa.enabled = true;
     user.mfa.lastUsedStep = step;
     user.mfa.recoveryHashes = recoveryCodes.map((c) => hashRecoveryCode(c, env("SESSION_SECRET")));
-    saveStore();
+    rotateSession(req, res, user); // privilege change: new session id, other sessions revoked
     sendJson(res, 200, { ok: true, recoveryCodes, mfaRecoveryCodesOutdated: false, message: "MFA enabled. Save these one-time recovery codes somewhere safe." });
     return;
   }
@@ -3517,14 +3540,14 @@ async function handleAccountControls(req, res) {
     if (!secretKeyring()) { sendJson(res, 503, { error: "MFA is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
     const recoveryCodes = Array.from({ length: 8 }, () => generateRecoveryCode());
     user.mfa.recoveryHashes = recoveryCodes.map((c) => hashRecoveryCode(c, env("SESSION_SECRET")));
-    saveStore();
+    rotateSession(req, res, user);
     sendJson(res, 200, { ok: true, recoveryCodes, mfaRecoveryCodesOutdated: false, message: "New recovery codes issued. Your old codes no longer work. Save these one-time codes somewhere safe." });
     return;
   }
   if (action === "mfa-disable") {
     if (!user.mfa || !user.mfa.enabled || !verifyMfaCode(user, body.code)) { sendJson(res, 401, { error: "Enter a valid MFA or recovery code to disable MFA." }); return; }
     delete user.mfa;
-    saveStore();
+    rotateSession(req, res, user);
     sendJson(res, 200, { ok: true, message: "MFA disabled." });
     return;
   }
@@ -3532,10 +3555,7 @@ async function handleAccountControls(req, res) {
     const next = typeof body.newPassword === "string" ? body.newPassword : "";
     if (next.length < 10 || next.length > 200) { sendJson(res, 400, { error: "New password must be at least 10 characters." }); return; }
     user.passwordHash = await hashPassword(next);
-    const current = parseCookies(req).sahbi_session;
-    const currentHash = current ? sha256(current) : "";
-    store.sessions = store.sessions.filter((x) => x.userId !== user.id || x.tokenHash === currentHash);
-    saveStore();
+    rotateSession(req, res, user); // new id for this session, others revoked (as before)
     sendJson(res, 200, { ok: true, message: "Password changed. Other sessions were signed out." });
     return;
   }

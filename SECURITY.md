@@ -38,7 +38,14 @@ Please do not include real API keys or personal data in a report.
   and `Secure` in production / behind HTTPS / with `COOKIE_SECURE=true`.
 - **Accounts:** passwords are hashed with scrypt; session tokens are
   random, hashed at rest, and revoked on logout (a prior session is
-  revoked on login/register). Login errors are generic and unknown
+  revoked on login/register). Sessions expire after 7 days idle
+  (`lastSeenAt`, persisted at most hourly) and after 30 days absolute
+  regardless of activity; the session id rotates (old id invalid, other
+  sessions revoked) on MFA enable/disable/recovery-code regeneration
+  and on password change, without extending the absolute cap. The
+  Google OAuth state cookie is the one `SameSite=Lax` exception, so it
+  survives Google's cross-site top-level callback; the session cookie
+  stays `Strict` and is not needed on that callback. Login errors are generic and unknown
   emails run the same scrypt check against a dummy hash, and duplicate
   registration returns a generic error, so responses do not reveal
   whether an email is registered. Passwords must be 10–200 characters

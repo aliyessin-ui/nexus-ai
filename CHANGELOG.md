@@ -12,6 +12,14 @@
 
 ## Unreleased
 
+- Session hardening (#44): 7-day idle timeout (`lastSeenAt`,
+  persisted at most hourly; legacy sessions grandfathered once) on top
+  of the 30-day absolute cap, which activity/rotation never extends.
+  Session id rotates — old id invalid, other sessions revoked — on MFA
+  enable/disable/recovery-code regeneration and password change.
+  Google OAuth state cookie remains the targeted `SameSite=Lax` exception; email verify/reset returns verified under Strict. New `tests/session-hardening.test.js` (29 assertions) wired
+  into `npm test`.
+
 - No fallback demo secret (#42): removed the hard-coded public
   string that demo identity/quota-cookie HMAC fell back to when
   `SESSION_SECRET` was unset. Production now means

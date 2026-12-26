@@ -55,7 +55,13 @@ Please do not include real API keys or personal data in a report.
   only reaches the Resend account owner until a custom domain is
   verified (see README).
 - **MFA (TOTP):** users can enable authenticator-app MFA with one-time
-  recovery codes (hashed at rest). The TOTP secret is stored
+  recovery codes: 8 single-use codes of 80 bits each (grouped
+  base32), stored only as HMAC-SHA256 under a pepper HKDF-derived
+  from `SESSION_SECRET` (dedicated info string), so a leaked store
+  cannot be brute-forced offline. Legacy codes (48-bit, unsalted
+  SHA-256) still verify once until regenerated; the account status
+  flags them and the UI prompts regeneration, which replaces all
+  codes. The TOTP secret is stored
   AES-256-GCM-encrypted with a key derived from `SESSION_SECRET`
   (≥32 characters required); login then requires a 6-digit code or a
   recovery code. MFA is opt-in per account, not enforced.
@@ -93,8 +99,12 @@ Please do not include real API keys or personal data in a report.
   upgrade the same way). Once every secret has been used or re-saved,
   remove `SESSION_SECRET_OLD` and redeploy. Do **not** just replace
   `SESSION_SECRET` on its own: secrets that have not been re-encrypted
-  then cannot be decrypted (MFA recovery codes, being hashes, still
-  work; other secrets must be re-entered / Google reconnected). Tampered
+  then cannot be decrypted (MFA recovery codes peppered under the
+  old secret also stop verifying once `SESSION_SECRET_OLD` is
+  removed, unless regenerated first — the UI flags them outdated
+  during rotation; legacy pre-pepper codes keep working until
+  regenerated; other secrets must be re-entered / Google
+  reconnected). Tampered
   ciphertexts and unknown key ids fail closed. Do not remove
   `SESSION_SECRET_OLD` until the server has booted once with it set
   (that boot re-encrypts the store) and every stored secret has been

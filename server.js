@@ -40,7 +40,7 @@ const { createJsonStore } = require("./lib/store");
 const SahbiRag = require("./public/rag.js"); // shared pure core: caps + untrusted-context block
 const { createSqliteStore } = require("./lib/sqlite-store");
 const { resolveStoreCrypto, isEncryptedStorePayload, encryptStorePayload } = require("./lib/store-crypto");
-const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUrl } = require("./lib/mfa");
+const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUrl, generateRecoveryCode, hashRecoveryCode, recoveryHashesOutdated, verifyRecoveryCodeHash } = require("./lib/mfa");
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
 const { MCP_PROTOCOL_VERSION, MCP_TIMEOUT_MS, MCP_MAX_RESPONSE_BYTES, parseMcpResponse, rpcResult, sanitizeTools, sanitizeCallResult } = require("./lib/mcp");
@@ -244,7 +244,7 @@ function requireCsrf(req,res){
   if(!originOk||!fetchOk||!cookies.sahbi_csrf||!header||!timingSafeEqualText(header,cookies.sahbi_csrf)){sendJson(res,403,{error:"CSRF check failed. Reload the page and try again."});return false;}
   return true;
 }
-function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt,mfaEnabled:Boolean(user.mfa&&user.mfa.enabled)}:null;}
+function publicUser(user){return user?{id:user.id,email:user.email,createdAt:user.createdAt,mfaEnabled:Boolean(user.mfa&&user.mfa.enabled),mfaRecoveryCodesOutdated:Boolean(user.mfa&&user.mfa.enabled&&recoveryHashesOutdated(user.mfa.recoveryHashes,env("SESSION_SECRET")))}:null;}
 function currentUser(req){
   const token=parseCookies(req).sahbi_session;if(!token)return null;const store=loadStore();const now=Date.now();
   const session=store.sessions.find(x=>x.tokenHash===sha256(token)&&x.expiresAt>now);if(!session)return null;
@@ -3405,10 +3405,15 @@ function verifyMfaCode(user, code) {
       return true;
     }
   }
-  // One-time recovery codes (stored hashed, consumed on use).
-  const hash = sha256(given.toUpperCase());
-  const idx = (user.mfa.recoveryHashes || []).indexOf(hash);
-  if (idx >= 0) { user.mfa.recoveryHashes.splice(idx, 1); saveStore(); return true; }
+  // One-time recovery codes (HMAC-peppered at rest; legacy unsalted
+  // SHA-256 entries still verify until regenerated). Consumed on use;
+  // every entry is checked so timing does not reveal the position.
+  const secrets = [env("SESSION_SECRET"), env("SESSION_SECRET_OLD")].filter(Boolean);
+  let match = -1;
+  (user.mfa.recoveryHashes || []).forEach((stored, i) => {
+    if (verifyRecoveryCodeHash(stored, given, secrets)) match = i;
+  });
+  if (match >= 0) { user.mfa.recoveryHashes.splice(match, 1); saveStore(); return true; }
   return false;
 }
 async function handleAccountControls(req, res) {
@@ -3466,12 +3471,27 @@ async function handleAccountControls(req, res) {
     const secret = mfaSecretOf(user);
     const step = secret ? verifyTotpStep(secret, body.code) : null;
     if (step === null) { sendJson(res, 401, { error: "That code did not match. Try again." }); return; }
-    const recoveryCodes = Array.from({ length: 8 }, () => randomToken(6).toUpperCase());
+    if (!secretKeyring()) { sendJson(res, 503, { error: "MFA is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
+    const recoveryCodes = Array.from({ length: 8 }, () => generateRecoveryCode());
     user.mfa.enabled = true;
     user.mfa.lastUsedStep = step;
-    user.mfa.recoveryHashes = recoveryCodes.map((c) => sha256(c));
+    user.mfa.recoveryHashes = recoveryCodes.map((c) => hashRecoveryCode(c, env("SESSION_SECRET")));
     saveStore();
-    sendJson(res, 200, { ok: true, recoveryCodes, message: "MFA enabled. Save these one-time recovery codes somewhere safe." });
+    sendJson(res, 200, { ok: true, recoveryCodes, mfaRecoveryCodesOutdated: false, message: "MFA enabled. Save these one-time recovery codes somewhere safe." });
+    return;
+  }
+  if (action === "mfa-regenerate-recovery-codes") {
+    // Replaces every recovery code (legacy or current). Needs the
+    // password (checked above) plus a current TOTP or recovery code,
+    // like changing/disabling MFA. Account-controls rate limit applies.
+    if (!user.mfa || !user.mfa.enabled || !verifyMfaCode(user, body.code)) {
+      sendJson(res, 401, { error: "Enter a valid MFA or recovery code to regenerate recovery codes.", code: "mfa_required" }); return;
+    }
+    if (!secretKeyring()) { sendJson(res, 503, { error: "MFA is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
+    const recoveryCodes = Array.from({ length: 8 }, () => generateRecoveryCode());
+    user.mfa.recoveryHashes = recoveryCodes.map((c) => hashRecoveryCode(c, env("SESSION_SECRET")));
+    saveStore();
+    sendJson(res, 200, { ok: true, recoveryCodes, mfaRecoveryCodesOutdated: false, message: "New recovery codes issued. Your old codes no longer work. Save these one-time codes somewhere safe." });
     return;
   }
   if (action === "mfa-disable") {
@@ -4022,6 +4042,7 @@ async function handleMcp(req, res) {
         if (!password || password.length > 200 || !(await verifyPassword(password, actor.user.passwordHash))) {
           sendJson(res, 401, { error: "Password or MFA code is incorrect." }); return;
         }
+        if (!checkRate(req, res, `mfa-verify:${sha256(actor.user.id)}`, 10, 15 * 60 * 1000)) return;
         if (!verifyMfaCode(actor.user, body.mfaCode)) {
           sendJson(res, 401, { error: "Password or MFA code is incorrect." }); return;
         }

@@ -201,7 +201,7 @@
       <div id="auth-box" class="auth-box">
         <input type="email" id="auth-email" placeholder="Email" autocomplete="email" aria-label="Email" />
         <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password" aria-label="Password" />
-        <input type="text" id="auth-mfa-code" placeholder="MFA code (if enabled)" autocomplete="one-time-code" inputmode="numeric" aria-label="MFA code" />
+        <input type="text" id="auth-mfa-code" placeholder="MFA or recovery code (if enabled)" autocomplete="one-time-code" aria-label="MFA code" />
         <p class="auth-hint">At least 10 characters</p>
         <div id="auth-captcha" class="auth-captcha" hidden></div>
         <p id="auth-captcha-fallback" class="auth-hint" hidden>Human check could not load. Check your connection, disable content blockers for this site, then reload. · التحقق ما تحمّلش: شوف الاتصال وعطّل مانع المحتوى لهذا الموقع وعاود حمّل الصفحة.</p>
@@ -217,10 +217,12 @@
         <button type="button" id="account-change-password" class="ghost-btn">Change password</button>
         <button type="button" id="account-revoke-sessions" class="ghost-btn">Sign out other sessions</button>
         <button type="button" id="account-export" class="ghost-btn">Export my data</button>
-        <input type="text" id="account-mfa-code" placeholder="MFA code" autocomplete="one-time-code" inputmode="numeric" aria-label="MFA code" />
+        <input type="text" id="account-mfa-code" placeholder="MFA or recovery code" autocomplete="one-time-code" aria-label="MFA code" />
         <button type="button" id="account-mfa-setup" class="ghost-btn">Set up MFA</button>
         <button type="button" id="account-mfa-enable" class="ghost-btn">Enable MFA with code</button>
         <button type="button" id="account-mfa-disable" class="ghost-btn">Disable MFA</button>
+        <button type="button" id="account-mfa-regenerate-recovery" class="ghost-btn">Regenerate recovery codes</button>
+        <p id="account-mfa-recovery-warning" class="auth-hint" hidden>Your MFA recovery codes use an old, weaker format. Enter your password and a current MFA or recovery code, then choose “Regenerate recovery codes”.</p>
         <button type="button" id="account-delete" class="ghost-btn">Delete account</button>
       </div>
       <p id="auth-status" class="run-status" role="status" aria-live="polite"></p>

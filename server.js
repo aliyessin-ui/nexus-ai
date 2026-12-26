@@ -43,7 +43,7 @@ const { generateSecret: generateMfaSecret, verifyTotp, verifyTotpStep, otpauthUr
 const { isPrivateIp } = require("./lib/ssrf");
 const { fetchPinned } = require("./lib/pinned-fetch");
 const { MCP_PROTOCOL_VERSION, MCP_TIMEOUT_MS, MCP_MAX_RESPONSE_BYTES, parseMcpResponse, rpcResult, sanitizeTools, sanitizeCallResult } = require("./lib/mcp");
-const { emailConfigured, sendEmail } = require("./lib/email");
+const { emailConfigured, emailConfigStatus, sendEmail } = require("./lib/email");
 const { captchaConfigured, captchaSiteKey, captchaVerifyEndpoint, verifyCaptcha } = require("./lib/captcha");
 const { GOOGLE_SCOPES, googleConfigured, googleEndpoints, createPkcePair, buildAuthUrl, gmailMessageSummary, extractGmailText, calendarEventSummary, isValidEmail, buildRawEmail } = require("./lib/google");
 
@@ -212,11 +212,33 @@ function publicBaseUrl() {
 function accountEmailConfigured() {
   return emailConfigured(env) && Boolean(publicBaseUrl());
 }
+// Last account-email send failure (kind/reason/time only — never the
+// recipient or token), surfaced in /api/health for the operator.
+let lastEmailFailure = null;
+function noteEmailResult(kind, result) {
+  if (result && result.sent) { lastEmailFailure = null; return result; }
+  const reason = (result && result.reason) || "unknown";
+  lastEmailFailure = { kind, reason, at: new Date().toISOString() };
+  console.error(`Account email (${kind}) failed to send: ${reason}. Check RESEND_API_KEY/EMAIL_FROM and the Resend dashboard; verification/reset mail is not reaching users.`);
+  return result;
+}
+function emailHealth() {
+  const status = emailConfigStatus(env);
+  const missing = status.missing.slice();
+  if (status.configured && !publicBaseUrl()) missing.push("PUBLIC_BASE_URL");
+  return {
+    configured: accountEmailConfigured(),
+    providerConfigured: status.configured,
+    misconfigured: status.misconfigured || (status.configured && !publicBaseUrl()),
+    missing,
+    lastFailure: lastEmailFailure,
+  };
+}
 async function sendAccountEmail(req, user, kind) {
   const base = publicBaseUrl();
   if (!base) {
     console.error("Account email not sent: PUBLIC_BASE_URL is unset or invalid. Set PUBLIC_BASE_URL to this app's public https origin (no path) so verification/reset links cannot be poisoned via the Host header.");
-    return { sent: false, reason: "public_base_url_not_configured" };
+    return noteEmailResult(kind, { sent: false, reason: "public_base_url_not_configured" });
   }
   const token = randomToken(32);
   const field = kind === "verify" ? "emailVerify" : "passwordReset";
@@ -227,7 +249,7 @@ async function sendAccountEmail(req, user, kind) {
   const text = kind === "verify"
     ? `Welcome to Nexus AI. Verify your email within 24 hours:\n${link}\n\nIf you did not create this account, ignore this email.`
     : `Reset your Nexus AI password within 1 hour:\n${link}\n\nIf you did not request this, ignore this email. Your password stays unchanged.`;
-  return sendEmail(env, { to: user.email, subject, text });
+  return noteEmailResult(kind, await sendEmail(env, { to: user.email, subject, text }));
 }
 
 // --- CAPTCHA (Cloudflare Turnstile, env-gated; see lib/captcha.js) -------
@@ -328,9 +350,13 @@ async function handleRegister(req,res){
   const user={id:crypto.randomUUID(),email,passwordHash,createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0},memory:{enabled:true,notes:[]},workflows:[],schedules:[],scheduleInbox:[]};
   user.emailVerified = !accountEmailConfigured();
   store.users.push(user);
-  try{ revokeCurrentSession(req);saveStore(); if (accountEmailConfigured()) { await sendAccountEmail(req, user, "verify"); } else { createSession(req,res,user); } }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
+  // If verification mail cannot be sent (provider/config failure,
+  // already logged + in /api/health), do not lock the new user out of
+  // an account they can never verify: mark verified and sign them in.
+  let emailVerification = "not-required";
+  try{ revokeCurrentSession(req);saveStore(); if (accountEmailConfigured()) { const sent = await sendAccountEmail(req, user, "verify"); if (sent && sent.sent) { emailVerification = "sent"; } else { user.emailVerified = true; delete user.emailVerify; saveStore(); createSession(req,res,user); emailVerification = "unavailable"; } } else { createSession(req,res,user); } }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
   const csrf=rotateCsrf(req,res);
-  sendJson(res,201,{user:publicUser(user),csrfToken:csrf,quota:usageSnapshot(0,0)});
+  sendJson(res,201,{user:publicUser(user),csrfToken:csrf,quota:usageSnapshot(0,0),emailVerification});
 }
 async function handleLogin(req,res){
   if(!requireCsrf(req,res))return;
@@ -3944,7 +3970,7 @@ async function routeRequest(req, res) {
       aiConfigured: Boolean(active),
       provider: active ? active.id : null,
       model: active ? active.defaultModel : null,
-      store: storeStatus(), emailConfigured: accountEmailConfigured(), captchaConfigured: captchaConfigured(env),
+      store: storeStatus(), emailConfigured: accountEmailConfigured(), email: emailHealth(), captchaConfigured: captchaConfigured(env),
     });
     return;
   }
@@ -4009,6 +4035,8 @@ process.on("uncaughtException", (err) => { console.error("Uncaught exception:", 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Nexus AI v${VERSION} running on 0.0.0.0:${PORT}`);
   if (emailConfigured(env) && !publicBaseUrl()) console.error("Config error: email is configured but PUBLIC_BASE_URL is unset/invalid; verification/reset links will NOT be sent (Host-header poisoning guard). Set PUBLIC_BASE_URL to the public https origin.");
+  const emailStatus = emailConfigStatus(env);
+  if (emailStatus.misconfigured) console.error(`Config error: email is partially configured — missing ${emailStatus.missing.join(", ")}. Set both RESEND_API_KEY and EMAIL_FROM, or neither; account email is disabled and reported as misconfigured in /api/health.`);
   const active = defaultProvider(getProviders());
   if (!active) {
     console.log(

@@ -12,6 +12,8 @@
 
 ## Unreleased
 
+- Security fix (#11): account-email verification/reset links no longer fall back to the request `Host` header (reset-link poisoning). Links use only a validated `PUBLIC_BASE_URL` https origin (http allowed for loopback only; no credentials/path/query/fragment); if email is configured but `PUBLIC_BASE_URL` is unset/invalid, no token is minted and no mail is sent, a clear config error is logged, API responses stay generic, and registration/login do not lock users out. New `tests/email-links.test.js` wired into `npm test`.
+
 - Bug fix (#8): OCR now spends the user's BYOK key, not the operator's — the client sends `byok: { apiKey }` (plus OpenClaw `baseUrl`) like chat instead of a flat `apiKey` the server ignored, and `handleOcr` calls `resolveRunProvider(body, actor)` in the defined order with chat-style error mapping, so anonymous demo OCR without BYOK hits the demo gate. New `tests/ocr.test.js` wired into `npm test`.
 
 - RAG — chat with your documents: Tools drawer "My documents" panel adds

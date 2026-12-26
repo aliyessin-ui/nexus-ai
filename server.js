@@ -194,18 +194,35 @@ function passwordProblem(email,password){
   return COMMON_PASSWORDS.has(lower)||lower===email||lower===local||/^(.)\1+$/.test(password);
 }
 
-function publicBaseUrl(req) {
+// Account-email (and OAuth redirect) links must never derive from the
+// request Host header: that is attacker-controlled and enables reset-link
+// poisoning. Only a validated PUBLIC_BASE_URL origin is used; anything
+// unset/invalid fails closed (null) and no link is sent.
+function publicBaseUrl() {
   const configured = env("PUBLIC_BASE_URL");
-  if (configured) return configured.replace(/\/+$/, "");
-  const host = req.headers.host || "localhost";
-  return `${isHttps(req) ? "https" : "http"}://${host}`;
+  if (!configured) return null;
+  let url;
+  try { url = new URL(configured); } catch { return null; }
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  if (url.pathname !== "/" && url.pathname !== "") return null;
+  return url.origin;
+}
+function accountEmailConfigured() {
+  return emailConfigured(env) && Boolean(publicBaseUrl());
 }
 async function sendAccountEmail(req, user, kind) {
+  const base = publicBaseUrl();
+  if (!base) {
+    console.error("Account email not sent: PUBLIC_BASE_URL is unset or invalid. Set PUBLIC_BASE_URL to this app's public https origin (no path) so verification/reset links cannot be poisoned via the Host header.");
+    return { sent: false, reason: "public_base_url_not_configured" };
+  }
   const token = randomToken(32);
   const field = kind === "verify" ? "emailVerify" : "passwordReset";
   user[field] = { tokenHash: sha256(token), expiresAt: Date.now() + (kind === "verify" ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000) };
   saveStore();
-  const link = `${publicBaseUrl(req)}/?${kind === "verify" ? "verify" : "reset"}=${encodeURIComponent(token)}`;
+  const link = `${base}/?${kind === "verify" ? "verify" : "reset"}=${encodeURIComponent(token)}`;
   const subject = kind === "verify" ? "Verify your Nexus AI email" : "Reset your Nexus AI password";
   const text = kind === "verify"
     ? `Welcome to Nexus AI. Verify your email within 24 hours:\n${link}\n\nIf you did not create this account, ignore this email.`
@@ -267,7 +284,7 @@ async function handleResendVerification(req, res) {
   if (!(await requireCaptcha(req, res, body))) return;
   const email = String(body.email || "").trim().toLowerCase();
   const user = loadStore().users.find((u) => u.email === email);
-  if (user && !user.emailVerified && emailConfigured(env)) await sendAccountEmail(req, user, "verify");
+  if (user && !user.emailVerified && accountEmailConfigured()) await sendAccountEmail(req, user, "verify");
   sendJson(res, 200, { ok: true, message: "If that account needs verification, a new link was sent." });
 }
 async function handlePasswordResetRequest(req, res) {
@@ -277,7 +294,7 @@ async function handlePasswordResetRequest(req, res) {
   if (!(await requireCaptcha(req, res, body))) return;
   const email = String(body.email || "").trim().toLowerCase();
   const user = loadStore().users.find((u) => u.email === email);
-  if (user && emailConfigured(env)) await sendAccountEmail(req, user, "reset");
+  if (user && accountEmailConfigured()) await sendAccountEmail(req, user, "reset");
   sendJson(res, 200, { ok: true, message: "If that email has an account, a reset link was sent." });
 }
 async function handlePasswordReset(req, res) {
@@ -309,9 +326,9 @@ async function handleRegister(req,res){
   const store=loadStore();
   if(store.users.some(u=>u.email===email)){sendJson(res,400,{error:"Could not create an account with those details. If you already have an account, log in instead."});return;}
   const user={id:crypto.randomUUID(),email,passwordHash,createdAt:new Date().toISOString(),usage:{day:dayKey(),dayCount:0,month:monthKey(),monthCount:0},memory:{enabled:true,notes:[]},workflows:[],schedules:[],scheduleInbox:[]};
-  user.emailVerified = !emailConfigured(env);
+  user.emailVerified = !accountEmailConfigured();
   store.users.push(user);
-  try{ revokeCurrentSession(req);saveStore(); if (emailConfigured(env)) { await sendAccountEmail(req, user, "verify"); } else { createSession(req,res,user); } }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
+  try{ revokeCurrentSession(req);saveStore(); if (accountEmailConfigured()) { await sendAccountEmail(req, user, "verify"); } else { createSession(req,res,user); } }catch(err){ console.error("Register failed:",err.code||err.name); store.users=store.users.filter(u=>u.id!==user.id); sendJson(res,500,{error:"Could not create account. Try again."}); return; }
   const csrf=rotateCsrf(req,res);
   sendJson(res,201,{user:publicUser(user),csrfToken:csrf,quota:usageSnapshot(0,0)});
 }
@@ -329,7 +346,7 @@ async function handleLogin(req,res){
   const passwordOk=password.length<=200&&verifyPassword(password,user?user.passwordHash:dummyPasswordHash);
   if(!user||!passwordOk){noteLoginFailure(req,email);sendJson(res,401,{error:"Invalid email or password."});return;}
   loginFailures.delete(loginFailureKey(req,email));
-  if(emailConfigured(env)&&user.emailVerified===false){sendJson(res,403,{error:"Verify your email first. Check your inbox or resend the link.",code:"email_unverified"});return;}
+  if(accountEmailConfigured()&&user.emailVerified===false){sendJson(res,403,{error:"Verify your email first. Check your inbox or resend the link.",code:"email_unverified"});return;}
   if(user.mfa&&user.mfa.enabled&&!verifyMfaCode(user,body.mfaCode)){sendJson(res,401,{error:"Enter the 6-digit code from your authenticator app.",code:"mfa_required"});return;}
   try{ revokeCurrentSession(req);createSession(req,res,user); }catch(err){ console.error("Login failed:",err.code||err.name); sendJson(res,500,{error:"Could not log in. Try again."}); return; }
   const csrf=rotateCsrf(req,res);const actor=actorFor(req,res);
@@ -3238,8 +3255,9 @@ function googleRateOk(req, res, key, limit) {
 function googleUrlSafe(value) {
   return typeof isSafeUpstreamUrl === "function" ? isSafeUpstreamUrl(value) : isValidHttpUrl(value);
 }
-function googleRedirectUri(req) {
-  return `${publicBaseUrl(req)}/api/google/callback`;
+function googleRedirectUri() {
+  const base = publicBaseUrl();
+  return base ? `${base}/api/google/callback` : null;
 }
 function googleStatusPayload(user) {
   const configured = googleConfigured(env);
@@ -3375,6 +3393,7 @@ function handleGoogleConnect(req, res) {
   if (!user) { sendJson(res, 401, { error: "Log in to Nexus first, then connect Google." }); return; }
   const key = secretEncryptionKey();
   if (!key) { sendJson(res, 503, { error: "Google connection storage is not available: the server operator must set SESSION_SECRET (at least 32 characters)." }); return; }
+  if (!googleRedirectUri()) { sendJson(res, 503, { error: "Google connection is not available: the server operator must set PUBLIC_BASE_URL to the public https origin (redirect URIs are never derived from the Host header).", code: "google_not_configured" }); return; }
   const state = randomToken(32);
   const { verifier, challenge } = createPkcePair();
   user.googleAuth = {
@@ -3388,7 +3407,7 @@ function handleGoogleConnect(req, res) {
   const secure = (typeof isHttpsRequest === "function" ? isHttpsRequest(req) : cookieSecure(req)) ? "; Secure" : "";
   res.setHeader("Set-Cookie", `nexus_google_state=${encodeURIComponent(state)}; Path=/api/google; SameSite=Lax; HttpOnly${secure}; Max-Age=600`);
   const url = buildAuthUrl(env, {
-    redirectUri: googleRedirectUri(req),
+    redirectUri: googleRedirectUri(),
     state,
     codeChallenge: challenge,
     promptConsent: !(user.google && user.google.refreshTokenEnc),
@@ -3429,7 +3448,7 @@ async function handleGoogleCallback(req, res, url) {
       code,
       code_verifier: verifier,
       grant_type: "authorization_code",
-      redirect_uri: googleRedirectUri(req),
+      redirect_uri: googleRedirectUri(),
     });
     const tokenRes = await googleFetch(user, "/token", {
       method: "POST", noAuth: true,
@@ -3843,7 +3862,7 @@ async function routeRequest(req, res) {
       aiConfigured: Boolean(active),
       provider: active ? active.id : null,
       model: active ? active.defaultModel : null,
-      store: storeStatus(), emailConfigured: emailConfigured(env), captchaConfigured: captchaConfigured(env),
+      store: storeStatus(), emailConfigured: accountEmailConfigured(), captchaConfigured: captchaConfigured(env),
     });
     return;
   }
@@ -3907,6 +3926,7 @@ process.on("unhandledRejection", (err) => { console.error("Unhandled rejection:"
 process.on("uncaughtException", (err) => { console.error("Uncaught exception:", err); shutdown(1); });
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Nexus AI v${VERSION} running on 0.0.0.0:${PORT}`);
+  if (emailConfigured(env) && !publicBaseUrl()) console.error("Config error: email is configured but PUBLIC_BASE_URL is unset/invalid; verification/reset links will NOT be sent (Host-header poisoning guard). Set PUBLIC_BASE_URL to the public https origin.");
   const active = defaultProvider(getProviders());
   if (!active) {
     console.log(

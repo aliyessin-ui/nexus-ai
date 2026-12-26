@@ -121,11 +121,6 @@
   }
 
   if (addBtn) addBtn.addEventListener("click", async function () {
-    var controlsEl = document.getElementById("account-controls");
-  if (controlsEl && typeof MutationObserver === "function") {
-    new MutationObserver(function () { if (!controlsEl.hidden) refreshList(); })
-      .observe(controlsEl, { attributes: true, attributeFilter: ["hidden"] });
-  }
   if (!supported) { status("This browser/device does not support passkeys here. Use your password instead."); return; }
     status("Working…");
     try {
@@ -163,11 +158,6 @@
   });
 
   if (loginBtn) loginBtn.addEventListener("click", async function () {
-    var controlsEl = document.getElementById("account-controls");
-  if (controlsEl && typeof MutationObserver === "function") {
-    new MutationObserver(function () { if (!controlsEl.hidden) refreshList(); })
-      .observe(controlsEl, { attributes: true, attributeFilter: ["hidden"] });
-  }
   if (!supported) { status("This browser/device does not support passkeys here. Use your password instead."); return; }
     status("Working…");
     try {
